@@ -644,7 +644,7 @@ pub mod test {
         uri: String,
         headers: http::HeaderMap,
         extensions: http::Extensions,
-        body: String,
+        body: Vec<u8>,
     }
 
     impl TestRequest {
@@ -679,7 +679,7 @@ pub mod test {
                 uri: "/".to_owned(),
                 headers: http::HeaderMap::new(),
                 extensions: http::Extensions::new(),
-                body: String::new(),
+                body: Vec::new(),
             }
         }
 
@@ -709,15 +709,16 @@ pub mod test {
         /// `"title=Plant+lettuces&done=on"`), con la cabecera
         /// `Content-Type: application/x-www-form-urlencoded`, como lo envía un navegador.
         pub fn form(mut self, fields: impl Into<String>) -> Self {
-            self.body = fields.into();
+            self.body = fields.into().into_bytes();
             self.header("content-type", "application/x-www-form-urlencoded")
         }
 
-        /// Envía como cuerpo de la petición el texto indicado, tal cual.
+        /// Envía como cuerpo de la petición el texto o los bytes indicados, tal cual.
         ///
         /// Combinado con [`header()`](Self::header) para fijar `Content-Type`, permite probar
-        /// cuerpos con otros formatos, como los formularios `multipart/form-data` con archivos.
-        pub fn body(mut self, body: impl Into<String>) -> Self {
+        /// cuerpos con otros formatos, como los formularios `multipart/form-data` con archivos,
+        /// también binarios o de texto en una codificación distinta de UTF-8.
+        pub fn body(mut self, body: impl Into<Vec<u8>>) -> Self {
             self.body = body.into();
             self
         }
