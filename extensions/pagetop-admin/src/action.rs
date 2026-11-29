@@ -1,11 +1,12 @@
-//! Acción para declarar páginas de ajustes que `pagetop-admin` pinta y guarda por sí solo.
+//! Acciones de `pagetop-admin`: páginas de ajustes que pinta y guarda por sí solo, y registradores
+//! de los cambios de los ajustes.
 
 use pagetop::prelude::*;
 
 use std::collections::BTreeMap;
-use std::sync::OnceLock;
+use std::sync::{LazyLock, OnceLock};
 
-use crate::settings::SettingsSchema;
+use crate::settings::{SettingsRecorder, SettingsSchema};
 
 // **< ConfigFormPage >*****************************************************************************
 
@@ -116,4 +117,90 @@ pub(crate) fn declare_config_form_pages(bag: &mut AdminPageBag) {
 pub(crate) fn config_forms() -> &'static BTreeMap<String, SettingsSchema> {
     static EMPTY: BTreeMap<String, SettingsSchema> = BTreeMap::new();
     CONFIG_FORMS.get().unwrap_or(&EMPTY)
+}
+
+// **< DeclareSettingsRecorders >*******************************************************************
+
+/// Tipo de función que declara registradores de cambios en un [`RecorderBag`].
+pub type FnActionDeclareSettingsRecorders = fn(bag: &mut RecorderBag);
+
+/// Registradores de los cambios de los ajustes declarados por las extensiones. Ver
+/// [`DeclareSettingsRecorders`].
+#[derive(AutoDefault)]
+pub struct RecorderBag {
+    recorders: Vec<&'static dyn SettingsRecorder>,
+}
+
+impl RecorderBag {
+    /// Añade un registrador.
+    pub fn add(&mut self, recorder: &'static dyn SettingsRecorder) {
+        self.recorders.push(recorder);
+    }
+}
+
+/// Acción para declarar los registradores de los cambios de los ajustes, normalmente la pista de
+/// auditoría de la aplicación. Ver [`SettingsRecorder`].
+///
+/// # Ejemplo
+///
+/// ```rust,no_run
+/// use pagetop::prelude::*;
+/// use pagetop_admin::prelude::*;
+/// use pagetop_seaorm::db::{DatabaseTransaction, DbErr};
+///
+/// struct AuditLog;
+///
+/// #[async_trait]
+/// impl SettingsRecorder for AuditLog {
+///     async fn record(
+///         &self,
+///         txn: &DatabaseTransaction,
+///         set: &SettingChangeSet<'_>,
+///     ) -> Result<(), DbErr> {
+///         // Inserta una fila por cambio en la tabla de auditoría, con `txn`...
+///         Ok(())
+///     }
+/// }
+///
+/// fn declare_recorders(bag: &mut RecorderBag) {
+///     bag.add(&AuditLog);
+/// }
+///
+/// // En Extension::actions():
+/// // actions![DeclareSettingsRecorders::new(declare_recorders)]
+/// ```
+pub struct DeclareSettingsRecorders {
+    f: FnActionDeclareSettingsRecorders,
+    weight: Weight,
+}
+
+impl ActionDispatcher for DeclareSettingsRecorders {
+    fn weight(&self) -> Weight {
+        self.weight
+    }
+}
+
+impl DeclareSettingsRecorders {
+    /// Registra una función que declara registradores de cambios.
+    pub fn new(f: FnActionDeclareSettingsRecorders) -> Self {
+        DeclareSettingsRecorders { f, weight: 0 }
+    }
+
+    /// Opcional. Las acciones de menor peso se aplican antes. Se pueden usar valores negativos.
+    pub fn with_weight(mut self, value: Weight) -> Self {
+        self.weight = value;
+        self
+    }
+}
+
+// Registradores declarados por todas las extensiones, recogidos la primera vez que se guarda un
+// valor, cuando las acciones ya están publicadas.
+static RECORDERS: LazyLock<Vec<&'static dyn SettingsRecorder>> = LazyLock::new(|| {
+    let mut bag = RecorderBag::default();
+    dispatch_actions(|action: &DeclareSettingsRecorders| (action.f)(&mut bag));
+    bag.recorders
+});
+
+pub(crate) fn recorders() -> &'static [&'static dyn SettingsRecorder] {
+    &RECORDERS
 }

@@ -8,7 +8,7 @@ use crate::settings::{SettingFieldType, SettingsSchema, get_or};
 /// En las páginas declaradas con [`DeclareConfigForms`](crate::action::DeclareConfigForms),
 /// `pagetop-admin` lo muestra y guarda lo que se envía. En una página propia sólo lo muestra: el
 /// envío llega a la ruta de la página, o a la de [`with_action_path()`](Self::with_action_path), y
-/// lo guarda su *handler* (ver [`settings::set()`](crate::settings::set)).
+/// lo guarda su *handler*, mejor todo junto con [`settings::set_all()`](crate::settings::set_all).
 ///
 /// # Ejemplo
 ///

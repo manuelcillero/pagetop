@@ -27,11 +27,17 @@ administrador cambia desde el propio panel, con la aplicación en marcha.
 
 - **Páginas de ajustes sin código propio.** Una extensión describe los campos con un
   [`SettingsSchema`] y declara la página con [`DeclareConfigForms`]. `pagetop-admin` monta su ruta,
-  pinta el formulario con los valores guardados y guarda lo que se envía, salvo que falte algún
-  campo obligatorio o llegue vacío.
+  pinta el formulario con los valores guardados y guarda lo que se envía, todo o nada: no guarda
+  ningún valor si falta un campo obligatorio, si llega vacío o si alguno no es válido (un número
+  fuera de su rango, una opción que no se ofrece, un texto demasiado largo), lo compruebe o no el
+  navegador.
 - **El almacén de los valores.** La tabla `settings`, que crea al arrancar, y las funciones del
   módulo [`settings`](mod@settings) para leerlos ([`settings::get_or()`] y compañía) y
-  escribirlos desde código.
+  escribirlos desde código ([`settings::set_all()`], en una sola transacción).
+- **El registro de los cambios.** Cada escritura se entrega, en su misma transacción, a los
+  registradores que declaran las extensiones con [`DeclareSettingsRecorders`] (ver
+  [`SettingsRecorder`]): la aplicación puede auditar quién cambió qué valor, y de cuál a cuál, sin
+  que un cambio quede sin registrar.
 - **El formulario** ([`ConfigForm`]), por si una página propia quiere mostrar el de un esquema.
 
 ## En qué se apoya
@@ -129,16 +135,26 @@ pub(crate) mod entity;
 pub(crate) mod handlers;
 pub(crate) mod migration;
 
-pub use action::{ConfigFormBag, ConfigFormPage, DeclareConfigForms};
+pub use action::{
+    ConfigFormBag, ConfigFormPage, DeclareConfigForms, DeclareSettingsRecorders, RecorderBag,
+};
 pub use component::ConfigForm;
-pub use settings::{SettingField, SettingFieldType, SettingsSchema};
+pub use settings::{
+    SettingChange, SettingChangeSet, SettingField, SettingFieldType, SettingsRecorder,
+    SettingsSchema,
+};
 
 /// Prelude de `pagetop-admin`.
 pub mod prelude {
-    pub use crate::action::{ConfigFormBag, ConfigFormPage, DeclareConfigForms};
+    pub use crate::action::{
+        ConfigFormBag, ConfigFormPage, DeclareConfigForms, DeclareSettingsRecorders, RecorderBag,
+    };
     pub use crate::component::ConfigForm;
     pub use crate::error::AdminError;
-    pub use crate::settings::{SettingField, SettingFieldType, SettingsSchema};
+    pub use crate::settings::{
+        SettingChange, SettingChangeSet, SettingField, SettingFieldType, SettingsRecorder,
+        SettingsSchema,
+    };
 }
 
 // **< Extension >**********************************************************************************
