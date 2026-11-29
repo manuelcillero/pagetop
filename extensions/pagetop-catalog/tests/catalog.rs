@@ -1162,6 +1162,42 @@ async fn an_inactive_reference_is_kept_but_not_offered(client: &Client) {
         .await;
     assert!(edit.body.contains(&option), "{}", edit.body);
     assert!(edit.body.contains("Warm (inactive)"), "{}", edit.body);
+
+    // But a color cannot be reactivated with an inactive family, from its page or from a CSV,
+    // until the family is reactivated.
+    let set_active = |id: i32, catalog: &'static str, action: &'static str| async move {
+        client
+            .htmx_post(&format!("/admin/tests/{catalog}/{id}/{action}"), "manager")
+            .await
+    };
+    let reply = set_active(red, "colors", "deactivate").await;
+    assert!(reply.body.contains("The record has been deactivated."));
+    let refused = "Family: the chosen record is inactive";
+    let reply = set_active(red, "colors", "reactivate").await;
+    assert!(reply.body.contains(refused), "{}", reply.body);
+    let csv = "code,name,is_active\nRED,Crimson,true\n";
+    let preview = client.upload("/admin/tests/colors/import", csv).await;
+    assert!(preview.body.contains(refused), "{}", preview.body);
+    let reply = client
+        .confirm("/admin/tests/colors/import/confirm", csv)
+        .await;
+    assert_eq!(reply.status, Status::OK, "{}", reply.body);
+    assert!(
+        reply
+            .body
+            .contains("The data have changed since the preview."),
+        "{}",
+        reply.body
+    );
+
+    let reply = set_active(warm, "families", "reactivate").await;
+    assert!(reply.body.contains("The record has been reactivated."));
+    let reply = set_active(red, "colors", "reactivate").await;
+    assert!(
+        reply.body.contains("The record has been reactivated."),
+        "{}",
+        reply.body
+    );
 }
 
 async fn choices_dates_and_groups_are_stored(client: &Client) {
@@ -1470,7 +1506,7 @@ async fn a_hierarchy_refuses_cycles_and_other_scopes(client: &Client) {
     assert!(
         reply
             .body
-            .contains("Parent is inactive: reactivate it first."),
+            .contains("Parent: the chosen record is inactive; reactivate it first."),
         "{}",
         reply.body
     );

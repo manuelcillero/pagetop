@@ -917,6 +917,39 @@ async fn inactive_parent(
     }
 }
 
+// Los motivos por los que el registro con los valores `values` no puede reactivarse: referencias a
+// registros inactivos. Un registro activo conserva una referencia que se desactiva después, pero
+// uno que se reactiva la necesita activa, como uno nuevo. El registro superior de un catálogo
+// jerárquico se comprueba aparte, bloqueado (`inactive_parent()`).
+async fn inactive_references(
+    db: &impl ConnectionTrait,
+    catalog: &Catalog,
+    values: &[FieldValue],
+) -> Result<Vec<Lc>, CatalogError> {
+    let parent = parent_index(catalog);
+    let mut reasons = Vec::new();
+    for (index, field) in catalog.fields().iter().enumerate() {
+        let FieldKind::Reference(target) = field.kind() else {
+            continue;
+        };
+        if Some(index) == parent {
+            continue;
+        }
+        let (Some(id), Some(target)) = (values[index].as_int(), find_catalog(target)) else {
+            continue;
+        };
+        match find_in(db, target, id).await {
+            Ok(record) if !record.is_active() => reasons.push(
+                Lc::t("error-reference-inactive", &LOCALES_CATALOG)
+                    .with_lc("field", field.label().clone()),
+            ),
+            Ok(_) | Err(CatalogError::NotFound) => {}
+            Err(err) => return Err(err),
+        }
+    }
+    Ok(reasons)
+}
+
 // Cuántos registros cuelgan directamente de `id` (sólo los activos, con `active_only`).
 async fn count_children(
     db: &impl ConnectionTrait,
@@ -1350,7 +1383,8 @@ pub(crate) async fn update(
     Ok(())
 }
 
-// Desactiva o reactiva el registro `id`. Desactivarlo exige que ninguna salvaguarda lo impida.
+// Desactiva o reactiva el registro `id`. Desactivarlo exige que ninguna salvaguarda lo impida, y
+// reactivarlo, que sus referencias y su registro superior estén activos.
 pub(crate) async fn set_active(
     catalog: &Catalog,
     id: i32,
@@ -1369,8 +1403,15 @@ pub(crate) async fn set_active(
     if current.is_active() == active {
         return Ok(());
     }
-    if active && let Some(reason) = inactive_parent(&txn, catalog, current.values()).await? {
-        return Err(CatalogError::InUse(vec![reason]));
+    if active {
+        let mut reasons: Vec<Lc> = inactive_parent(&txn, catalog, current.values())
+            .await?
+            .into_iter()
+            .collect();
+        reasons.extend(inactive_references(&txn, catalog, current.values()).await?);
+        if !reasons.is_empty() {
+            return Err(CatalogError::InUse(reasons));
+        }
     }
     // Las salvaguardas se han consultado antes de la transacción; los registros de debajo se
     // vuelven a contar con el registro ya bloqueado, porque colgar uno nuevo también lo bloquea.
@@ -1840,6 +1881,14 @@ pub(crate) async fn plan_import(
             && let Some(record) = current.filter(|r| r.is_active())
         {
             errors.extend(guard_reasons(catalog, record.id()).await?);
+        }
+        // El registro superior se comprueba al confirmar, con lo que hayan escrito las filas
+        // anteriores (`tree_errors_in_import()`).
+        if errors.is_empty() && active == Some(true) && current.is_some_and(|r| !r.is_active()) {
+            match inactive_references(dbconn(), catalog, &input.values).await {
+                Ok(reasons) => errors.extend(reasons),
+                Err(err) => errors.extend(err.messages()),
+            }
         }
 
         let outcome = if !errors.is_empty() {

@@ -80,7 +80,8 @@ error-invalid-option = { $field } has a value that is not allowed.
 error-not-a-date = { $field } is not a valid date: use the format { $format }.
 error-parent-scope = { $field } must have the same { $scope } as this record.
 error-parent-cycle = { $field } cannot be the record itself nor one below it.
-error-parent-inactive = { $field } is inactive: reactivate it first.
+error-parent-inactive = { $field }: the chosen record is inactive; reactivate it first.
+error-reference-inactive = { $field }: the chosen record is inactive; reactivate it or choose another one first.
 error-scope-children = { $scope } cannot change while other records depend on this one: move them under another one first.
 error-has-children = { $count ->
     [one] One active record depends on this one: deactivate it or move it under another one first.
