@@ -133,6 +133,43 @@ fieldset > legend {
   text-overflow: ellipsis;
 }
 
+// A fieldset inside another one is a subsection of it, not another box: no background, shadow or
+// side padding of its own, set apart by a thin line above and below, with its legend as a heading
+// below the first one (floated by Bootstrap's reboot, so the content clears it).
+fieldset fieldset {
+  background-color: transparent;
+  border-top: var(--bs-border-width) solid var(--bs-border-color-translucent);
+  border-bottom: var(--bs-border-width) solid var(--bs-border-color-translucent);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 1rem 0;
+  margin: 1.5rem 0 1rem;
+
+  // At the end of the outer one (followed by nothing but hidden fields, which take no room) it
+  // needs no line of its own below: the end of the outer one closes it.
+  &:not(:has(~ :not(input[type="hidden"]))) {
+    border-bottom: 0;
+    padding-bottom: 0;
+    margin-bottom: 0;
+  }
+
+  > legend {
+    position: static;
+    transform: none;
+    background-color: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    margin-bottom: .75rem;
+    // A heading wraps instead of being cut off as the floating legend is.
+    max-width: none;
+    white-space: normal;
+    // A heading of the subsection, set apart from the labels of the fields.
+    font-size: $font-size-base * 1.125;
+    font-weight: $font-weight-medium;
+  }
+}
+
 // Help text of a fieldset: styled as the help of a field (`.form-text`), but above the controls, so
 // spaced below instead of above, and at the size of the text, since it explains the whole group.
 .fieldset-help {

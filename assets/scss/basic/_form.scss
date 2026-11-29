@@ -53,6 +53,28 @@ fieldset > legend {
     border: 2px groove threedface;
     padding: 0 0.5em;
 }
+// A fieldset inside another one is a subsection of it, not another box: only the top and bottom
+// lines of its border, with the legend a little larger on the top one, and no background or side
+// padding of its own.
+fieldset fieldset {
+    border-width: 2px 0;
+    padding: 0.75rem 0;
+    background: none;
+}
+// At the end of the outer one (followed by nothing but hidden fields, which take no room) it needs
+// no line of its own below: the border of the outer one closes it.
+fieldset fieldset:not(:has(~ :not(input[type="hidden"]))) {
+    border-bottom-width: 0;
+    padding-bottom: 0;
+    margin-bottom: 0;
+}
+fieldset fieldset > legend {
+    background: none;
+    border: 0;
+    padding: 0 0.5em 0 0;
+    font-size: 1.125em;
+}
+
 // Help text of a fieldset: styled as the help of a field (`.form-text`), above the controls and at
 // the size of the text, since it explains the whole group.
 .fieldset-help {
