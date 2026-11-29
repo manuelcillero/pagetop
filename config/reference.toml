@@ -162,6 +162,18 @@ db_host         = "localhost"          # Servidor de la base de datos (mysql/pos
 #db_port        = 5432                 # Puerto (mysql/postgres). Sin valor -> 3306 para MySQL y
                                        # 5432 para PostgreSQL.
 max_pool_size   = 5                    # Número máximo de conexiones simultáneas.
+#lock_timeout_secs = 10                # Espera máxima por un bloqueo de otra transacción, en
+                                       # segundos (0 a 86400); pasada, la sentencia falla como un
+                                       # conflicto que se puede repetir. PostgreSQL (lock_timeout) y
+                                       # SQLite (busy_timeout); MySQL usa innodb_lock_wait_timeout.
+                                       # Sin valor -> el del servidor (sin límite en PostgreSQL,
+                                       # 5 s en SQLite). 0 -> sin límite. Recomendado: 10.
+#idle_txn_timeout_secs = 60            # Tiempo máximo de una transacción abierta sin actividad,
+                                       # en segundos (0 a 86400): la base de datos cierra la
+                                       # conexión y la deshace, soltando sus bloqueos. Sólo
+                                       # PostgreSQL. Sin valor -> el del servidor (sin límite).
+                                       # 0 -> sin límite. Recomendado: 60. Con un intermediario de
+                                       # conexiones (PgBouncer), fije los dos en el servidor.
 
 
 # **< pagetop-mail >********************************************************************************

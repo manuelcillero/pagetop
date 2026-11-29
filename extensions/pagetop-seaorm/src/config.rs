@@ -72,6 +72,26 @@ pub struct DatabaseSettings {
     /// Número máximo de conexiones habilitadas.
     #[default = 5]
     pub max_pool_size: u32,
+    /// Segundos que una sentencia espera, como mucho, a que otra transacción suelte un bloqueo
+    /// (entre 0 y 86400); pasado ese tiempo falla como un conflicto que se puede repetir
+    /// ([`DbErrExt::is_lock_conflict()`](crate::db::DbErrExt::is_lock_conflict)). En PostgreSQL
+    /// es `lock_timeout` y en SQLite `busy_timeout`; MySQL no lo admite desde la conexión y usa su
+    /// `innodb_lock_wait_timeout` (50 s por defecto). Sin valor, el del servidor: en PostgreSQL,
+    /// sin límite salvo que lo fije su administrador, y en SQLite 5 s. `0`, sin límite.
+    /// Recomendado: 10.
+    ///
+    /// Con este ajuste o con [`idle_txn_timeout_secs`](Self::idle_txn_timeout_secs), PostgreSQL
+    /// recibe los límites al abrir cada conexión (en el parámetro de inicio `options`); un
+    /// intermediario de conexiones como PgBouncer puede rechazarlo o descartarlo, y entonces hay
+    /// que fijarlos en el servidor (`ALTER ROLE ... SET lock_timeout = '10s'`). Se aplican a las
+    /// conexiones de la aplicación, y a las migraciones sólo si no hay
+    /// [`migration_user`](Self::migration_user).
+    pub lock_timeout_secs: Option<u32>,
+    /// Segundos que una transacción puede quedar abierta sin actividad (entre 0 y 86400) antes de
+    /// que la base de datos cierre su conexión y la deshaga, soltando sus bloqueos. Sólo
+    /// PostgreSQL (`idle_in_transaction_session_timeout`). Sin valor, el del servidor (sin
+    /// límite, salvo que lo fije su administrador). `0`, sin límite. Recomendado: 60.
+    pub idle_txn_timeout_secs: Option<u32>,
 }
 
 impl DatabaseSettings {

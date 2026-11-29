@@ -455,6 +455,23 @@ pub trait DbErrExt {
     /// Con SQLite reconoce también la de una clave ajena `ON DELETE RESTRICT` u
     /// `ON UPDATE RESTRICT`, que [`DbErr::sql_err()`] no identifica.
     fn is_foreign_key_violation(&self) -> bool;
+
+    /// Devuelve `true` si la operación falló por un conflicto con otra transacción simultánea, de
+    /// modo que repetir la transacción entera suele bastar: un interbloqueo (dos transacciones
+    /// esperando cada una algo que retiene la otra), un fallo de serialización, o una espera por
+    /// un bloqueo que se agotó.
+    ///
+    /// - PostgreSQL: SQLSTATE `40P01` (interbloqueo), `40001` (serialización) y `55P03` (bloqueo
+    ///   no disponible, con `lock_timeout` o `NOWAIT`).
+    /// - MySQL: errores 1213 (interbloqueo), 1205 (espera de bloqueo agotada) y 3572 (`NOWAIT`).
+    /// - SQLite: `SQLITE_BUSY` (5) y sus variantes (como `SQLITE_BUSY_SNAPSHOT`, 517), cuando otra
+    ///   conexión retiene la base de datos, y `SQLITE_LOCKED` (6), que es como llega un
+    ///   interbloqueo en una base de datos en memoria (sus conexiones comparten caché y se esperan
+    ///   sin límite salvo que formen un interbloqueo).
+    ///
+    /// La transacción debe deshacerse entera (en MySQL una espera agotada sólo deshace la
+    /// sentencia): al descartar la [`DatabaseTransaction`] se deshace sola.
+    fn is_lock_conflict(&self) -> bool;
 }
 
 impl DbErrExt for DbErr {
@@ -467,6 +484,10 @@ impl DbErrExt for DbErr {
             self.sql_err(),
             Some(SqlErr::ForeignKeyConstraintViolation(_))
         ) || is_sqlite_restrict_violation(self)
+    }
+
+    fn is_lock_conflict(&self) -> bool {
+        is_lock_conflict(self)
     }
 }
 
@@ -488,6 +509,48 @@ fn is_sqlite_restrict_violation(err: &DbErr) -> bool {
 
 #[cfg(not(feature = "sqlite"))]
 fn is_sqlite_restrict_violation(_err: &DbErr) -> bool {
+    false
+}
+
+// Por motor, como `DbErr::sql_err()` de SeaORM: en MySQL por el número de error, porque `code()`
+// es el SQLSTATE y una espera agotada (1205) sólo tiene el genérico `HY000`; en SQLite `code()` es
+// el código de resultado extendido, cuyo byte bajo es el primario (5, `SQLITE_BUSY`, y 6,
+// `SQLITE_LOCKED`, en todas sus variantes). Con caché compartida sqlx espera las tablas bloqueadas
+// con `sqlite3_unlock_notify`, y un interbloqueo llega como `SQLITE_LOCKED` («database is
+// deadlocked»), comprobado en `tests/db_err.rs`. En PostgreSQL y MySQL es la clasificación de Spring (`sql-error-codes.xml`:
+// `PessimisticLockingFailureException`), y Rails distingue los mismos casos (`Deadlocked`,
+// `SerializationFailure`, `LockWaitTimeout`).
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+fn is_lock_conflict(err: &DbErr) -> bool {
+    use sea_orm::sqlx;
+    let (DbErr::Exec(sea_orm::RuntimeErr::SqlxError(sqlx::Error::Database(e)))
+    | DbErr::Query(sea_orm::RuntimeErr::SqlxError(sqlx::Error::Database(e)))) = err
+    else {
+        return false;
+    };
+    #[cfg(feature = "postgres")]
+    if e.try_downcast_ref::<sqlx::postgres::PgDatabaseError>()
+        .is_some()
+    {
+        return matches!(e.code().as_deref(), Some("40P01" | "40001" | "55P03"));
+    }
+    #[cfg(feature = "mysql")]
+    if let Some(e) = e.try_downcast_ref::<sqlx::mysql::MySqlDatabaseError>() {
+        return matches!(e.number(), 1213 | 1205 | 3572);
+    }
+    #[cfg(feature = "sqlite")]
+    if e.try_downcast_ref::<sqlx::sqlite::SqliteError>().is_some() {
+        let code = e
+            .code()
+            .and_then(|c| c.parse::<i32>().ok())
+            .unwrap_or_default();
+        return matches!(code & 0xff, 5 | 6);
+    }
+    false
+}
+
+#[cfg(not(any(feature = "postgres", feature = "mysql", feature = "sqlite")))]
+fn is_lock_conflict(_err: &DbErr) -> bool {
     false
 }
 

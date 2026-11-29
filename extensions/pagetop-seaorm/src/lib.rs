@@ -220,6 +220,16 @@ pub enum DbError {
     /// Una migración, o su reversión, ha fallado.
     #[error("migration failed")]
     Migration(#[source] DbErr),
+    /// Un ajuste numérico de la sección `[database]` está fuera del rango admitido.
+    #[error("{key} is {value}, not between 0 and {max}")]
+    OutOfRange {
+        /// Clave del ajuste, p. ej. `"database.lock_timeout_secs"`.
+        key: &'static str,
+        /// Valor indicado.
+        value: u32,
+        /// Valor máximo admitido.
+        max: u32,
+    },
 }
 
 /// Implementa la extensión.
@@ -252,6 +262,7 @@ impl Extension for SeaORM {
             let mut options =
                 ConnectOptions::new(db_uri(&settings.db_user, settings.db_pass.expose())?);
             options.max_connections(settings.max_pool_size);
+            wait_limits(&mut options, settings)?;
             // Si otra preparación simultánea se adelanta, se queda la suya y se descarta ésta.
             let _ = DBCONN.set(connect(options).await?);
         }
@@ -280,6 +291,74 @@ impl Extension for SeaORM {
         }
         Ok(())
     }
+}
+
+// Tope de los límites de espera, en segundos (un día): muy por debajo de lo que admiten los motores
+// (`lock_timeout` de PostgreSQL y `busy_timeout` de SQLite son milisegundos en un `i32`, unos 24
+// días; sqlx provoca un `panic!` al conectar con un `busy_timeout` mayor).
+const MAX_WAIT_SECS: u32 = 86_400;
+
+// Límites de espera de las conexiones del pool de la aplicación, que se fijan al abrir cada una,
+// sin consultas adicionales. La conexión del usuario de migración no los aplica; sin él, las
+// migraciones usan este pool y también los aplican.
+#[cfg_attr(
+    not(any(feature = "postgres", feature = "sqlite")),
+    allow(unused_variables)
+)]
+fn wait_limits(
+    options: &mut ConnectOptions,
+    settings: &config::DatabaseSettings,
+) -> Result<(), DbError> {
+    let lock = settings.lock_timeout_secs;
+    let idle = settings.idle_txn_timeout_secs;
+    for (key, value) in [
+        ("database.lock_timeout_secs", lock),
+        ("database.idle_txn_timeout_secs", idle),
+    ] {
+        if let Some(value) = value.filter(|v| *v > MAX_WAIT_SECS) {
+            return Err(DbError::OutOfRange {
+                key,
+                value,
+                max: MAX_WAIT_SECS,
+            });
+        }
+    }
+    match settings.db_type {
+        #[cfg(feature = "postgres")]
+        config::DbType::Postgres if lock.is_some() || idle.is_some() => {
+            // `0` es sin límite en los dos parámetros, como en los ajustes.
+            let mut params = Vec::new();
+            if let Some(secs) = lock {
+                params.push(("lock_timeout", util::join!(secs.to_string(), "s")));
+            }
+            if let Some(secs) = idle {
+                params.push((
+                    "idle_in_transaction_session_timeout",
+                    util::join!(secs.to_string(), "s"),
+                ));
+            }
+            options.map_sqlx_postgres_opts(move |opts| opts.options(params.clone()));
+        }
+        #[cfg(feature = "sqlite")]
+        config::DbType::Sqlite => {
+            if let Some(secs) = lock {
+                // En SQLite `0` es no esperar; sin límite es el máximo que admite (unos 24 días).
+                let wait = match secs {
+                    0 => Duration::from_millis(i32::MAX as u64),
+                    secs => Duration::from_secs(secs.into()),
+                };
+                options.map_sqlx_sqlite_opts(move |opts| opts.busy_timeout(wait));
+            }
+        }
+        config::DbType::Mysql if lock.is_some() || idle.is_some() => {
+            trace::warn!(
+                "lock_timeout_secs and idle_txn_timeout_secs are not applied with \
+                 MySQL; use innodb_lock_wait_timeout and wait_timeout of the server"
+            );
+        }
+        _ => {}
+    }
+    Ok(())
 }
 
 // Conexión con la que se aplican las migraciones: la del usuario de migración si se configura, si
@@ -327,4 +406,59 @@ async fn connect(options: ConnectOptions) -> Result<DatabaseConnection, DbError>
             name: settings.db_name.clone(),
             source,
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sea_orm::{ConnectionTrait, Statement};
+
+    fn sqlite(limits: &str) -> config::DatabaseSettings {
+        pagetop::config::load_from_str(&format!("[database]\ndb_type = \"sqlite\"\n{limits}"))
+            .unwrap()
+    }
+
+    // The `busy_timeout` of a connection opened with the limits, in milliseconds.
+    async fn busy_timeout(limits: &str) -> i64 {
+        let mut options = ConnectOptions::new("sqlite::memory:");
+        wait_limits(&mut options, &sqlite(limits)).unwrap();
+        let db = Database::connect(options).await.unwrap();
+        db.query_one(Statement::from_string(
+            db.get_database_backend(),
+            "PRAGMA busy_timeout",
+        ))
+        .await
+        .unwrap()
+        .unwrap()
+        .try_get_by_index::<i64>(0)
+        .unwrap()
+    }
+
+    #[pagetop::test]
+    async fn sqlite_waits_as_configured_and_zero_is_no_limit() {
+        // Without a value, the one of sqlx; `0` is no limit, not "do not wait" as in SQLite.
+        assert_eq!(busy_timeout("").await, 5_000);
+        assert_eq!(busy_timeout("lock_timeout_secs = 1").await, 1_000);
+        assert_eq!(
+            busy_timeout("lock_timeout_secs = 0").await,
+            i64::from(i32::MAX)
+        );
+    }
+
+    #[pagetop::test]
+    async fn limits_out_of_range_stop_the_startup() {
+        let mut options = ConnectOptions::new("sqlite::memory:");
+        assert!(wait_limits(&mut options, &sqlite("lock_timeout_secs = 86400")).is_ok());
+        for limits in [
+            "lock_timeout_secs = 86401",
+            "idle_txn_timeout_secs = 4000000",
+        ] {
+            let err = wait_limits(&mut options, &sqlite(limits)).unwrap_err();
+            assert!(
+                matches!(err, DbError::OutOfRange { max: 86_400, .. }),
+                "{err}"
+            );
+            assert!(err.to_string().starts_with("database."), "{err}");
+        }
+    }
 }
