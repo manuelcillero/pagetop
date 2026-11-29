@@ -3,7 +3,7 @@
 
 use pagetop::prelude::*;
 use pagetop_seaorm::db::query::{
-    Alias, Expr, Func, LikeExpr, Order, Query, SelectStatement, SimpleExpr,
+    Alias, Expr, Func, LikeExpr, LockType, Order, Query, SelectStatement, SimpleExpr,
 };
 use pagetop_seaorm::db::{
     ConnectionTrait, DatabaseTransaction, DbErr, DbErrExt, QueryResult, TransactionTrait, dbconn,
@@ -28,7 +28,7 @@ use crate::{LOCALES_CATALOG, config};
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum CatalogError {
     #[error("database error: {0}")]
-    Db(#[from] DbErr),
+    Db(#[source] DbErr),
     #[error("record not found")]
     NotFound,
     #[error("invalid input")]
@@ -37,8 +37,24 @@ pub(crate) enum CatalogError {
     Duplicate(Vec<Lc>),
     #[error("record changed by someone else since it was read")]
     Conflict,
+    #[error("transaction aborted by a lock conflict with another one")]
+    LockConflict,
     #[error("record in use")]
     InUse(Vec<Lc>),
+}
+
+// Una transacción abortada por un conflicto con otra simultánea (los catálogos jerárquicos bloquean
+// las filas que leen, y dos cambios cruzados se esperan uno al otro) no es un fallo del sistema: se
+// pide repetir la operación. A diferencia de `Conflict`, el registro no tiene por qué haber
+// cambiado, así que el formulario conserva lo escrito.
+impl From<DbErr> for CatalogError {
+    fn from(err: DbErr) -> Self {
+        if err.is_lock_conflict() {
+            Self::LockConflict
+        } else {
+            Self::Db(err)
+        }
+    }
 }
 
 impl CatalogError {
@@ -52,6 +68,7 @@ impl CatalogError {
                 messages.clone()
             }
             Self::Conflict => t("error-conflict"),
+            Self::LockConflict => t("error-lock-conflict"),
         }
     }
 
@@ -67,7 +84,7 @@ impl CatalogError {
             };
             Self::Duplicate(vec![message])
         } else {
-            Self::Db(err)
+            err.into()
         }
     }
 
@@ -77,7 +94,7 @@ impl CatalogError {
         if err.is_foreign_key_violation() {
             Self::InUse(vec![Lc::t("error-in-use", &LOCALES_CATALOG)])
         } else {
-            Self::Db(err)
+            err.into()
         }
     }
 }
@@ -343,6 +360,16 @@ fn read_record(catalog: &Catalog, row: &QueryResult) -> Result<Record, DbErr> {
             FieldKind::Decimal { .. } => {
                 FieldValue::Decimal(row.try_get::<Option<f64>>("", column)?)
             }
+            FieldKind::Choices(_) => {
+                FieldValue::List(match row.try_get::<Option<Json>>("", column)? {
+                    Some(Json::Array(items)) => items
+                        .into_iter()
+                        .filter_map(|v| v.as_str().map(str::to_owned))
+                        .collect(),
+                    _ => Vec::new(),
+                })
+            }
+            FieldKind::Date => FieldValue::Date(row.try_get::<Option<NaiveDate>>("", column)?),
         });
     }
     Ok(Record::new(
@@ -370,10 +397,34 @@ async fn find_in(
     catalog: &Catalog,
     id: i32,
 ) -> Result<Record, CatalogError> {
+    find_with(db, catalog, id, false).await
+}
+
+// El registro `id`, bloqueado hasta el final de la transacción de `db` (`SELECT ... FOR UPDATE`;
+// SQLite no bloquea filas, pero serializa las escrituras). Es lo que impide que dos cambios
+// simultáneos de un catálogo jerárquico, válidos cada uno por separado, rompan juntos el árbol:
+// el segundo espera al primero y ve lo que ha escrito.
+async fn find_locked(
+    db: &impl ConnectionTrait,
+    catalog: &Catalog,
+    id: i32,
+) -> Result<Record, CatalogError> {
+    find_with(db, catalog, id, true).await
+}
+
+async fn find_with(
+    db: &impl ConnectionTrait,
+    catalog: &Catalog,
+    id: i32,
+    lock: bool,
+) -> Result<Record, CatalogError> {
     let mut select = select_record(catalog);
     select
         .from(col(catalog.table()))
         .and_where(Expr::col(col(ID)).eq(id));
+    if lock {
+        select.lock(LockType::Update);
+    }
     match db
         .query_one(db.get_database_backend().build(&select))
         .await?
@@ -442,6 +493,7 @@ impl Input {
         catalog: &Catalog,
         form: &HashMap<String, String>,
         creating: bool,
+        cx: &Context,
     ) -> (Self, Vec<Lc>) {
         let get = |key: &str| form.get(key).map(|v| v.trim()).unwrap_or("");
         let mut errors = Vec::new();
@@ -588,6 +640,44 @@ impl Input {
                         }
                     },
                 },
+                // Del CSV llegan separadas por comas en la columna; del formulario, una casilla
+                // por opción (`columna:opción`).
+                FieldKind::Choices(options) => {
+                    let mut chosen: Vec<&str> = raw
+                        .split(',')
+                        .map(str::trim)
+                        .filter(|v| !v.is_empty())
+                        .collect();
+                    chosen.extend(
+                        options.iter().map(|(value, _)| *value).filter(|value| {
+                            form.contains_key(&choice_input(field.column(), value))
+                        }),
+                    );
+                    if chosen
+                        .iter()
+                        .any(|c| !options.iter().any(|(value, _)| value == c))
+                    {
+                        errors.push(invalid("error-invalid-option", label));
+                    }
+                    FieldValue::List(
+                        options
+                            .iter()
+                            .filter(|(value, _)| chosen.contains(value))
+                            .map(|(value, _)| (*value).to_owned())
+                            .collect(),
+                    )
+                }
+                FieldKind::Date => match cx.parse_date(raw) {
+                    Ok(date) => FieldValue::Date(date),
+                    Err(DateInputError::InvalidDate { hint }) => {
+                        errors.push(invalid("error-not-a-date", label).with_arg("format", hint));
+                        FieldValue::Date(None)
+                    }
+                    Err(err) => {
+                        errors.push(err.message());
+                        FieldValue::Date(None)
+                    }
+                },
             };
             if field.required() && value.is_empty() {
                 errors.push(invalid("error-required", label));
@@ -632,8 +722,39 @@ impl Input {
     }
 }
 
-// Comprueba lo que depende de la base de datos (las referencias a otros catálogos, que deben
-// existir y estar activas salvo que no cambien) y la validación propia del catálogo.
+// Nombre de la casilla de la opción `option` de un campo de varias opciones.
+pub(crate) fn choice_input(column: &str, option: &str) -> String {
+    util::join!(column, ":", option)
+}
+
+// Comprueba los grupos de campos, que pueden normalizar sus valores. Se llama antes de abrir la
+// transacción de la escritura: un grupo puede leer la base de datos con `dbconn()`, y si esperara
+// otra conexión mientras la transacción retiene una, varios cambios simultáneos agotarían el pool.
+async fn check_groups(
+    catalog: &Catalog,
+    input: &mut Input,
+    previous: Option<&Record>,
+) -> Result<(), CatalogError> {
+    let mut errors = Vec::new();
+    for (start, len, group) in catalog.groups() {
+        let previous = previous.map(|p| &p.values()[start..start + len]);
+        errors.extend(
+            group
+                .check(&mut input.values[start..start + len], previous)
+                .await?,
+        );
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(CatalogError::Invalid(errors))
+    }
+}
+
+// Comprueba lo que depende de la base de datos: las referencias a otros catálogos (deben existir y
+// estar activas salvo que no cambien), el registro superior en un catálogo jerárquico, las columnas
+// únicas y la validación propia del catálogo. Los grupos de campos ya se han comprobado
+// (`check_groups()`).
 async fn validate(
     db: &impl ConnectionTrait,
     catalog: &Catalog,
@@ -665,6 +786,9 @@ async fn validate(
         }
     }
     if errors.is_empty() {
+        errors.extend(check_tree(db, catalog, input, previous).await?);
+    }
+    if errors.is_empty() {
         check_unique(db, catalog, input, previous).await?;
     }
     if errors.is_empty()
@@ -681,6 +805,153 @@ async fn validate(
     } else {
         Err(CatalogError::Invalid(errors))
     }
+}
+
+// Límite de niveles al subir por los registros superiores. Sólo protege de una cadena que ya
+// tuviera un ciclo (escrita sin pasar por el catálogo): una jerarquía real tiene pocos niveles.
+const MAX_DEPTH: usize = 64;
+
+// En un catálogo jerárquico, que el registro superior no sea el propio registro ni ninguno de los
+// que dependen de él, que comparta la columna de `with_parent_scope()` y que, si el registro tiene
+// otros por debajo, no cambie esa columna (quedarían bajo uno de otro ámbito).
+async fn check_tree(
+    db: &impl ConnectionTrait,
+    catalog: &Catalog,
+    input: &Input,
+    previous: Option<&Record>,
+) -> Result<Vec<Lc>, CatalogError> {
+    let Some(index) = parent_index(catalog) else {
+        return Ok(Vec::new());
+    };
+    let t = |key| Lc::t(key, &LOCALES_CATALOG);
+    let label = || catalog.fields()[index].label().clone();
+    let scope = catalog
+        .parent_scope()
+        .and_then(|scope| catalog.fields().iter().position(|f| f.column() == scope));
+    let mut errors = Vec::new();
+    if let (Some(previous), Some(scope)) = (previous, scope)
+        && previous.values()[scope] != input.values[scope]
+        && count_children(db, catalog, previous.id(), false).await? > 0
+    {
+        errors.push(
+            t("error-scope-children").with_lc("scope", catalog.fields()[scope].label().clone()),
+        );
+    }
+    let Some(parent_id) = input.values[index].as_int() else {
+        return Ok(errors);
+    };
+    let parent = match find_locked(db, catalog, parent_id).await {
+        Ok(parent) => parent,
+        // Como en la comprobación de las referencias, que al importar se hizo en la vista previa:
+        // otra petición ha podido borrarlo después.
+        Err(CatalogError::NotFound) => {
+            errors.push(t("error-invalid-option").with_lc("field", label()));
+            return Ok(errors);
+        }
+        Err(err) => return Err(err),
+    };
+    // La comprobación de las referencias ya lo ha visto activo, pero sin bloquearlo: otra petición
+    // podía estar desactivándolo.
+    let moved = previous.is_none_or(|p| p.values()[index] != input.values[index]);
+    if moved && !parent.is_active() {
+        errors.push(t("error-parent-inactive").with_lc("field", label()));
+    }
+    if let Some(scope) = scope
+        && parent.values()[scope] != input.values[scope]
+    {
+        errors.push(
+            t("error-parent-scope")
+                .with_lc("field", label())
+                .with_lc("scope", catalog.fields()[scope].label().clone()),
+        );
+    }
+    // Un alta todavía no tiene registros por debajo: sólo puede formar un ciclo al modificarla.
+    if let Some(previous) = previous {
+        let mut current = Some(parent);
+        let mut depth = 0;
+        while let Some(record) = current {
+            if record.id() == previous.id() || depth > MAX_DEPTH {
+                errors.push(t("error-parent-cycle").with_lc("field", label()));
+                break;
+            }
+            depth += 1;
+            current = match record.values()[index].as_int() {
+                Some(id) => match find_locked(db, catalog, id).await {
+                    Ok(record) => Some(record),
+                    Err(CatalogError::NotFound) => None,
+                    Err(err) => return Err(err),
+                },
+                None => None,
+            };
+        }
+    }
+    Ok(errors)
+}
+
+// Posición del campo con el registro superior, si el catálogo es jerárquico.
+fn parent_index(catalog: &Catalog) -> Option<usize> {
+    let column = catalog.parent()?;
+    catalog.fields().iter().position(|f| f.column() == column)
+}
+
+// En un catálogo jerárquico, el motivo por el que el registro con los valores `values` no puede
+// quedar activo: que su registro superior esté inactivo.
+async fn inactive_parent(
+    db: &impl ConnectionTrait,
+    catalog: &Catalog,
+    values: &[FieldValue],
+) -> Result<Option<Lc>, CatalogError> {
+    let Some(index) = parent_index(catalog) else {
+        return Ok(None);
+    };
+    let Some(parent_id) = values[index].as_int() else {
+        return Ok(None);
+    };
+    match find_locked(db, catalog, parent_id).await {
+        Ok(parent) if !parent.is_active() => Ok(Some(
+            Lc::t("error-parent-inactive", &LOCALES_CATALOG)
+                .with_lc("field", catalog.fields()[index].label().clone()),
+        )),
+        Ok(_) | Err(CatalogError::NotFound) => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+// Cuántos registros cuelgan directamente de `id` (sólo los activos, con `active_only`).
+async fn count_children(
+    db: &impl ConnectionTrait,
+    catalog: &Catalog,
+    id: i32,
+    active_only: bool,
+) -> Result<i64, DbErr> {
+    let Some(column) = catalog.parent() else {
+        return Ok(0);
+    };
+    let mut select = Query::select();
+    select
+        .expr_as(Expr::col(col(ID)).count(), col("total"))
+        .from(col(catalog.table()))
+        .and_where(Expr::col(col(column)).eq(id));
+    if active_only {
+        select.and_where(Expr::col(col(IS_ACTIVE)).eq(true));
+    }
+    Ok(
+        match db
+            .query_one(db.get_database_backend().build(&select))
+            .await?
+        {
+            Some(row) => row.try_get::<i64>("", "total")?,
+            None => 0,
+        },
+    )
+}
+
+// En un catálogo jerárquico, el motivo por el que no se puede desactivar ni borrar el registro
+// `id`: que tenga otros activos por debajo.
+pub(crate) async fn children_reason(catalog: &Catalog, id: i32) -> Result<Option<Lc>, DbErr> {
+    let total = count_children(dbconn(), catalog, id, true).await?;
+    Ok((total > 0)
+        .then(|| Lc::t("error-has-children", &LOCALES_CATALOG).with_number("count", total as u32)))
 }
 
 // Comprueba que el registro no repite el código (al darlo de alta) ni ninguno de los conjuntos de
@@ -798,6 +1069,10 @@ fn sql_value(value: &FieldValue) -> SimpleExpr {
         FieldValue::Bool(b) => (*b).into(),
         FieldValue::Int(n) => (*n).into(),
         FieldValue::Decimal(n) => (*n).into(),
+        // Ninguna opción es `NULL`, como cualquier campo vacío, no el valor JSON `null`.
+        FieldValue::List(list) if list.is_empty() => Option::<Json>::None.into(),
+        FieldValue::List(_) => value.to_json().into(),
+        FieldValue::Date(date) => (*date).into(),
     }
 }
 
@@ -1018,12 +1293,14 @@ pub(crate) async fn create(
     input: &Input,
     user_id: Option<i32>,
 ) -> Result<i32, CatalogError> {
+    let mut input = input.clone();
+    check_groups(catalog, &mut input, None).await?;
     let txn = dbconn().begin().await?;
-    validate(&txn, catalog, input, None).await?;
-    let change = match insert_in(&txn, catalog, input, true, user_id).await {
+    validate(&txn, catalog, &input, None).await?;
+    let change = match insert_in(&txn, catalog, &input, true, user_id).await {
         Err(err @ CatalogError::Duplicate(_)) => {
             drop(txn);
-            return Err(precise_duplicate(catalog, input, None, err).await);
+            return Err(precise_duplicate(catalog, &input, None, err).await);
         }
         result => result?,
     };
@@ -1042,12 +1319,21 @@ pub(crate) async fn update(
     input: &Input,
     user_id: Option<i32>,
 ) -> Result<(), CatalogError> {
+    let mut input = input.clone();
+    // Los grupos, fuera de la transacción (ver `check_groups()`), con los valores de la versión que
+    // se editó; la transacción vuelve a comprobar después que sigue siendo ésa.
+    if catalog.groups().next().is_some() {
+        let before = find(catalog, id).await?;
+        if before.row_version() != row_version {
+            return Err(CatalogError::Conflict);
+        }
+        check_groups(catalog, &mut input, Some(&before)).await?;
+    }
     let txn = dbconn().begin().await?;
-    let current = find_in(&txn, catalog, id).await?;
+    let current = find_with(&txn, catalog, id, catalog.parent().is_some()).await?;
     if current.row_version() != row_version {
         return Err(CatalogError::Conflict);
     }
-    let mut input = input.clone();
     input.code = current.code().to_owned();
     validate(&txn, catalog, &input, Some(&current)).await?;
     let change = match update_in(&txn, catalog, &current, &input, None, user_id).await {
@@ -1078,9 +1364,23 @@ pub(crate) async fn set_active(
         }
     }
     let txn = dbconn().begin().await?;
-    let current = find_in(&txn, catalog, id).await?;
+    let hierarchical = catalog.parent().is_some();
+    let current = find_with(&txn, catalog, id, hierarchical).await?;
     if current.is_active() == active {
         return Ok(());
+    }
+    if active && let Some(reason) = inactive_parent(&txn, catalog, current.values()).await? {
+        return Err(CatalogError::InUse(vec![reason]));
+    }
+    // Las salvaguardas se han consultado antes de la transacción; los registros de debajo se
+    // vuelven a contar con el registro ya bloqueado, porque colgar uno nuevo también lo bloquea.
+    if !active && hierarchical {
+        let total = count_children(&txn, catalog, id, true).await?;
+        if total > 0 {
+            return Err(CatalogError::InUse(vec![
+                Lc::t("error-has-children", &LOCALES_CATALOG).with_number("count", total as u32),
+            ]));
+        }
     }
     let mut stmt = Query::update();
     stmt.table(col(catalog.table()))
@@ -1308,8 +1608,9 @@ pub(crate) struct ImportPlan {
 
 #[derive(Clone, Debug)]
 enum ImportStep {
-    Create(Input, bool),
-    Update(Box<Record>, Input, Option<bool>),
+    // Con la línea del CSV, para los mensajes de la confirmación.
+    Create(Input, bool, usize),
+    Update(Box<Record>, Input, Option<bool>, usize),
 }
 
 impl ImportPlan {
@@ -1354,7 +1655,11 @@ fn record_key_values(catalog: &Catalog, record: &Record) -> Vec<String> {
 // Prepara la importación de `text`: comprueba la cabecera y cada fila como lo haría el formulario,
 // más las referencias (por código), los códigos repetidos y las salvaguardas de las filas que
 // desactivan un registro.
-pub(crate) async fn plan_import(catalog: &Catalog, text: &str) -> Result<ImportPlan, DbErr> {
+pub(crate) async fn plan_import(
+    catalog: &Catalog,
+    text: &str,
+    cx: &Context,
+) -> Result<ImportPlan, DbErr> {
     let mut plan = ImportPlan::default();
     let t = |key| Lc::t(key, &LOCALES_CATALOG);
     let rows = match crate::csv::decode(text) {
@@ -1515,14 +1820,18 @@ pub(crate) async fn plan_import(catalog: &Catalog, text: &str) -> Result<ImportP
             },
         };
 
-        let (mut input, parse_errors) = Input::parse(catalog, &form, current.is_none());
+        let (mut input, parse_errors) = Input::parse(catalog, &form, current.is_none(), cx);
         errors.extend(parse_errors);
         if errors.is_empty() {
             let db = dbconn();
             if let Some(record) = current {
                 input.code = record.code().to_owned();
             }
-            if let Err(err) = validate(db, catalog, &input, current).await {
+            let checked = match check_groups(catalog, &mut input, current).await {
+                Ok(()) => validate(db, catalog, &input, current).await,
+                err => err,
+            };
+            if let Err(err) = checked {
                 errors.extend(err.messages());
             }
         }
@@ -1546,13 +1855,17 @@ pub(crate) async fn plan_import(catalog: &Catalog, text: &str) -> Result<ImportP
             if columns.is_empty() {
                 RowOutcome::Unchanged
             } else {
-                plan.steps
-                    .push(ImportStep::Update(Box::new(record.clone()), input, active));
+                plan.steps.push(ImportStep::Update(
+                    Box::new(record.clone()),
+                    input,
+                    active,
+                    line,
+                ));
                 RowOutcome::Update(columns)
             }
         } else {
             plan.steps
-                .push(ImportStep::Create(input, active.unwrap_or(true)));
+                .push(ImportStep::Create(input, active.unwrap_or(true), line));
             RowOutcome::Create
         };
         plan.rows.push(ImportRow {
@@ -1564,6 +1877,66 @@ pub(crate) async fn plan_import(catalog: &Catalog, text: &str) -> Result<ImportP
     Ok(plan)
 }
 
+// En un catálogo jerárquico, vuelve a comprobar el árbol con lo que ya han escrito las filas
+// anteriores del mismo CSV: cada fila se valida por separado contra la base de datos, y dos filas
+// válidas por sí solas pueden formar juntas un ciclo, dejar un registro bajo otro de otro ámbito,
+// uno activo bajo uno inactivo o uno inactivo con otros activos por debajo. Devuelve el primer
+// error, con su línea.
+async fn tree_errors_in_import(
+    txn: &DatabaseTransaction,
+    catalog: &Catalog,
+    step: &ImportStep,
+) -> Result<Option<Lc>, CatalogError> {
+    let Some(index) = parent_index(catalog) else {
+        return Ok(None);
+    };
+    let (input, previous, active, line) = match step {
+        ImportStep::Create(input, active, line) => (input, None, *active, *line),
+        ImportStep::Update(current, input, active, line) => (
+            input,
+            Some(current.as_ref()),
+            active.unwrap_or(current.is_active()),
+            *line,
+        ),
+    };
+    // El registro, bloqueado antes de comprobar nada, como al modificarlo con el formulario: colgar
+    // otro de él también lo bloquea, así que nadie puede hacerlo entre la comprobación y la
+    // escritura. Si ha cambiado desde la vista previa, la escritura no lo pisaría.
+    if let Some(previous) = previous {
+        let current = find_locked(txn, catalog, previous.id()).await?;
+        if current.row_version() != previous.row_version() {
+            return Err(CatalogError::Conflict);
+        }
+    }
+    let mut errors = check_tree(txn, catalog, input, previous).await?;
+    // Uno que ya estaba activo bajo el mismo superior inactivo no cambia nada.
+    let moved_or_activated = previous
+        .is_none_or(|p| p.values()[index] != input.values[index] || (active && !p.is_active()));
+    if active
+        && moved_or_activated
+        && let Some(reason) = inactive_parent(txn, catalog, &input.values).await?
+    {
+        errors.push(reason);
+    }
+    // La salvaguarda de la vista previa sólo ve los registros que había antes del CSV.
+    if let Some(previous) = previous
+        && previous.is_active()
+        && !active
+    {
+        let total = count_children(txn, catalog, previous.id(), true).await?;
+        if total > 0 {
+            errors.push(
+                Lc::t("error-has-children", &LOCALES_CATALOG).with_number("count", total as u32),
+            );
+        }
+    }
+    Ok(errors.into_iter().next().map(|error| {
+        Lc::t("import-error-line", &LOCALES_CATALOG)
+            .with_number("line", line as u32)
+            .with_lc("error", error)
+    }))
+}
+
 // Importa `text` en una sola transacción, todo o nada: vuelve a preparar la importación (los datos
 // pueden haber cambiado desde que se previsualizó) y, si alguna fila no es válida, no escribe nada.
 // Devuelve las altas y las modificaciones.
@@ -1571,8 +1944,9 @@ pub(crate) async fn import(
     catalog: &Catalog,
     text: &str,
     user_id: Option<i32>,
+    cx: &Context,
 ) -> Result<(usize, usize), CatalogError> {
-    let plan = plan_import(catalog, text).await?;
+    let plan = plan_import(catalog, text, cx).await?;
     if !plan.is_valid() {
         let mut messages = plan.errors.clone();
         if messages.is_empty() {
@@ -1584,12 +1958,15 @@ pub(crate) async fn import(
     let mut changes = Vec::new();
     let (mut created, mut updated) = (0, 0);
     for step in &plan.steps {
+        if let Some(line) = tree_errors_in_import(&txn, catalog, step).await? {
+            return Err(CatalogError::Invalid(vec![line]));
+        }
         match step {
-            ImportStep::Create(input, active) => {
+            ImportStep::Create(input, active, _) => {
                 changes.push(insert_in(&txn, catalog, input, *active, user_id).await?);
                 created += 1;
             }
-            ImportStep::Update(current, input, active) => {
+            ImportStep::Update(current, input, active, _) => {
                 if let Some(change) =
                     update_in(&txn, catalog, current, input, *active, user_id).await?
                 {

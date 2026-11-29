@@ -11,8 +11,8 @@
 use pagetop::prelude::*;
 use pagetop_catalog::{
     Catalog, CatalogBag, ChangeAction, ChangeRecorder, ChangeSet, DeclareCatalogs,
-    DeclareChangeRecorders, DeclareDeactivationGuards, Field, Guard, GuardBag, GuardResult,
-    HistoryEntry, RecorderBag,
+    DeclareChangeRecorders, DeclareDeactivationGuards, Field, FieldGroup, FieldValue, Guard,
+    GuardBag, GuardResult, HistoryEntry, RecorderBag,
 };
 use pagetop_seaorm::db::{DatabaseTransaction, DbErr};
 use pagetop_seaorm::install_migrations;
@@ -132,6 +132,91 @@ mod sizes_migration {
     }
 }
 
+mod units_migration {
+    pub mod m20260101_000004_create_units {
+        use pagetop_catalog::schema::{CommonColumns, catalog_table};
+        use pagetop_seaorm::migration::*;
+
+        pub struct Migration;
+
+        #[pagetop::async_trait]
+        impl MigrationTrait for Migration {
+            async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+                let columns = CommonColumns {
+                    code_max_len: Some(8),
+                    translations: false,
+                };
+                manager
+                    .create_table(
+                        catalog_table(Units::Table, columns)
+                            .col(integer(Units::FamilyId))
+                            .col(integer_null(Units::ParentId))
+                            .col(json_binary_null(Units::Tags))
+                            .col(date_null(Units::ValidTo))
+                            .col(string_len_null(Units::Badge, 7))
+                            .foreign_key(
+                                ForeignKey::create()
+                                    .from(Units::Table, Units::ParentId)
+                                    .to(Units::Table, Alias::new("id"))
+                                    .on_delete(ForeignKeyAction::Restrict),
+                            )
+                            .to_owned(),
+                    )
+                    .await
+            }
+        }
+
+        #[derive(DeriveIden)]
+        enum Units {
+            Table,
+            FamilyId,
+            ParentId,
+            Tags,
+            ValidTo,
+            Badge,
+        }
+    }
+}
+
+// A group with one column, `badge`: a color in hexadecimal, stored in lower case. A value that
+// is already stored is kept even if it is no longer valid. It reads the database, like a group of
+// an address with its municipality: with a pool of one connection (`config/common.toml`), a check
+// made while the transaction of the write holds it would wait until the pool times out.
+struct BadgeColor;
+
+#[async_trait]
+impl FieldGroup for BadgeColor {
+    fn fields(&self) -> Vec<Field> {
+        vec![Field::text("badge", Lc::n("Badge")).with_in_list(true)]
+    }
+
+    fn control(&self, values: &[FieldValue]) -> Child {
+        let value = values[0].as_text().unwrap_or_default().to_owned();
+        Child::with(Html::with(move |_| {
+            html! { input type="color" name="badge" value=(value) data-group="badge"; }
+        }))
+    }
+
+    async fn check(
+        &self,
+        values: &mut [FieldValue],
+        previous: Option<&[FieldValue]>,
+    ) -> Result<Vec<Lc>, DbErr> {
+        if previous.is_some_and(|p| p[0] == values[0]) {
+            return Ok(Vec::new());
+        }
+        scalar("SELECT COUNT(*) FROM families").await;
+        match values[0].as_text() {
+            None => Ok(Vec::new()),
+            Some(hex) if hex.len() == 7 && hex.starts_with('#') => {
+                values[0] = FieldValue::Text(Some(hex.to_lowercase()));
+                Ok(Vec::new())
+            }
+            Some(_) => Ok(vec![Lc::n("The badge is not a color.")]),
+        }
+    }
+}
+
 fn declare_sections(bag: &mut AdminSectionBag) {
     bag.add(AdminSection::new("tests", Lc::n("Tests")));
 }
@@ -155,6 +240,30 @@ fn declare_catalogs(bag: &mut CatalogBag) {
             ),
     );
     bag.add(Catalog::new("families", "tests", Lc::n("Families")).with_code_max_len(8));
+    bag.add(
+        Catalog::new("units", "tests", Lc::n("Units"))
+            .with_code_max_len(8)
+            .with_field(
+                Field::reference("family_id", Lc::n("Family"), "families").with_required(true),
+            )
+            .with_field(Field::reference("parent_id", Lc::n("Parent"), "units").with_in_list(true))
+            .with_field(
+                Field::choices(
+                    "tags",
+                    Lc::n("Tags"),
+                    vec![
+                        ("red", Lc::n("Red")),
+                        ("green", Lc::n("Green")),
+                        ("blue", Lc::n("Blue")),
+                    ],
+                )
+                .with_in_list(true),
+            )
+            .with_field(Field::date("valid_to", Lc::n("Valid to")).with_in_list(true))
+            .with_group(BadgeColor)
+            .with_parent("parent_id")
+            .with_parent_scope("family_id"),
+    );
     bag.add(
         Catalog::new("colors", "tests", Lc::n("Colors"))
             .with_permission_prefix("tests")
@@ -287,6 +396,10 @@ impl Extension for TestApp {
         {
             use sizes_migration as migration;
             install_migrations!(m20260101_000003_create_sizes)?;
+        }
+        {
+            use units_migration as migration;
+            install_migrations!(m20260101_000004_create_units)?;
         }
         Ok(())
     }
@@ -452,6 +565,9 @@ async fn catalog_administration() {
     a_catalog_without_code_works_by_its_unique_columns(&client).await;
     the_history_lists_the_changes(&client).await;
     an_inactive_reference_is_kept_but_not_offered(&client).await;
+    choices_dates_and_groups_are_stored(&client).await;
+    a_hierarchy_refuses_cycles_and_other_scopes(&client).await;
+    random_changes_keep_the_tree_valid(&client).await;
 }
 
 async fn permissions_are_derived_from_the_catalog(client: &Client) {
@@ -1046,4 +1162,521 @@ async fn an_inactive_reference_is_kept_but_not_offered(client: &Client) {
         .await;
     assert!(edit.body.contains(&option), "{}", edit.body);
     assert!(edit.body.contains("Warm (inactive)"), "{}", edit.body);
+}
+
+async fn choices_dates_and_groups_are_stored(client: &Client) {
+    let units = "/admin/tests/units";
+    let reply = client
+        .post(
+            "/admin/tests/families/new",
+            &[("code", "TEAL"), ("name", "Teal")],
+            "manager",
+        )
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let family = id_of(client, "/admin/tests/families", "TEAL")
+        .await
+        .to_string();
+
+    // The form has one box per option, a date field and the control of the group instead of a
+    // field for its column.
+    let reply = client.get(&format!("{units}/new"), "manager").await;
+    assert!(reply.body.contains("name=\"tags:green\""), "{}", reply.body);
+    assert!(reply.body.contains("name=\"valid_to\""), "{}", reply.body);
+    assert_eq!(
+        reply.body.matches("name=\"badge\"").count(),
+        1,
+        "{}",
+        reply.body
+    );
+    assert!(
+        reply.body.contains("data-group=\"badge\""),
+        "{}",
+        reply.body
+    );
+
+    let fields = |code: &'static str, badge: &'static str| {
+        vec![
+            ("code", code),
+            ("name", "Unit"),
+            ("family_id", family.as_str()),
+            ("tags:blue", "on"),
+            ("tags:red", "on"),
+            ("valid_to", "2030-06-30"),
+            ("badge", badge),
+        ]
+    };
+
+    // The group checks its values and normalizes them.
+    let reply = client
+        .post(&format!("{units}/new"), &fields("U1", "red"), "manager")
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply.body.contains("The badge is not a color."),
+        "{}",
+        reply.body
+    );
+    let reply = client
+        .post(&format!("{units}/new"), &fields("U1", "#AABBCC"), "manager")
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+
+    // A wrong date and an option that does not exist are refused.
+    let mut wrong = fields("U2", "");
+    wrong[5].1 = "30/02/2030";
+    let reply = client
+        .post(&format!("{units}/new"), &wrong, "manager")
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply.body.contains("Valid to is not a valid date"),
+        "{}",
+        reply.body
+    );
+    let csv = "code;name;family_id;tags\nU2;Unit;TEAL;red,purple\n";
+    let reply = client.upload(&format!("{units}/import"), csv).await;
+    assert!(
+        reply.body.contains("Tags has a value that is not allowed"),
+        "{}",
+        reply.body
+    );
+
+    // Stored in the order of the options, normalized, and shown with their labels.
+    let reply = client.get(&format!("{units}?q=U1"), "manager").await;
+    assert!(reply.body.contains("Red, Blue"), "{}", reply.body);
+    assert!(reply.body.contains("#aabbcc"), "{}", reply.body);
+    assert!(
+        changes().iter().any(|c| c.starts_with("units create U1 ")),
+        "{:?}",
+        changes()
+    );
+
+    // In the CSV, the options go separated by commas and the date in ISO 8601.
+    let reply = client.get(&format!("{units}/export.csv"), "manager").await;
+    assert!(reply.body.contains("red,blue"), "{}", reply.body);
+    assert!(reply.body.contains("2030-06-30"), "{}", reply.body);
+    let csv = "code;name;family_id;tags;valid_to;badge\nU1;Unit;TEAL;green;2031-01-15;#AABBCC\n";
+    let reply = client
+        .confirm(&format!("{units}/import/confirm"), csv)
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    let reply = client.get(&format!("{units}?q=U1"), "manager").await;
+    assert!(reply.body.contains("Green"), "{}", reply.body);
+    assert!(!reply.body.contains("Red, Blue"), "{}", reply.body);
+
+    // No option chosen is `NULL`, like any empty field, not the JSON value `null`.
+    let reply = client
+        .post(
+            &format!("{units}/new"),
+            &[("code", "U2"), ("name", "Unit"), ("family_id", &family)],
+            "manager",
+        )
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(
+        scalar("SELECT COUNT(*) FROM units WHERE code = 'U2' AND tags IS NULL").await,
+        1
+    );
+}
+
+// A single number of a query.
+async fn scalar(sql: &str) -> i64 {
+    use pagetop_seaorm::db::dbconn;
+    use pagetop_seaorm::db::sea_orm::{ConnectionTrait, Statement};
+    let db = dbconn();
+    db.query_one(Statement::from_string(db.get_database_backend(), sql))
+        .await
+        .expect("query")
+        .expect("row")
+        .try_get_by_index::<i64>(0)
+        .expect("value")
+}
+
+// The version of the record in its edit form.
+async fn version_of(client: &Client, edit: &str) -> String {
+    let page = client.get(edit, "manager").await;
+    page.body
+        .split("name=\"row_version\" value=\"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .unwrap_or_else(|| panic!("no row_version in {}", page.body))
+        .to_owned()
+}
+
+async fn a_hierarchy_refuses_cycles_and_other_scopes(client: &Client) {
+    let units = "/admin/tests/units";
+    let teal = id_of(client, "/admin/tests/families", "TEAL")
+        .await
+        .to_string();
+    let parent = id_of(client, units, "U1").await.to_string();
+    let create = |code: &'static str, family: String, parent: String| async move {
+        let fields = [
+            ("code", code),
+            ("name", code),
+            ("family_id", family.as_str()),
+            ("parent_id", parent.as_str()),
+        ];
+        client
+            .post(&format!("{units}/new"), &fields, "manager")
+            .await
+    };
+    assert_eq!(
+        create("U3", teal.clone(), parent.clone()).await.status,
+        Status::SEE_OTHER
+    );
+    let child = id_of(client, units, "U3").await.to_string();
+
+    // The parent must share the family.
+    let reply = client
+        .post(
+            "/admin/tests/families/new",
+            &[("code", "HOT"), ("name", "Hot")],
+            "manager",
+        )
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let hot = id_of(client, "/admin/tests/families", "HOT")
+        .await
+        .to_string();
+    let reply = create("U4", hot.clone(), parent.clone()).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply
+            .body
+            .contains("Parent must have the same Family as this record."),
+        "{}",
+        reply.body
+    );
+
+    // A record cannot hang from itself or from one below it, nor change its family while others
+    // hang from it.
+    let edit = format!("{units}/{parent}/edit");
+    let version = version_of(client, &edit).await;
+    let post = |family: &str, own: &str| {
+        let fields = [
+            ("name", "Unit".to_owned()),
+            ("family_id", family.to_owned()),
+            ("parent_id", own.to_owned()),
+            ("row_version", version.clone()),
+        ];
+        let edit = edit.clone();
+        async move {
+            let fields: Vec<(&str, &str)> = fields.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            client.post(&edit, &fields, "manager").await
+        }
+    };
+    for own in [&parent, &child] {
+        let reply = post(&teal, own).await;
+        assert_eq!(reply.status, Status::OK, "{}", reply.body);
+        assert!(
+            reply
+                .body
+                .contains("Parent cannot be the record itself nor one below it."),
+            "{}",
+            reply.body
+        );
+    }
+    let reply = post(&hot, "").await;
+    assert_eq!(reply.status, Status::OK, "{}", reply.body);
+    assert!(
+        reply
+            .body
+            .contains("Family cannot change while other records depend on this one"),
+        "{}",
+        reply.body
+    );
+
+    // Two rows of a CSV, valid one by one, cannot form a cycle together: the import is refused
+    // when it is confirmed, with nothing written.
+    for code in ["U5", "U6"] {
+        assert_eq!(
+            create(code, teal.clone(), String::new()).await.status,
+            Status::SEE_OTHER
+        );
+    }
+    let csv = "code;name;family_id;parent_id\nU5;U5;TEAL;U6\nU6;U6;TEAL;U5\n";
+    let preview = client.upload(&format!("{units}/import"), csv).await;
+    // Each row is valid on its own, so the preview offers to import them.
+    assert!(
+        preview.body.contains(">Import CSV</button>"),
+        "{}",
+        preview.body
+    );
+    let reply = client
+        .confirm(&format!("{units}/import/confirm"), csv)
+        .await;
+    assert_eq!(reply.status, Status::OK, "{}", reply.body);
+    assert!(
+        reply
+            .body
+            .contains("Line 3: Parent cannot be the record itself nor one below it."),
+        "{}",
+        reply.body
+    );
+    assert_eq!(
+        scalar("SELECT COUNT(*) FROM units WHERE code IN ('U5', 'U6') AND parent_id IS NULL").await,
+        2
+    );
+
+    // Nor can a row deactivate a record that an earlier row of the same CSV put an active record
+    // below.
+    let csv = "code;name;family_id;parent_id;is_active\nU6;U6;TEAL;U5;true\nU5;U5;TEAL;;false\n";
+    let preview = client.upload(&format!("{units}/import"), csv).await;
+    assert!(
+        preview.body.contains(">Import CSV</button>"),
+        "{}",
+        preview.body
+    );
+    let reply = client
+        .confirm(&format!("{units}/import/confirm"), csv)
+        .await;
+    assert!(
+        reply
+            .body
+            .contains("Line 3: One active record depends on this one"),
+        "{}",
+        reply.body
+    );
+    assert_eq!(
+        scalar("SELECT COUNT(*) FROM units WHERE code = 'U5' AND is_active").await,
+        1
+    );
+
+    // A record with active records below it cannot be deactivated, and one cannot be reactivated
+    // below an inactive one.
+    let deactivate = |id: String| async move {
+        client
+            .htmx_post(&format!("{units}/{id}/deactivate"), "manager")
+            .await
+    };
+    let reply = deactivate(parent.clone()).await;
+    assert!(
+        reply.body.contains("One active record depends on this one"),
+        "{}",
+        reply.body
+    );
+    for id in [&child, &parent] {
+        let reply = deactivate(id.clone()).await;
+        assert!(
+            reply.body.contains("The record has been deactivated."),
+            "{}",
+            reply.body
+        );
+    }
+    let reply = client
+        .htmx_post(&format!("{units}/{child}/reactivate"), "manager")
+        .await;
+    assert!(
+        reply
+            .body
+            .contains("Parent is inactive: reactivate it first."),
+        "{}",
+        reply.body
+    );
+}
+
+// **< Random changes to a hierarchy >**************************************************************
+
+// A unit as it is stored, to check the tree in the database itself, not through the pages.
+#[derive(Clone, Debug)]
+struct Node {
+    id: i32,
+    code: String,
+    family_id: i32,
+    parent_id: Option<i32>,
+    is_active: bool,
+    row_version: i32,
+}
+
+async fn nodes() -> Vec<Node> {
+    use pagetop_seaorm::db::dbconn;
+    use pagetop_seaorm::db::sea_orm::{ConnectionTrait, Statement};
+    let db = dbconn();
+    db.query_all(Statement::from_string(
+        db.get_database_backend(),
+        "SELECT id, code, family_id, parent_id, is_active, row_version FROM units \
+         WHERE code LIKE 'R%' ORDER BY id",
+    ))
+    .await
+    .expect("units")
+    .iter()
+    .map(|row| Node {
+        id: row.try_get("", "id").unwrap(),
+        code: row.try_get("", "code").unwrap(),
+        family_id: row.try_get("", "family_id").unwrap(),
+        parent_id: row.try_get("", "parent_id").unwrap(),
+        is_active: row.try_get("", "is_active").unwrap(),
+        row_version: row.try_get("", "row_version").unwrap(),
+    })
+    .collect()
+}
+
+// The rules of the tree, checked on the rows: no cycles, the parent in the same family, and no
+// active unit below an inactive one.
+fn broken_rules(nodes: &[Node]) -> Vec<String> {
+    let by_id = |id: i32| nodes.iter().find(|n| n.id == id);
+    let mut broken = Vec::new();
+    for node in nodes {
+        let Some(parent) = node.parent_id.and_then(by_id) else {
+            continue;
+        };
+        if parent.family_id != node.family_id {
+            broken.push(format!(
+                "{} is in another family than {}",
+                node.code, parent.code
+            ));
+        }
+        if node.is_active && !parent.is_active {
+            broken.push(format!(
+                "{} is active below inactive {}",
+                node.code, parent.code
+            ));
+        }
+        let mut current = Some(parent);
+        let mut steps = 0;
+        while let Some(up) = current {
+            if up.id == node.id || steps > nodes.len() {
+                broken.push(format!("{} is in a cycle", node.code));
+                break;
+            }
+            steps += 1;
+            current = up.parent_id.and_then(by_id);
+        }
+    }
+    broken
+}
+
+// A small deterministic generator (xorshift), so that a failure can be repeated.
+struct Random(u64);
+
+impl Random {
+    fn below(&mut self, n: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 % n as u64) as usize
+    }
+}
+
+// Hundreds of random changes through the pages (create, move, change family, deactivate,
+// reactivate, delete, and imports of several rows that depend on each other), checking the rules
+// of the tree in the database after each one. Refusals are expected; a broken rule or a server
+// error is a failure.
+async fn random_changes_keep_the_tree_valid(client: &Client) {
+    let units = "/admin/tests/units";
+    let mut families = Vec::new();
+    for code in ["RA", "RB"] {
+        let reply = client
+            .post(
+                "/admin/tests/families/new",
+                &[("code", code), ("name", code)],
+                "manager",
+            )
+            .await;
+        assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+        families.push((
+            code,
+            id_of(client, "/admin/tests/families", code)
+                .await
+                .to_string(),
+        ));
+    }
+    let mut random = Random(0x5eed_cafe_f00d_1234);
+    let mut created = 0;
+    let mut accepted = [0usize; 6];
+    for step in 0..400 {
+        let tree = nodes().await;
+        let pick = |random: &mut Random| -> Option<Node> {
+            (!tree.is_empty()).then(|| tree[random.below(tree.len())].clone())
+        };
+        let (family_code, family) = families[random.below(2)].clone();
+        // Half of the time without parent, so that there are several roots.
+        let parent = if random.below(2) == 0 {
+            None
+        } else {
+            pick(&mut random)
+        };
+        let parent_id = parent.as_ref().map_or(String::new(), |p| p.id.to_string());
+        let operation = if tree.len() < 4 { 0 } else { random.below(6) };
+        let (reply, done) = match operation {
+            0 => {
+                created += 1;
+                let code = format!("R{created}");
+                let fields = [
+                    ("code", code.as_str()),
+                    ("name", code.as_str()),
+                    ("family_id", family.as_str()),
+                    ("parent_id", parent_id.as_str()),
+                ];
+                let reply = client
+                    .post(&format!("{units}/new"), &fields, "manager")
+                    .await;
+                let done = reply.status == Status::SEE_OTHER;
+                (reply, done)
+            }
+            1 => {
+                let node = pick(&mut random).unwrap();
+                let version = node.row_version.to_string();
+                let fields = [
+                    ("name", node.code.as_str()),
+                    ("family_id", family.as_str()),
+                    ("parent_id", parent_id.as_str()),
+                    ("row_version", version.as_str()),
+                ];
+                let edit = format!("{units}/{}/edit", node.id);
+                let reply = client.post(&edit, &fields, "manager").await;
+                let done = reply.status == Status::SEE_OTHER;
+                (reply, done)
+            }
+            2..=4 => {
+                let node = pick(&mut random).unwrap();
+                let action = ["deactivate", "reactivate", "delete"][operation - 2];
+                let reply = client
+                    .htmx_post(&format!("{units}/{}/{action}", node.id), "manager")
+                    .await;
+                let done = reply.body.contains("The record has been");
+                (reply, done)
+            }
+            _ => {
+                // Two to four rows that change existing units, in a random order.
+                let mut csv = String::from("code;name;family_id;parent_id;is_active\n");
+                for _ in 0..2 + random.below(3) {
+                    let node = pick(&mut random).unwrap();
+                    let (family_code, _) = families[random.below(2)];
+                    let parent = match random.below(3) {
+                        0 => String::new(),
+                        _ => pick(&mut random).unwrap().code,
+                    };
+                    let active = ["", "true", "false"][random.below(3)];
+                    csv.push_str(&format!(
+                        "{0};{0};{family_code};{parent};{active}\n",
+                        node.code
+                    ));
+                }
+                let reply = client
+                    .confirm(&format!("{units}/import/confirm"), &csv)
+                    .await;
+                let done = reply.status == Status::SEE_OTHER;
+                (reply, done)
+            }
+        };
+        let _ = family_code;
+        assert!(
+            !reply.status.is_server_error() && !reply.body.contains("could not be completed"),
+            "step {step}, operation {operation}: {} {}",
+            reply.status,
+            reply.body
+        );
+        if done {
+            accepted[operation] += 1;
+        }
+        let broken = broken_rules(&nodes().await);
+        assert!(
+            broken.is_empty(),
+            "step {step}, operation {operation}: {broken:?}"
+        );
+    }
+    // Every kind of change was accepted at least once, so the run checked something.
+    assert!(accepted.iter().all(|n| *n > 0), "accepted: {accepted:?}");
 }

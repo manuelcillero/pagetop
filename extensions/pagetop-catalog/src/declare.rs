@@ -325,6 +325,37 @@ fn check(catalogs: &[Catalog], guards: &[Guard]) -> Vec<String> {
                 catalog.name()
             ));
         }
+        if let Some(column) = catalog.parent()
+            && !matches!(
+                catalog.field(column).map(|f| f.kind()),
+                Some(FieldKind::Reference(target)) if *target == catalog.name()
+            )
+        {
+            errors.push(format!(
+                "parent \"{column}\" of catalog \"{}\" is not a reference to the same catalog",
+                catalog.name()
+            ));
+        }
+        if let Some(column) = catalog.parent_scope()
+            && (catalog.parent().is_none() || catalog.field(column).is_none())
+        {
+            errors.push(format!(
+                "parent scope \"{column}\" of catalog \"{}\" needs a parent and an own column",
+                catalog.name()
+            ));
+        }
+        for (i, field) in catalog.fields().iter().enumerate() {
+            if catalog.fields()[..i]
+                .iter()
+                .any(|f| f.column() == field.column())
+            {
+                errors.push(format!(
+                    "column \"{}\" of catalog \"{}\" is declared twice",
+                    field.column(),
+                    catalog.name()
+                ));
+            }
+        }
         for field in catalog.fields() {
             if let FieldKind::Reference(target) = field.kind()
                 && !catalogs.iter().any(|c| c.name() == *target)
@@ -361,6 +392,9 @@ pub fn catalog(name: &str) -> Option<&'static Catalog> {
 // Motivos por los que las salvaguardas del catálogo impiden desactivar o borrar el registro `id`.
 pub(crate) async fn guard_reasons(catalog: &Catalog, id: i32) -> Result<Vec<Lc>, DbErr> {
     let mut reasons = Vec::new();
+    if let Some(reason) = crate::service::children_reason(catalog, id).await? {
+        reasons.push(reason);
+    }
     for guard in REGISTRY
         .guards
         .iter()
@@ -391,6 +425,36 @@ mod tests {
         assert!(typo[0].contains("\"nmae\""), "{typo:?}");
         // Without code, `code` is not a column either.
         assert_eq!(errors(catalog().with_unique(&["code"])).len(), 1);
+    }
+
+    #[pagetop::test]
+    async fn the_parent_must_refer_to_the_same_catalog() {
+        let catalog = |target| {
+            Catalog::new("units", "tests", Lc::n("Units"))
+                .with_field(Field::reference("parent_id", Lc::n("Parent"), target))
+                .with_field(Field::text("site", Lc::n("Site")))
+                .with_parent("parent_id")
+        };
+        assert!(errors(catalog("units")).is_empty());
+        assert!(errors(catalog("units").with_parent_scope("site")).is_empty());
+        // A reference to another catalog is not a hierarchy (nor a valid reference here).
+        assert_eq!(errors(catalog("rooms")).len(), 2);
+        assert_eq!(
+            errors(catalog("units").with_parent_scope("missing")).len(),
+            1
+        );
+        let unparented = Catalog::new("units", "tests", Lc::n("Units"))
+            .with_field(Field::text("site", Lc::n("Site")))
+            .with_parent_scope("site");
+        assert_eq!(errors(unparented).len(), 1);
+    }
+
+    #[pagetop::test]
+    async fn columns_cannot_repeat() {
+        let catalog = Catalog::new("units", "tests", Lc::n("Units"))
+            .with_field(Field::text("site", Lc::n("Site")))
+            .with_field(Field::text("site", Lc::n("Site again")));
+        assert_eq!(errors(catalog).len(), 1);
     }
 
     #[pagetop::test]

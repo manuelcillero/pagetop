@@ -69,6 +69,7 @@ error-duplicate-any = Ya hay otro registro con alguno de estos valores.
 error-not-a-decimal = { $field } debe ser un número.
 error-invalid-characters = { $field } tiene caracteres que no se pueden guardar.
 error-conflict = Otra persona ha cambiado este registro desde que lo abrió. Estos son los valores actuales; vuelva a hacer sus cambios.
+error-lock-conflict = Se estaba guardando otro cambio a la vez. Vuelva a intentarlo.
 error-in-use = El registro está en uso y no se puede borrar. Puede desactivarlo.
 error-required = { $field } es obligatorio.
 error-too-long = { $field } admite como mucho { $max } caracteres.
@@ -76,6 +77,15 @@ error-code-spaces = El código no puede tener espacios.
 error-not-a-number = { $field } debe ser un número entero.
 error-out-of-range = { $field } está fuera del intervalo permitido.
 error-invalid-option = { $field } tiene un valor no permitido.
+error-not-a-date = { $field } no es una fecha válida: use el formato { $format }.
+error-parent-scope = { $field } debe tener el mismo valor de { $scope } que este registro.
+error-parent-cycle = { $field } no puede ser el propio registro ni uno que dependa de él.
+error-parent-inactive = { $field } está inactivo: reactívelo antes.
+error-scope-children = No se puede cambiar { $scope } mientras otros registros dependan de éste: cámbielos antes de superior.
+error-has-children = { $count ->
+    [one] Hay un registro activo que depende de éste: desactívelo o cámbielo de superior antes.
+   *[other] Hay { $count } registros activos que dependen de éste: desactívelos o cámbielos de superior antes.
+}
 
 # **< Historial >***********************************************************************************
 col-when = Cuándo
@@ -124,3 +134,4 @@ import-error-unknown-column = Columna desconocida «{ $column }».
 import-error-missing-column = Falta la columna «{ $column }».
 import-error-repeated = El código está repetido en la línea { $line }.
 import-error-changed = Los datos han cambiado desde la previsualización. Vuelva a subir el archivo.
+import-error-line = Línea { $line }: { $error }

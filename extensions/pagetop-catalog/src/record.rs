@@ -20,6 +20,11 @@ pub enum FieldValue {
     Int(Option<i32>),
     /// Número con decimales; `None` si está vacío.
     Decimal(Option<f64>),
+    /// Opciones elegidas de un campo de varias opciones, en el orden de las opciones; vacía si no
+    /// hay ninguna.
+    List(Vec<String>),
+    /// Fecha; `None` si está vacía.
+    Date(Option<NaiveDate>),
 }
 
 impl FieldValue {
@@ -30,15 +35,18 @@ impl FieldValue {
             FieldKind::Boolean => Self::Bool(false),
             FieldKind::Integer { .. } | FieldKind::Reference(_) => Self::Int(None),
             FieldKind::Decimal { .. } => Self::Decimal(None),
+            FieldKind::Choices(_) => Self::List(Vec::new()),
+            FieldKind::Date => Self::Date(None),
         }
     }
 
     /// Si está vacío.
     pub fn is_empty(&self) -> bool {
-        matches!(
-            self,
-            Self::Text(None) | Self::Int(None) | Self::Decimal(None)
-        )
+        match self {
+            Self::Text(None) | Self::Int(None) | Self::Decimal(None) | Self::Date(None) => true,
+            Self::List(list) => list.is_empty(),
+            _ => false,
+        }
     }
 
     /// El texto, si es un texto con valor.
@@ -57,6 +65,22 @@ impl FieldValue {
         }
     }
 
+    /// Las opciones elegidas, si es un campo de varias opciones (vacía si no lo es).
+    pub fn as_list(&self) -> &[String] {
+        match self {
+            Self::List(list) => list,
+            _ => &[],
+        }
+    }
+
+    /// La fecha, si es una fecha con valor.
+    pub fn as_date(&self) -> Option<NaiveDate> {
+        match self {
+            Self::Date(date) => *date,
+            _ => None,
+        }
+    }
+
     /// El valor booleano; `false` si no es un campo booleano.
     pub fn as_bool(&self) -> bool {
         matches!(self, Self::Bool(true))
@@ -71,6 +95,9 @@ impl FieldValue {
             Self::Decimal(n) => n
                 .and_then(serde_json::Number::from_f64)
                 .map_or(Json::Null, Json::Number),
+            Self::List(list) if list.is_empty() => Json::Null,
+            Self::List(list) => Json::Array(list.iter().cloned().map(Json::String).collect()),
+            Self::Date(date) => date.map_or(Json::Null, |d| Json::String(d.to_string())),
         }
     }
 
@@ -81,6 +108,8 @@ impl FieldValue {
             Self::Bool(b) => b.to_string(),
             Self::Int(n) => n.map(|n| n.to_string()).unwrap_or_default(),
             Self::Decimal(n) => n.map(|n| n.to_string()).unwrap_or_default(),
+            Self::List(list) => list.join(","),
+            Self::Date(date) => date.map(|d| d.to_string()).unwrap_or_default(),
         }
     }
 }
@@ -141,6 +170,12 @@ impl Record {
     pub fn value(&self, catalog: &Catalog, column: &str) -> Option<&FieldValue> {
         let index = catalog.fields().iter().position(|f| f.column() == column)?;
         self.values.get(index)
+    }
+
+    /// Si la columna propia `column`, de varias opciones, tiene elegida la opción `option`.
+    pub fn has_choice(&self, catalog: &Catalog, column: &str, option: &str) -> bool {
+        self.value(catalog, column)
+            .is_some_and(|v| v.as_list().iter().any(|o| o == option))
     }
 
     /// El nombre en el idioma de `language` si tiene traducción a él; si no, el nombre.

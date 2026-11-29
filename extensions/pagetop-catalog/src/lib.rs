@@ -60,7 +60,15 @@ calificar el nombre con el de otro registro donde no basta ([`Catalog::with_qual
 «ubicación - sede»), usar los permisos de la aplicación en lugar de los suyos
 ([`Catalog::with_permissions()`]) o un mensaje propio para las restricciones únicas de otras
 tablas ([`Catalog::with_constraint_message()`]). Las columnas propias pueden ser texto, texto
-largo, sí o no, enteros, decimales, opciones fijas o referencias a otro catálogo ([`FieldKind`]).
+largo, sí o no, enteros, decimales, fechas, una o varias opciones fijas o referencias a otro
+catálogo ([`FieldKind`]).
+
+Un catálogo puede ser **jerárquico** ([`Catalog::with_parent()`]): cada registro puede depender de
+otro del mismo catálogo, sin ciclos, opcionalmente del mismo ámbito
+([`Catalog::with_parent_scope()`], como la misma sede); no se puede desactivar ni borrar un
+registro mientras tenga otros activos por debajo, ni reactivar uno bajo otro inactivo. Y otra
+extensión puede aportar un **grupo de columnas** que se piden y se comprueban juntas con un
+componente propio ([`FieldGroup`], con [`Catalog::with_group()`]), como una dirección postal.
 
 ## Uso
 
@@ -167,6 +175,9 @@ pub mod schema;
 
 mod catalog;
 pub use catalog::{Catalog, Field, FieldKind, FnQualify, FnValidate};
+
+mod group;
+pub use group::FieldGroup;
 
 mod record;
 pub use record::{

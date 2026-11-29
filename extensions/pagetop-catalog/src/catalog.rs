@@ -1,6 +1,7 @@
 use pagetop::prelude::*;
 
 use crate::LOCALES_CATALOG;
+use crate::group::FieldGroup;
 use crate::record::Record;
 
 use std::fmt;
@@ -77,6 +78,16 @@ pub struct Catalog {
     /// Devuelve si el nombre se traduce a otros idiomas (columna `name_i18n`).
     #[getters(copy)]
     translations: bool,
+    /// Devuelve la columna con el registro superior, si el catálogo es jerárquico (ver
+    /// [`with_parent()`](Self::with_parent)).
+    #[getters(copy)]
+    parent: Option<&'static str>,
+    /// Devuelve la columna que el registro superior debe compartir, si la hay (ver
+    /// [`with_parent_scope()`](Self::with_parent_scope)).
+    #[getters(copy)]
+    parent_scope: Option<&'static str>,
+    #[getters(skip)]
+    groups: Vec<GroupSlot>,
     #[getters(skip)]
     validator: Option<FnValidate>,
     #[getters(skip)]
@@ -124,6 +135,9 @@ impl Catalog {
             name_help: Lc::none(),
             constraint_message: Lc::none(),
             translations: false,
+            parent: None,
+            parent_scope: None,
+            groups: Vec::new(),
             validator: None,
             qualifier: None,
             permission_prefix: "catalog",
@@ -169,6 +183,50 @@ impl Catalog {
     /// Añade una columna propia.
     pub fn with_field(mut self, field: Field) -> Self {
         self.fields.push(field);
+        self
+    }
+
+    /// Añade un grupo de columnas propias que se piden y se comprueban juntas con el componente de
+    /// otra extensión, como una dirección (ver [`FieldGroup`]). Sus campos se añaden a
+    /// continuación de los ya declarados.
+    pub fn with_group(mut self, group: impl FieldGroup + 'static) -> Self {
+        let fields = group.fields();
+        debug_assert!(!fields.is_empty(), "a field group needs at least one field");
+        self.groups.push(GroupSlot {
+            start: self.fields.len(),
+            len: fields.len(),
+            group: Box::new(group),
+        });
+        self.fields.extend(fields);
+        self
+    }
+
+    /// Hace jerárquico el catálogo: `column` es un campo de referencia al propio catálogo
+    /// ([`Field::reference()`] con su nombre) con el registro superior de cada uno, como el
+    /// laboratorio del que depende una sección.
+    ///
+    /// Al guardar (también al importar, teniendo en cuenta las filas anteriores del mismo CSV) se
+    /// rechaza un registro que sea su propio superior, directa o indirectamente. No se puede
+    /// desactivar ni borrar un registro mientras tenga otros activos por debajo, ni reactivar uno
+    /// cuyo superior esté inactivo.
+    ///
+    /// Dos cambios simultáneos no pueden romper juntos el árbol: cada uno bloquea, hasta que
+    /// termina, las filas que comprueba (el registro, su superior y los de encima), así que el
+    /// segundo espera al primero y ve lo que ha escrito, o la base de datos lo aborta y se
+    /// rechaza como un cambio concurrente, para repetirlo.
+    ///
+    /// La columna necesita en la migración su clave foránea a la propia tabla, como cualquier
+    /// referencia: es la que impide borrar un registro con otros inactivos por debajo.
+    pub fn with_parent(mut self, column: &'static str) -> Self {
+        self.parent = Some(column);
+        self
+    }
+
+    /// Exige que el registro superior ([`with_parent()`](Self::with_parent)) tenga el mismo valor
+    /// en la columna propia `column` que el registro, como la misma sede. Por eso un registro con
+    /// otros por debajo no puede cambiar ese valor: antes hay que cambiarlos a ellos de superior.
+    pub fn with_parent_scope(mut self, column: &'static str) -> Self {
+        self.parent_scope = Some(column);
         self
     }
 
@@ -300,6 +358,19 @@ impl Catalog {
         self.validator
     }
 
+    // Los grupos de campos, con el índice de su primer campo y cuántos tiene.
+    pub(crate) fn groups(&self) -> impl Iterator<Item = (usize, usize, &dyn FieldGroup)> {
+        self.groups
+            .iter()
+            .map(|slot| (slot.start, slot.len, slot.group.as_ref()))
+    }
+
+    // El grupo al que pertenece el campo `index`, con el índice de su primer campo y cuántos tiene.
+    pub(crate) fn group_of(&self, index: usize) -> Option<(usize, usize, &dyn FieldGroup)> {
+        self.groups()
+            .find(|(start, len, _)| (*start..start + len).contains(&index))
+    }
+
     // Crea los permisos, una vez fijados el nombre, el título y el prefijo.
     pub(crate) fn build_permissions(&mut self) {
         self.view = CatalogPermission {
@@ -323,6 +394,13 @@ impl fmt::Debug for Catalog {
             .field("path", &self.path)
             .finish_non_exhaustive()
     }
+}
+
+// Un grupo de campos y la posición de sus campos en los del catálogo.
+struct GroupSlot {
+    start: usize,
+    len: usize,
+    group: Box<dyn FieldGroup>,
 }
 
 // **< CatalogPermission >**************************************************************************
@@ -380,6 +458,13 @@ pub enum FieldKind {
     },
     /// Uno de un conjunto fijo de valores, guardado como texto: el valor y su etiqueta.
     Choice(Vec<(&'static str, Lc)>),
+    /// Ninguno, uno o varios de un conjunto fijo de valores, guardados como una lista JSON de
+    /// textos (`JSON`, `json_binary_null()` en la migración) en el orden de las opciones, o `NULL`
+    /// si no hay ninguno: el valor y su etiqueta. En el CSV, los valores separados por comas.
+    Choices(Vec<(&'static str, Lc)>),
+    /// Fecha (`DATE`), escrita con el formato del idioma o en ISO 8601 (`aaaa-mm-dd`, como en el
+    /// CSV).
+    Date,
     /// Un registro de otro catálogo, por su nombre, guardado como su `id` (`INTEGER`). Sólo se
     /// ofrecen los registros activos.
     Reference(&'static str),
@@ -473,6 +558,23 @@ impl Field {
         Self::new(column, label, FieldKind::Choice(options))
     }
 
+    /// Ninguno, uno o varios de los valores `options`, cada uno con su etiqueta.
+    pub fn choices(column: &'static str, label: Lc, options: Vec<(&'static str, Lc)>) -> Self {
+        // En el CSV van separados por comas y sin espacios en los extremos.
+        debug_assert!(
+            options.iter().all(|(value, _)| !value.is_empty()
+                && !value.contains(',')
+                && value.trim() == *value),
+            "the values of a multiple choice cannot be empty, contain commas or surrounding spaces"
+        );
+        Self::new(column, label, FieldKind::Choices(options))
+    }
+
+    /// Fecha.
+    pub fn date(column: &'static str, label: Lc) -> Self {
+        Self::new(column, label, FieldKind::Date)
+    }
+
     /// Un registro del catálogo `catalog`.
     pub fn reference(column: &'static str, label: Lc, catalog: &'static str) -> Self {
         Self::new(column, label, FieldKind::Reference(catalog))
@@ -498,8 +600,8 @@ impl Field {
         self
     }
 
-    /// Indica si el listado se puede filtrar por este campo. Sólo en las referencias, las opciones y
-    /// los campos de sí o no.
+    /// Indica si el listado se puede filtrar por este campo. Sólo en las referencias, las opciones
+    /// de un único valor ([`FieldKind::Choice`]) y los campos de sí o no.
     pub fn with_filter(mut self, filter: bool) -> Self {
         debug_assert!(
             matches!(

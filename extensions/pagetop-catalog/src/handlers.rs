@@ -292,7 +292,12 @@ fn sort_column(
 }
 
 // Texto de un valor en el listado, el historial y los formularios de sólo lectura.
-fn display_value(field: &Field, value: &FieldValue, names: &HashMap<i32, String>) -> Lc {
+fn display_value(
+    field: &Field,
+    value: &FieldValue,
+    names: &HashMap<i32, String>,
+    cx: &Context,
+) -> Lc {
     match (field.kind(), value) {
         (_, value) if value.is_empty() => Lc::n("-"),
         (FieldKind::Boolean, value) => t(if value.as_bool() {
@@ -307,8 +312,34 @@ fn display_value(field: &Field, value: &FieldValue, names: &HashMap<i32, String>
         (FieldKind::Reference(_), FieldValue::Int(Some(id))) => {
             Lc::n(names.get(id).cloned().unwrap_or_else(|| id.to_string()))
         }
+        (FieldKind::Choices(options), FieldValue::List(list)) => {
+            Lc::n(choice_labels(options, list, cx))
+        }
+        (FieldKind::Date, FieldValue::Date(Some(date))) => {
+            Lc::n(cx.format_date(*date, DateFormat::Medium))
+        }
         (_, value) => Lc::n(value.to_form()),
     }
+}
+
+// Etiquetas de las opciones elegidas `chosen`, separadas por comas, en el idioma de `cx`.
+fn choice_labels(
+    options: &[(&'static str, Lc)],
+    chosen: &[impl AsRef<str>],
+    cx: &Context,
+) -> String {
+    chosen
+        .iter()
+        .map(|value| {
+            let value = value.as_ref();
+            options
+                .iter()
+                .find(|(v, _)| *v == value)
+                .and_then(|(_, label)| label.lookup(cx))
+                .unwrap_or_else(|| value.to_owned())
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 // Nombres de los registros de los catálogos a los que se refieren los campos `fields`, por
@@ -404,7 +435,7 @@ async fn list_view(
                 FieldKind::Reference(target) => names.get(target).unwrap_or(&empty),
                 _ => &empty,
             };
-            row = row.with_cell(display_value(field, &value, names));
+            row = row.with_cell(display_value(field, &value, names, cx));
         }
         row = row.with_cell(record.weight().to_string());
         let label = record_label(catalog, record, &qualifiers, cx);
@@ -712,6 +743,25 @@ fn field_control(
             }
             select.into()
         }
+        FieldKind::Choices(choices) => {
+            let mut group = form::Fieldset::new().with_legend(label).with_help(help);
+            for (option, label) in choices {
+                group = group.with_child(
+                    form::Checkbox::check()
+                        .with_name(service::choice_input(name, option))
+                        .with_label(label.clone())
+                        .with_checked(value.as_list().iter().any(|v| v == option)),
+                );
+            }
+            group.into()
+        }
+        FieldKind::Date => form::date::Field::date()
+            .with_name(name)
+            .with_date(value.as_date())
+            .with_label(label)
+            .with_help(help)
+            .with_required(required)
+            .into(),
     }
 }
 
@@ -813,8 +863,16 @@ async fn form_page(
             .with_maxlength(NAME_MAX_LEN as u16)
             .with_required(true),
     );
-    for (field, value) in catalog.fields().iter().zip(&input.values) {
-        fields = fields.with_child(field_control(field, value, &options));
+    for (index, (field, value)) in catalog.fields().iter().zip(&input.values).enumerate() {
+        match catalog.group_of(index) {
+            Some((start, len, group)) if start == index => {
+                fields = fields.with_child(group.control(&input.values[start..start + len]));
+            }
+            Some(_) => {}
+            None => {
+                fields = fields.with_child(field_control(field, value, &options));
+            }
+        }
     }
     fields = fields.with_child(
         form::input::Field::text()
@@ -917,7 +975,7 @@ pub(crate) async fn new_post(
     form: HashMap<String, String>,
 ) -> Result<Response, ErrorPage> {
     require_permission(&request, catalog.manage_permission())?;
-    let (input, errors) = Input::parse(catalog, &form, true);
+    let (input, errors) = Input::parse(catalog, &form, true, &Context::admin(request.clone()));
     let result = if errors.is_empty() {
         service::create(catalog, &input, user_id(&request))
             .await
@@ -976,7 +1034,7 @@ pub(crate) async fn edit_post(
         .get("row_version")
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
-    let (input, errors) = Input::parse(catalog, &form, false);
+    let (input, errors) = Input::parse(catalog, &form, false, &Context::admin(request.clone()));
     let result = if errors.is_empty() {
         service::update(catalog, id, row_version, &input, user_id(&request)).await
     } else {
@@ -1018,11 +1076,25 @@ pub(crate) async fn edit_post(
 // **< Historial >**********************************************************************************
 
 // Valor de una columna en el historial, que se traduce al idioma de quien lo consulta.
-fn history_value(catalog: &Catalog, column: &str, value: &Json) -> Lc {
+fn history_value(catalog: &Catalog, column: &str, value: &Json, cx: &Context) -> Lc {
+    let kind = catalog.field(column).map(Field::kind);
     match value {
         Json::Null => Lc::n("-"),
+        Json::Array(items) => {
+            let items: Vec<&str> = items.iter().filter_map(Json::as_str).collect();
+            match kind {
+                Some(FieldKind::Choices(options)) => Lc::n(choice_labels(options, &items, cx)),
+                _ => Lc::n(items.join(", ")),
+            }
+        }
+        Json::String(s) if matches!(kind, Some(FieldKind::Date)) => {
+            s.parse::<NaiveDate>().map_or_else(
+                |_| Lc::n(s.clone()),
+                |d| Lc::n(cx.format_date(d, DateFormat::Medium)),
+            )
+        }
         Json::Bool(b) => t(if *b { "value-yes" } else { "value-no" }),
-        Json::String(s) => match catalog.field(column).map(Field::kind) {
+        Json::String(s) => match kind {
             Some(FieldKind::Choice(options)) => options
                 .iter()
                 .find(|(v, _)| v == s)
@@ -1073,8 +1145,8 @@ pub(crate) async fn history_get(
             .map(|c| {
                 (
                     column_label(catalog, &c.column),
-                    history_value(catalog, &c.column, &c.old),
-                    history_value(catalog, &c.column, &c.new),
+                    history_value(catalog, &c.column, &c.old, page.context()),
+                    history_value(catalog, &c.column, &c.new, page.context()),
                 )
             })
             .collect();
@@ -1312,7 +1384,8 @@ pub(crate) async fn import_post(
         Ok(text) => text,
         Err(page) => return Ok(page),
     };
-    let plan = service::plan_import(catalog, &text)
+    let cx = Context::admin(request.clone());
+    let plan = service::plan_import(catalog, &text, &cx)
         .await
         .map_err(|e| internal_error(&request, e))?;
     if !plan.errors.is_empty() {
@@ -1429,20 +1502,23 @@ pub(crate) async fn import_confirm_post(
         Ok(text) => text,
         Err(page) => return Ok(page),
     };
-    match service::import(catalog, &text, user_id(&request)).await {
-        Ok((created, updated)) => {
-            let cx = Context::admin(request);
-            Ok(Redirect::see_other(cx.route(path(catalog, "")))
-                .into_response()
-                .with_message(
-                    &cx,
-                    MessageLevel::Info,
-                    t("done-imported")
-                        .with_number("created", created as u32)
-                        .with_number("updated", updated as u32),
-                ))
-        }
+    let cx = Context::admin(request.clone());
+    match service::import(catalog, &text, user_id(&request), &cx).await {
+        Ok((created, updated)) => Ok(Redirect::see_other(cx.route(path(catalog, "")))
+            .into_response()
+            .with_message(
+                &cx,
+                MessageLevel::Info,
+                t("done-imported")
+                    .with_number("created", created as u32)
+                    .with_number("updated", updated as u32),
+            )),
         Err(CatalogError::Db(err)) => Err(internal_error(&request, err)),
+        // Un registro que ha cambiado o se ha borrado desde la vista previa: no hay valores
+        // actuales que mostrar.
+        Err(CatalogError::Conflict | CatalogError::NotFound) => {
+            import_page(catalog, request, vec![t("import-error-changed")]).await
+        }
         Err(err) => import_page(catalog, request, err.messages()).await,
     }
 }

@@ -69,6 +69,7 @@ error-duplicate-any = Another record already has some of these values.
 error-not-a-decimal = { $field } must be a number.
 error-invalid-characters = { $field } has characters that cannot be stored.
 error-conflict = Someone else has changed this record since you opened it. These are the current values; make your changes again.
+error-lock-conflict = Another change was being saved at the same time. Try again.
 error-in-use = The record is in use and cannot be deleted. You can deactivate it instead.
 error-required = { $field } is required.
 error-too-long = { $field } can have at most { $max } characters.
@@ -76,6 +77,15 @@ error-code-spaces = The code cannot contain spaces.
 error-not-a-number = { $field } must be a whole number.
 error-out-of-range = { $field } is out of the allowed range.
 error-invalid-option = { $field } has a value that is not allowed.
+error-not-a-date = { $field } is not a valid date: use the format { $format }.
+error-parent-scope = { $field } must have the same { $scope } as this record.
+error-parent-cycle = { $field } cannot be the record itself nor one below it.
+error-parent-inactive = { $field } is inactive: reactivate it first.
+error-scope-children = { $scope } cannot change while other records depend on this one: move them under another one first.
+error-has-children = { $count ->
+    [one] One active record depends on this one: deactivate it or move it under another one first.
+   *[other] { $count } active records depend on this one: deactivate them or move them under another one first.
+}
 
 # **< History >*************************************************************************************
 col-when = When
@@ -124,3 +134,4 @@ import-error-unknown-column = Unknown column "{ $column }".
 import-error-missing-column = Missing column "{ $column }".
 import-error-repeated = The code is repeated in line { $line }.
 import-error-changed = The data have changed since the preview. Upload the file again.
+import-error-line = Line { $line }: { $error }
