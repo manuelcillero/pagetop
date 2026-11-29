@@ -234,8 +234,6 @@ pub mod permission;
 pub mod provider;
 
 pub(crate) mod auth;
-#[cfg(feature = "demo-data")]
-pub(crate) mod demo;
 pub(crate) mod entity;
 pub(crate) mod handlers;
 pub(crate) mod identity;
@@ -453,8 +451,6 @@ impl Extension for User {
         // proceso (las pruebas lo hacen), que puede usar otra base de datos.
         session::invalidate_anonymous_permissions();
         auth::seed_initial_data().await?;
-        #[cfg(feature = "demo-data")]
-        demo::seed_demo_data().await;
         Ok(())
     }
 

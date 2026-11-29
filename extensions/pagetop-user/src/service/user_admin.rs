@@ -107,7 +107,7 @@ pub(crate) async fn list_users(
 }
 
 // Patrón `LIKE` que busca `text` en cualquier posición, con los comodines `%` y `_` escapados para
-// que se busquen tal cual (p. ej. el `_` de `demo_user`). Se escapan con `!`, no con `\`, que
+// que se busquen tal cual (p. ej. el `_` de `jane_doe`). Se escapan con `!`, no con `\`, que
 // MySQL interpreta también dentro de las cadenas.
 fn contains_pattern(text: &str) -> query::LikeExpr {
     let mut pattern = String::with_capacity(text.len() + 2);
