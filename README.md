@@ -155,11 +155,68 @@ Para simplificar el flujo de trabajo, el repositorio incluye varios **alias de C
 > * Los alias suprimen las trazas del registro de eventos. Para activarlas usa directamente
 >   `cargo test`.
 
+## Hoja de ruta hacia la versión 1.0
+
+La versión **1.0.0** se liberará cuando se cumplan todos estos objetivos:
+
+  * [ ] **Documentación en inglés.** Toda la documentación de PageTop pasa a inglés: comentarios y
+    documentación del código (*rustdoc*), los README de todos los *crates*, CHANGELOG, CONTRIBUTING
+    y guías de la web. Al traducir cada módulo se documenta también todo elemento público que no lo
+    esté, hasta que `missing_docs` no dé ningún aviso en ningún *crate*. Los *commits* pasan a
+    escribirse en inglés, porque de ellos se generan los CHANGELOG.
+
+  * [ ] **Integración continua.** Formato, `clippy` sin avisos, pruebas de todo el *workspace* (con
+    las *features* opcionales, como la cola de `pagetop-mail`), `cargo doc` sin avisos ni enlaces
+    rotos y versión mínima de Rust (`rust-version`) comprobados en cada cambio.
+
+  * [ ] **Cambios incompatibles resueltos.** Se fija una lista cerrada de los cambios de la API
+    pública que romperían la compatibilidad y se aplican todos antes de la 1.0: dónde se declaran
+    las acciones de las extensiones sin tapar las del preludio, los campos públicos que quedan
+    (como los de `ConfigFormPage`) y `#[non_exhaustive]` en los *enums* y *structs* que puedan
+    crecer. Lo que no esté en la lista se queda como está; lo que sólo añade API (como abrir a los
+    autores de componentes recursos internos de `base`) puede llegar en versiones 1.x.
+
+  * [ ] **Dependencias públicas declaradas.** Se documentan los *crates* de terceros que forman
+    parte de la API pública porque se reexportan o aparecen en sus firmas (Axum, `tower-http`,
+    `chrono`, `chrono-tz` y `serde` en PageTop; SeaORM en `pagetop-seaorm`): una versión nueva
+    incompatible de cualquiera de ellos supondrá una nueva versión mayor del *crate* que la
+    expone. Licencias y avisos de seguridad de todas las dependencias revisados con `cargo deny` y
+    `cargo audit`.
+
+  * [ ] **Bases de datos soportadas.** PostgreSQL y SQLite, con las migraciones y las pruebas de las
+    extensiones comprobadas en ambas dentro de la integración continua. MySQL sigue disponible
+    como *feature*, sin garantías.
+
+  * [ ] **Seguridad.** Las escrituras pendientes de `pagetop-user` dentro de transacciones,
+    `Cache-Control` adecuado en las páginas con sesión y un `SECURITY.md` con la forma de comunicar
+    vulnerabilidades.
+
+  * [ ] **Accesibilidad.** Los componentes del núcleo y los temas Basic y Bootsier cumplen las
+    pautas WCAG 2.2 de nivel AA, comprobadas con una herramienta automática en las páginas de los
+    ejemplos y del panel de administración, y con un lector de pantalla en formularios, listados y
+    diálogos.
+
+  * [ ] **Preparado para producción.** Comprobar la configuración sin arrancar el servidor,
+    reinicio ordenado sin cortar las peticiones en curso, y una medición de referencia del
+    renderizado y del envío de correo para detectar regresiones.
+
+  * [ ] **Guías para la 1.0.** Guías de la web y ejemplos actualizados a la 1.0, incluida una guía
+    de despliegue en producción y otra para desarrollar con PageTop usando Claude Code.
+
+  * [ ] **Validación con una aplicación completa.** Al menos una aplicación construida con PageTop
+    (Hemune o Zenso) funcionando sobre la API candidata, sin cambios pendientes que rompan la
+    compatibilidad.
+
+  * [ ] **Publicación.** Política de versiones escrita (versionado semántico, qué se considera
+    ruptura, cuándo sube la versión mínima de Rust); decidido qué extensiones se publican como
+    estables junto a la 1.0, cada una con su CHANGELOG; y un CHANGELOG de la 1.0 con una guía de
+    migración desde la 0.5.
+
 ## Advertencia
 
 **PageTop** es un proyecto personal para aprender [Rust](https://www.rust-lang.org/es) y conocer su
 ecosistema. Su API está sujeta a cambios frecuentes. No se recomienda su uso en producción, al menos
-hasta que se libere la versión **1.0.0**.
+hasta que se libere la versión **1.0.0** (ver la [hoja de ruta](#hoja-de-ruta-hacia-la-versión-10)).
 
 ## Licencia
 
