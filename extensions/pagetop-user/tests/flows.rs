@@ -203,6 +203,7 @@ async fn account_flows() {
     remembered_sessions_are_renewed_alongside_other_cookies(&client).await;
     roles_are_deleted_after_confirming_in_the_shared_dialog(&client).await;
     blocking_and_unrestricted_access_are_confirmed_naming_the_account(&client).await;
+    admin_forms_group_their_fields_and_new_roles_suggest_a_name(&client).await;
 }
 
 async fn registration_requires_confirming_the_address(client: &Client) {
@@ -1115,5 +1116,65 @@ async fn blocking_and_unrestricted_access_are_confirmed_naming_the_account(clien
     assert!(
         page.contains("You cannot block your own account."),
         "{page}"
+    );
+}
+
+// The account and role fields go in a fieldset of their own, the role label comes before its
+// machine name, and only the new role form loads the script that suggests that name. Permission
+// tables give their first column the same width, so groups line up.
+async fn admin_forms_group_their_fields_and_new_roles_suggest_a_name(client: &Client) {
+    let admin = client.login("admin", "admin-password").await.unwrap();
+    let script = r#"const form = document.getElementById("role-admin-form");"#;
+    let position = |body: &str, needle: &str| {
+        body.find(needle)
+            .unwrap_or_else(|| panic!("{needle} not found in {body}"))
+    };
+
+    let new_role = client.get("/admin/user/roles/new", Some(&admin)).await;
+    assert_eq!(new_role.status, Status::OK);
+    let body = &new_role.body;
+    assert_eq!(body.matches(script).count(), 1, "{body}");
+    let fieldset = position(body, "<fieldset");
+    let label = position(body, r#"name="label""#);
+    let machine_name = position(body, r#"name="machine_name""#);
+    assert!(fieldset < label && label < machine_name, "{body}");
+
+    let fields = form(&[("machine_name", "reviewers"), ("label", "Reviewers")]);
+    let created = client
+        .post("/admin/user/roles/new", &fields, Some(&admin))
+        .await;
+    assert_eq!(created.status, Status::SEE_OTHER);
+    let list = client.get("/admin/user/roles", Some(&admin)).await;
+    let tail = &list.body[..position(&list.body, ">Reviewers<")];
+    let start = tail
+        .rfind("/admin/user/roles/")
+        .expect("link to the new role");
+    let id: String = tail[start + "/admin/user/roles/".len()..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    let edit = client
+        .get(&format!("/admin/user/roles/{id}/edit"), Some(&admin))
+        .await;
+    assert_eq!(edit.status, Status::OK);
+    assert!(!edit.body.contains(script), "{}", edit.body);
+    assert!(edit.body.contains("<fieldset"), "{}", edit.body);
+
+    let new_user = client.get("/admin/user/users/new", Some(&admin)).await;
+    assert_eq!(new_user.status, Status::OK);
+    let body = &new_user.body;
+    assert!(
+        position(body, "<fieldset") < position(body, r#"name="username""#),
+        "{body}"
+    );
+
+    let permissions = client.get("/admin/user/permissions", Some(&admin)).await;
+    assert_eq!(permissions.status, Status::OK);
+    let body = &permissions.body;
+    assert!(body.contains("<tr"), "{body}");
+    assert_eq!(
+        body.matches(r#"style="width: 40%""#).count(),
+        body.matches("<tr").count(),
+        "{body}"
     );
 }

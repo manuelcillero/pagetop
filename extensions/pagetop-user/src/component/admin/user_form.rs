@@ -87,12 +87,8 @@ impl Component for UserForm {
         let email_readonly = email_managed || *self.mode() == UserFormMode::Profile;
         let action = cx.route(action);
 
-        let mut form = Form::new()
-            .with_id(USER_ADMIN_FORM_ID)
-            .with_action(action)
-            .with_method(form::Method::Post)
-            .with_child(error_banner(self.error().cloned()))
-            .with_child(
+        let mut fields: Vec<Child> = vec![
+            Child::with(
                 form::input::Field::text()
                     .with_name("username")
                     .with_value(self.username())
@@ -108,8 +104,8 @@ impl Component for UserForm {
                     .with_readonly(username_readonly)
                     .with_minlength(USERNAME_MIN_CHARS)
                     .with_maxlength(username_max_chars(config::SETTINGS.identity_policy)),
-            )
-            .with_child(
+            ),
+            Child::with(
                 form::input::Field::email()
                     .with_name("email")
                     .with_value(self.email())
@@ -124,8 +120,8 @@ impl Component for UserForm {
                     .with_required(true)
                     .with_readonly(email_readonly)
                     .with_maxlength(EMAIL_MAX_CHARS),
-            )
-            .with_child(
+            ),
+            Child::with(
                 form::input::Field::text()
                     .with_name("display_name")
                     .with_value(self.display_name())
@@ -133,55 +129,55 @@ impl Component for UserForm {
                     .with_help(help(managed(UserField::DisplayName)))
                     .with_readonly(managed(UserField::DisplayName))
                     .with_maxlength(DISPLAY_NAME_MAX_CHARS),
-            );
+            ),
+        ];
 
         // Sólo se ofrecen si se aplican (ver `config::user_language_applies()`,
         // `config::user_timezone_applies()` y `config::user_theme_applies()`).
         if config::user_language_applies() {
-            form = form.with_child(
+            fields.push(Child::with(
                 form::SelectLanguage::new()
                     .with_name("language")
                     .with_label(Lc::t("field-language", &LOCALES_USER))
                     .with_disabled(managed(UserField::Language))
                     .with_selected(self.language()),
-            );
+            ));
         }
         if config::user_timezone_applies() {
-            form = form.with_child(
+            fields.push(Child::with(
                 form::SelectTimezone::new()
                     .with_name("timezone")
                     .with_label(Lc::t("field-timezone", &LOCALES_USER))
                     .with_utc_offset(true)
                     .with_disabled(managed(UserField::Timezone))
                     .with_selected(self.timezone()),
-            );
+            ));
         }
         if config::user_theme_applies() {
-            form = form.with_child(
+            fields.push(Child::with(
                 form::SelectTheme::new()
                     .with_name("theme")
                     .with_label(Lc::t("field-theme", &LOCALES_USER))
                     .with_disabled(managed(UserField::Theme))
                     .with_selected(self.theme()),
-            );
+            ));
         }
 
         match (self.mode(), self.provider()) {
             // Una cuenta que entrará con un proveedor no tiene contraseña local.
             (UserFormMode::New, Some((id, name))) => {
-                form = form
-                    .with_child(form::Hidden::field("provider", id.as_str()))
-                    .with_child(Html::with({
-                        let note = Lc::t("help-external-user", &LOCALES_USER)
-                            .with_arg("provider", name.clone());
-                        move |cx| html! { p { (note.using(cx)) } }
-                    }));
+                fields.push(Child::with(form::Hidden::field("provider", id.as_str())));
+                fields.push(Child::with(Html::with({
+                    let note = Lc::t("help-external-user", &LOCALES_USER)
+                        .with_arg("provider", name.clone());
+                    move |cx| html! { p { (note.using(cx)) } }
+                })));
             }
             (UserFormMode::New, None) => {
-                form = form.with_child(PasswordConfirm::new());
+                fields.push(Child::with(PasswordConfirm::new()));
             }
             _ => {
-                form = form.with_child(
+                fields.push(Child::with(
                     form::Textarea::new()
                         .with_name("about")
                         .with_value(self.about())
@@ -190,9 +186,23 @@ impl Component for UserForm {
                         .with_readonly(managed(UserField::About))
                         .with_rows(Some(5))
                         .with_maxlength(Some(ABOUT_MAX_CHARS)),
-                );
+                ));
             }
         }
+
+        let mut form = Form::new()
+            .with_id(USER_ADMIN_FORM_ID)
+            .with_action(action)
+            .with_method(form::Method::Post)
+            .with_child(error_banner(self.error().cloned()));
+
+        // En el alta y la edición, los campos de la cuenta van en su propio grupo, sin leyenda,
+        // como los roles que les siguen; el perfil propio no tiene roles y los muestra sueltos.
+        form = if *self.mode() == UserFormMode::Profile {
+            form.with_child(ChildOp::AddMany(fields))
+        } else {
+            form.with_child(form::Fieldset::new().with_child(ChildOp::AddMany(fields)))
+        };
 
         if *self.mode() != UserFormMode::Profile && !self.roles().is_empty() {
             let (managed_roles, provider) = match policy {
