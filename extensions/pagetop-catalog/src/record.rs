@@ -278,7 +278,7 @@ pub struct FieldChange {
     pub new: Json,
 }
 
-/// Un cambio en un registro de un catálogo. Ver [`ChangeRecorder`].
+/// Un cambio en un registro de un catálogo. Ver [`CatalogAuditor`].
 #[derive(Clone, Debug)]
 pub struct Change {
     /// Registro que cambia.
@@ -293,7 +293,7 @@ pub struct Change {
 }
 
 /// Los cambios de una misma operación, hechos por el mismo usuario en el mismo catálogo y en la
-/// misma transacción. Ver [`ChangeRecorder`].
+/// misma transacción. Ver [`CatalogAuditor`].
 #[derive(Debug)]
 pub struct ChangeSet<'a> {
     /// Catálogo.
@@ -304,7 +304,7 @@ pub struct ChangeSet<'a> {
     pub changes: Vec<Change>,
 }
 
-/// Una entrada del historial de un registro. Ver [`ChangeRecorder::history()`].
+/// Una entrada del historial de un registro. Ver [`CatalogAuditor::history()`].
 #[derive(Clone, Debug)]
 pub struct HistoryEntry {
     /// Cuándo se hizo el cambio.
@@ -322,20 +322,19 @@ pub struct HistoryEntry {
 /// Registra los cambios de los catálogos, normalmente en una pista de auditoría de la aplicación.
 ///
 /// `pagetop-catalog` no guarda por sí mismo quién cambió qué: cada operación (un alta, una
-/// modificación, una desactivación, un borrado) se entrega a los registradores declarados con
-/// [`DeclareChangeRecorders`](crate::DeclareChangeRecorders), **dentro de la misma transacción**
-/// que el cambio. Si un registrador falla, el cambio se deshace: no hay cambios sin registrar.
+/// modificación, una desactivación, un borrado) se entrega a los auditores declarados con
+/// [`DeclareCatalogAuditors`](crate::DeclareCatalogAuditors), **dentro de la misma transacción**
+/// que el cambio. Si un auditor falla, el cambio se deshace: no hay cambios sin registrar.
 ///
-/// Con un registrador que también ofrezca el historial ([`history()`](Self::history)), cada
+/// Con un auditor que también ofrezca el historial ([`history()`](Self::history)), cada
 /// registro tiene su página de historial.
 #[async_trait]
-pub trait ChangeRecorder: Send + Sync {
+pub trait CatalogAuditor: Send + Sync {
     /// Registra los cambios de una operación en la transacción `txn`.
-    async fn record(&self, txn: &DatabaseTransaction, changes: &ChangeSet<'_>)
-    -> Result<(), DbErr>;
+    async fn audit(&self, txn: &DatabaseTransaction, changes: &ChangeSet<'_>) -> Result<(), DbErr>;
 
     /// El historial del registro `record_id` del catálogo `catalog`, del cambio más reciente al
-    /// más antiguo, o `None` si este registrador no lo ofrece (por defecto).
+    /// más antiguo, o `None` si este auditor no lo ofrece (por defecto).
     async fn history(
         &self,
         _catalog: &Catalog,

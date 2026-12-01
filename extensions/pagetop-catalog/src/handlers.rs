@@ -914,7 +914,7 @@ async fn form_page(
         buttons = buttons.with_child(Button::cancel(list));
     }
     if let FormMode::Edit { id, .. } | FormMode::View { id } = mode
-        && service::has_recorders()
+        && service::has_auditors()
     {
         buttons = buttons.with_child(
             Button::anchor(t("btn-history"), record_path(catalog, id, "history"))

@@ -1167,8 +1167,8 @@ async fn precise_duplicate(
     }
 }
 
-// Entrega los cambios de una operación a los registradores, en su transacción.
-async fn record(
+// Entrega los cambios de una operación a los auditores, en su transacción.
+async fn audit(
     txn: &DatabaseTransaction,
     catalog: &Catalog,
     user_id: Option<i32>,
@@ -1182,8 +1182,8 @@ async fn record(
         user_id,
         changes,
     };
-    for recorder in &REGISTRY.recorders {
-        recorder.record(txn, &set).await?;
+    for auditor in &REGISTRY.auditors {
+        auditor.audit(txn, &set).await?;
     }
     Ok(())
 }
@@ -1338,7 +1338,7 @@ pub(crate) async fn create(
         result => result?,
     };
     let id = change.record_id;
-    record(&txn, catalog, user_id, vec![change]).await?;
+    audit(&txn, catalog, user_id, vec![change]).await?;
     txn.commit().await?;
     Ok(id)
 }
@@ -1377,7 +1377,7 @@ pub(crate) async fn update(
         result => result?,
     };
     if let Some(change) = change {
-        record(&txn, catalog, user_id, vec![change]).await?;
+        audit(&txn, catalog, user_id, vec![change]).await?;
         txn.commit().await?;
     }
     Ok(())
@@ -1451,7 +1451,7 @@ pub(crate) async fn set_active(
             new: Json::Bool(active),
         }],
     };
-    record(&txn, catalog, user_id, vec![change]).await?;
+    audit(&txn, catalog, user_id, vec![change]).await?;
     txn.commit().await?;
     Ok(())
 }
@@ -1488,27 +1488,27 @@ pub(crate) async fn delete(
         action: ChangeAction::Delete,
         fields: Vec::new(),
     };
-    record(&txn, catalog, user_id, vec![change]).await?;
+    audit(&txn, catalog, user_id, vec![change]).await?;
     txn.commit().await?;
     Ok(())
 }
 
-// Historial del registro, del primer registrador que lo ofrezca.
+// Historial del registro, del primer auditor que lo ofrezca.
 pub(crate) async fn history(
     catalog: &Catalog,
     id: i32,
 ) -> Result<Option<Vec<crate::record::HistoryEntry>>, DbErr> {
-    for recorder in &REGISTRY.recorders {
-        if let Some(entries) = recorder.history(catalog, id).await? {
+    for auditor in &REGISTRY.auditors {
+        if let Some(entries) = auditor.history(catalog, id).await? {
             return Ok(Some(entries));
         }
     }
     Ok(None)
 }
 
-// Si hay algún registrador declarado: sin ninguno, no hay historial que mostrar.
-pub(crate) fn has_recorders() -> bool {
-    !REGISTRY.recorders.is_empty()
+// Si hay algún auditor declarado: sin ninguno, no hay historial que mostrar.
+pub(crate) fn has_auditors() -> bool {
+    !REGISTRY.auditors.is_empty()
 }
 
 // **< CSV >****************************************************************************************
@@ -2028,7 +2028,7 @@ pub(crate) async fn import(
     for change in &mut changes {
         change.action = ChangeAction::Import;
     }
-    record(&txn, catalog, user_id, changes).await?;
+    audit(&txn, catalog, user_id, changes).await?;
     txn.commit().await?;
     Ok((created, updated))
 }

@@ -3,16 +3,16 @@
 //
 // Two catalogs: `families`, and `colors`, whose `family_id` references a family with a foreign key.
 // Permissions come from the `x-role` header: `manager` has every permission, `viewer` only the
-// `view_*` ones, and without it nothing is granted. A recorder keeps the changes in memory and
+// `view_*` ones, and without it nothing is granted. An auditor keeps the changes in memory and
 // offers the history, and a guard refuses to deactivate or delete the color with code `LOCKED`.
 //
 // Every scenario shares the same database, so they run one after another in a single test.
 
 use pagetop::prelude::*;
 use pagetop_catalog::{
-    Catalog, CatalogBag, ChangeAction, ChangeRecorder, ChangeSet, DeclareCatalogs,
-    DeclareChangeRecorders, DeclareDeactivationGuards, Field, FieldGroup, FieldValue, Guard,
-    GuardBag, GuardResult, HistoryEntry, RecorderBag,
+    AuditorBag, Catalog, CatalogAuditor, CatalogBag, ChangeAction, ChangeSet,
+    DeclareCatalogAuditors, DeclareCatalogs, DeclareDeactivationGuards, Field, FieldGroup,
+    FieldValue, Guard, GuardBag, GuardResult, HistoryEntry,
 };
 use pagetop_seaorm::db::{DatabaseTransaction, DbErr};
 use pagetop_seaorm::install_migrations;
@@ -298,11 +298,11 @@ fn declare_catalogs(bag: &mut CatalogBag) {
 static CHANGES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static HISTORY: Mutex<Vec<(String, i32, HistoryEntry)>> = Mutex::new(Vec::new());
 
-struct MemoryRecorder;
+struct MemoryAuditor;
 
 #[async_trait]
-impl ChangeRecorder for MemoryRecorder {
-    async fn record(&self, _txn: &DatabaseTransaction, set: &ChangeSet<'_>) -> Result<(), DbErr> {
+impl CatalogAuditor for MemoryAuditor {
+    async fn audit(&self, _txn: &DatabaseTransaction, set: &ChangeSet<'_>) -> Result<(), DbErr> {
         for change in &set.changes {
             let columns: Vec<&str> = change.fields.iter().map(|f| f.column.as_str()).collect();
             CHANGES.lock().unwrap().push(format!(
@@ -343,8 +343,8 @@ impl ChangeRecorder for MemoryRecorder {
     }
 }
 
-fn declare_recorders(bag: &mut RecorderBag) {
-    bag.add(&MemoryRecorder);
+fn declare_auditors(bag: &mut AuditorBag) {
+    bag.add(&MemoryAuditor);
 }
 
 async fn locked_color(id: i32) -> GuardResult {
@@ -383,7 +383,7 @@ impl Extension for TestApp {
             action::admin::DeclareAdminSections::new(declare_sections),
             action::auth::CheckPermission::new(check_permission),
             DeclareCatalogs::new(declare_catalogs),
-            DeclareChangeRecorders::new(declare_recorders),
+            DeclareCatalogAuditors::new(declare_auditors),
             DeclareDeactivationGuards::new(declare_guards),
         ]
     }

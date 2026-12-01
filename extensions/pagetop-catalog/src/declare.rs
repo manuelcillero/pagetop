@@ -6,7 +6,7 @@ use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 
 use crate::catalog::{Catalog, FieldKind};
-use crate::record::ChangeRecorder;
+use crate::record::CatalogAuditor;
 use crate::schema::{CODE, IS_ACTIVE, NAME, WEIGHT};
 
 // **< DeclareCatalogs >****************************************************************************
@@ -184,66 +184,66 @@ impl DeclareDeactivationGuards {
     }
 }
 
-// **< DeclareChangeRecorders >*********************************************************************
+// **< DeclareCatalogAuditors >*********************************************************************
 
-/// Tipo de función que declara registradores de cambios en un [`RecorderBag`].
-pub type FnDeclareRecorders = fn(bag: &mut RecorderBag);
+/// Tipo de función que declara auditores de cambios en un [`AuditorBag`].
+pub type FnDeclareAuditors = fn(bag: &mut AuditorBag);
 
-/// Registradores de cambios declarados por las extensiones. Ver [`DeclareChangeRecorders`].
+/// Auditores de cambios declarados por las extensiones. Ver [`DeclareCatalogAuditors`].
 #[derive(AutoDefault)]
-pub struct RecorderBag {
-    recorders: Vec<&'static dyn ChangeRecorder>,
+pub struct AuditorBag {
+    auditors: Vec<&'static dyn CatalogAuditor>,
 }
 
-impl RecorderBag {
-    /// Añade un registrador.
-    pub fn add(&mut self, recorder: &'static dyn ChangeRecorder) {
-        self.recorders.push(recorder);
+impl AuditorBag {
+    /// Añade un auditor.
+    pub fn add(&mut self, auditor: &'static dyn CatalogAuditor) {
+        self.auditors.push(auditor);
     }
 }
 
-/// Acción para declarar los registradores de los cambios de los catálogos, normalmente la pista de
-/// auditoría de la aplicación. Ver [`ChangeRecorder`].
+/// Acción para declarar los auditores de los cambios de los catálogos, normalmente la pista de
+/// auditoría de la aplicación. Ver [`CatalogAuditor`].
 ///
 /// # Ejemplo
 ///
 /// ```rust,no_run
 /// use pagetop::prelude::*;
-/// use pagetop_catalog::{ChangeRecorder, ChangeSet, DeclareChangeRecorders, RecorderBag};
+/// use pagetop_catalog::{AuditorBag, CatalogAuditor, ChangeSet, DeclareCatalogAuditors};
 /// use pagetop_seaorm::db::{DatabaseTransaction, DbErr};
 ///
 /// struct AuditLog;
 ///
 /// #[async_trait]
-/// impl ChangeRecorder for AuditLog {
-///     async fn record(&self, txn: &DatabaseTransaction, set: &ChangeSet<'_>) -> Result<(), DbErr> {
+/// impl CatalogAuditor for AuditLog {
+///     async fn audit(&self, txn: &DatabaseTransaction, set: &ChangeSet<'_>) -> Result<(), DbErr> {
 ///         // Inserta una fila por cambio en la tabla de auditoría, con `txn`...
 ///         Ok(())
 ///     }
 /// }
 ///
-/// fn declare_recorders(bag: &mut RecorderBag) {
+/// fn declare_auditors(bag: &mut AuditorBag) {
 ///     bag.add(&AuditLog);
 /// }
 ///
 /// // En Extension::actions():
-/// // actions![DeclareChangeRecorders::new(declare_recorders)]
+/// // actions![DeclareCatalogAuditors::new(declare_auditors)]
 /// ```
-pub struct DeclareChangeRecorders {
-    f: FnDeclareRecorders,
+pub struct DeclareCatalogAuditors {
+    f: FnDeclareAuditors,
     weight: Weight,
 }
 
-impl ActionDispatcher for DeclareChangeRecorders {
+impl ActionDispatcher for DeclareCatalogAuditors {
     fn weight(&self) -> Weight {
         self.weight
     }
 }
 
-impl DeclareChangeRecorders {
-    /// Registra una función que declara registradores de cambios.
-    pub fn new(f: FnDeclareRecorders) -> Self {
-        DeclareChangeRecorders { f, weight: 0 }
+impl DeclareCatalogAuditors {
+    /// Registra una función que declara auditores de cambios.
+    pub fn new(f: FnDeclareAuditors) -> Self {
+        DeclareCatalogAuditors { f, weight: 0 }
     }
 
     /// Opcional. Las acciones de menor peso se aplican antes. Se pueden usar valores negativos.
@@ -261,7 +261,7 @@ impl DeclareChangeRecorders {
 pub(crate) struct Registry {
     pub(crate) catalogs: Vec<Catalog>,
     pub(crate) guards: Vec<Guard>,
-    pub(crate) recorders: Vec<&'static dyn ChangeRecorder>,
+    pub(crate) auditors: Vec<&'static dyn CatalogAuditor>,
     // Errores de declaración, que impiden arrancar (ver `Catalogs::initialize()`).
     pub(crate) errors: Vec<String>,
 }
@@ -271,8 +271,8 @@ pub(crate) static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     dispatch_actions(|action: &DeclareCatalogs| (action.f)(&mut catalogs));
     let mut guards = GuardBag::default();
     dispatch_actions(|action: &DeclareDeactivationGuards| (action.f)(&mut guards));
-    let mut recorders = RecorderBag::default();
-    dispatch_actions(|action: &DeclareChangeRecorders| (action.f)(&mut recorders));
+    let mut auditors = AuditorBag::default();
+    dispatch_actions(|action: &DeclareCatalogAuditors| (action.f)(&mut auditors));
 
     let mut catalogs = catalogs.catalogs;
     let errors = check(&catalogs, &guards.guards);
@@ -282,7 +282,7 @@ pub(crate) static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     Registry {
         catalogs,
         guards: guards.guards,
-        recorders: recorders.recorders,
+        auditors: auditors.auditors,
         errors,
     }
 });

@@ -1,8 +1,8 @@
 //! Almacén de configuración persistente basado en `settings`.
 //!
 //! Proporciona una API async para leer y escribir valores JSON en la tabla `settings`. Toda
-//! escritura se hace en una transacción y se entrega a los registradores declarados con
-//! [`DeclareSettingsRecorders`](crate::action::DeclareSettingsRecorders), en esa misma
+//! escritura se hace en una transacción y se entrega a los auditores declarados con
+//! [`DeclareSettingsAuditors`](crate::action::DeclareSettingsAuditors), en esa misma
 //! transacción.
 
 use pagetop::prelude::*;
@@ -13,7 +13,7 @@ use pagetop_seaorm::db::{
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value as Json;
 
-use crate::action::recorders;
+use crate::action::auditors;
 use crate::entity::setting::{ActiveModel, Column, Entity};
 use crate::error::AdminError;
 
@@ -46,9 +46,9 @@ pub async fn set<T: Serialize>(
 
 /// Escribe varios valores del ámbito `scope` en una sola transacción: se guardan todos o ninguno.
 ///
-/// Sólo escribe los que cambian, y entrega esos cambios a los registradores (ver
-/// [`SettingsRecorder`]) dentro de la misma transacción: si un registrador falla, no se guarda
-/// nada. Devuelve cuántos valores han cambiado.
+/// Sólo escribe los que cambian, y entrega esos cambios a los auditores (ver [`SettingsAuditor`])
+/// dentro de la misma transacción: si un auditor falla, no se guarda nada. Devuelve cuántos
+/// valores han cambiado.
 pub async fn set_all(
     scope: &str,
     user_id: Option<i32>,
@@ -77,13 +77,13 @@ pub async fn set_all(
         changes.push(SettingChange { key, old, new });
     }
     let count = changes.len();
-    record(&txn, scope, user_id, changes).await?;
+    audit(&txn, scope, user_id, changes).await?;
     txn.commit().await?;
     Ok(count)
 }
 
 /// Elimina una entrada de `settings` por clave, como cambio del usuario `user_id`, y entrega el
-/// cambio a los registradores. Devuelve el error si no se puede eliminar.
+/// cambio a los auditores. Devuelve el error si no se puede eliminar.
 pub async fn delete(key: &str, user_id: Option<i32>) -> Result<(), AdminError> {
     let txn = dbconn().begin().await?;
     if let Some(current) = find_locked(&txn, key).await? {
@@ -93,7 +93,7 @@ pub async fn delete(key: &str, user_id: Option<i32>) -> Result<(), AdminError> {
             old: stored_value(&current),
             new: Json::Null,
         };
-        record(&txn, &current.scope, user_id, vec![change]).await?;
+        audit(&txn, &current.scope, user_id, vec![change]).await?;
     }
     txn.commit().await?;
     Ok(())
@@ -104,10 +104,10 @@ pub async fn list_scope(scope: &str) -> Vec<(String, String)> {
     list_scope_async(scope).await.unwrap_or_default()
 }
 
-// **< Registro de los cambios >********************************************************************
+// **< Auditoría de los cambios >*******************************************************************
 
 /// Un valor que cambia: su clave y sus valores anterior y nuevo, en JSON (`null` si no existía o
-/// se elimina). Ver [`SettingsRecorder`].
+/// se elimina). Ver [`SettingsAuditor`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct SettingChange {
     /// Clave completa (`"{scope}.{campo}"`).
@@ -119,7 +119,7 @@ pub struct SettingChange {
 }
 
 /// Los cambios de una misma operación, hechos por el mismo usuario en el mismo ámbito y en la misma
-/// transacción. Ver [`SettingsRecorder`].
+/// transacción. Ver [`SettingsAuditor`].
 #[derive(Debug)]
 pub struct SettingChangeSet<'a> {
     /// Ámbito de los valores.
@@ -133,22 +133,22 @@ pub struct SettingChangeSet<'a> {
 /// Registra los cambios de los ajustes, normalmente en una pista de auditoría de la aplicación.
 ///
 /// `pagetop-admin` no guarda por sí mismo quién cambió qué: cada escritura ([`set_all()`],
-/// [`set()`], [`delete()`] y el envío de un formulario de ajustes) se entrega a los registradores
-/// declarados con [`DeclareSettingsRecorders`](crate::action::DeclareSettingsRecorders), **dentro
-/// de la misma transacción** que el cambio. Si un registrador falla, el cambio se deshace: no hay
+/// [`set()`], [`delete()`] y el envío de un formulario de ajustes) se entrega a los auditores
+/// declarados con [`DeclareSettingsAuditors`](crate::action::DeclareSettingsAuditors), **dentro
+/// de la misma transacción** que el cambio. Si un auditor falla, el cambio se deshace: no hay
 /// cambios sin registrar.
 #[async_trait]
-pub trait SettingsRecorder: Send + Sync {
+pub trait SettingsAuditor: Send + Sync {
     /// Registra los cambios de una operación en la transacción `txn`.
-    async fn record(
+    async fn audit(
         &self,
         txn: &DatabaseTransaction,
         changes: &SettingChangeSet<'_>,
     ) -> Result<(), DbErr>;
 }
 
-// Entrega los cambios de una operación a los registradores, en su transacción.
-async fn record(
+// Entrega los cambios de una operación a los auditores, en su transacción.
+async fn audit(
     txn: &DatabaseTransaction,
     scope: &str,
     user_id: Option<i32>,
@@ -162,8 +162,8 @@ async fn record(
         user_id,
         changes,
     };
-    for recorder in recorders() {
-        recorder.record(txn, &set).await?;
+    for auditor in auditors() {
+        auditor.audit(txn, &set).await?;
     }
     Ok(())
 }

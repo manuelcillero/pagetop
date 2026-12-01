@@ -1,4 +1,4 @@
-//! Acciones de `pagetop-admin`: páginas de ajustes que pinta y guarda por sí solo, y registradores
+//! Acciones de `pagetop-admin`: páginas de ajustes que pinta y guarda por sí solo, y auditores
 //! de los cambios de los ajustes.
 
 use pagetop::prelude::*;
@@ -6,7 +6,7 @@ use pagetop::prelude::*;
 use std::collections::BTreeMap;
 use std::sync::{LazyLock, OnceLock};
 
-use crate::settings::{SettingsRecorder, SettingsSchema};
+use crate::settings::{SettingsAuditor, SettingsSchema};
 
 // **< ConfigFormPage >*****************************************************************************
 
@@ -119,27 +119,27 @@ pub(crate) fn config_forms() -> &'static BTreeMap<String, SettingsSchema> {
     CONFIG_FORMS.get().unwrap_or(&EMPTY)
 }
 
-// **< DeclareSettingsRecorders >*******************************************************************
+// **< DeclareSettingsAuditors >********************************************************************
 
-/// Tipo de función que declara registradores de cambios en un [`RecorderBag`].
-pub type FnActionDeclareSettingsRecorders = fn(bag: &mut RecorderBag);
+/// Tipo de función que declara auditores de cambios en un [`AuditorBag`].
+pub type FnActionDeclareSettingsAuditors = fn(bag: &mut AuditorBag);
 
-/// Registradores de los cambios de los ajustes declarados por las extensiones. Ver
-/// [`DeclareSettingsRecorders`].
+/// Auditores de los cambios de los ajustes declarados por las extensiones. Ver
+/// [`DeclareSettingsAuditors`].
 #[derive(AutoDefault)]
-pub struct RecorderBag {
-    recorders: Vec<&'static dyn SettingsRecorder>,
+pub struct AuditorBag {
+    auditors: Vec<&'static dyn SettingsAuditor>,
 }
 
-impl RecorderBag {
-    /// Añade un registrador.
-    pub fn add(&mut self, recorder: &'static dyn SettingsRecorder) {
-        self.recorders.push(recorder);
+impl AuditorBag {
+    /// Añade un auditor.
+    pub fn add(&mut self, auditor: &'static dyn SettingsAuditor) {
+        self.auditors.push(auditor);
     }
 }
 
-/// Acción para declarar los registradores de los cambios de los ajustes, normalmente la pista de
-/// auditoría de la aplicación. Ver [`SettingsRecorder`].
+/// Acción para declarar los auditores de los cambios de los ajustes, normalmente la pista de
+/// auditoría de la aplicación. Ver [`SettingsAuditor`].
 ///
 /// # Ejemplo
 ///
@@ -151,8 +151,8 @@ impl RecorderBag {
 /// struct AuditLog;
 ///
 /// #[async_trait]
-/// impl SettingsRecorder for AuditLog {
-///     async fn record(
+/// impl SettingsAuditor for AuditLog {
+///     async fn audit(
 ///         &self,
 ///         txn: &DatabaseTransaction,
 ///         set: &SettingChangeSet<'_>,
@@ -162,28 +162,28 @@ impl RecorderBag {
 ///     }
 /// }
 ///
-/// fn declare_recorders(bag: &mut RecorderBag) {
+/// fn declare_auditors(bag: &mut AuditorBag) {
 ///     bag.add(&AuditLog);
 /// }
 ///
 /// // En Extension::actions():
-/// // actions![DeclareSettingsRecorders::new(declare_recorders)]
+/// // actions![DeclareSettingsAuditors::new(declare_auditors)]
 /// ```
-pub struct DeclareSettingsRecorders {
-    f: FnActionDeclareSettingsRecorders,
+pub struct DeclareSettingsAuditors {
+    f: FnActionDeclareSettingsAuditors,
     weight: Weight,
 }
 
-impl ActionDispatcher for DeclareSettingsRecorders {
+impl ActionDispatcher for DeclareSettingsAuditors {
     fn weight(&self) -> Weight {
         self.weight
     }
 }
 
-impl DeclareSettingsRecorders {
-    /// Registra una función que declara registradores de cambios.
-    pub fn new(f: FnActionDeclareSettingsRecorders) -> Self {
-        DeclareSettingsRecorders { f, weight: 0 }
+impl DeclareSettingsAuditors {
+    /// Registra una función que declara auditores de cambios.
+    pub fn new(f: FnActionDeclareSettingsAuditors) -> Self {
+        DeclareSettingsAuditors { f, weight: 0 }
     }
 
     /// Opcional. Las acciones de menor peso se aplican antes. Se pueden usar valores negativos.
@@ -193,14 +193,14 @@ impl DeclareSettingsRecorders {
     }
 }
 
-// Registradores declarados por todas las extensiones, recogidos la primera vez que se guarda un
+// Auditores declarados por todas las extensiones, recogidos la primera vez que se guarda un
 // valor, cuando las acciones ya están publicadas.
-static RECORDERS: LazyLock<Vec<&'static dyn SettingsRecorder>> = LazyLock::new(|| {
-    let mut bag = RecorderBag::default();
-    dispatch_actions(|action: &DeclareSettingsRecorders| (action.f)(&mut bag));
-    bag.recorders
+static AUDITORS: LazyLock<Vec<&'static dyn SettingsAuditor>> = LazyLock::new(|| {
+    let mut bag = AuditorBag::default();
+    dispatch_actions(|action: &DeclareSettingsAuditors| (action.f)(&mut bag));
+    bag.auditors
 });
 
-pub(crate) fn recorders() -> &'static [&'static dyn SettingsRecorder] {
-    &RECORDERS
+pub(crate) fn auditors() -> &'static [&'static dyn SettingsAuditor] {
+    &AUDITORS
 }

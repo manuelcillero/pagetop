@@ -45,7 +45,7 @@ genera el resto:
   foráneas de la base de datos también frente a extensiones que el catálogo no conoce.
 - **Salvaguardas** (`DeclareDeactivationGuards`): reglas de otras extensiones que impiden
   desactivar o borrar un registro mientras se usa.
-- **Registro de los cambios** (`DeclareChangeRecorders`): cada cambio, con quién lo hizo y qué
+- **Auditoría de los cambios** (`DeclareCatalogAuditors`): cada cambio, con quién lo hizo y qué
   columnas cambiaron, se entrega a la aplicación dentro de la misma transacción, para su pista de
   auditoría, y el historial de cada registro se muestra en el panel.
 - **Permisos**: uno para consultar el catálogo y otro para gestionarlo, declarados en el catálogo

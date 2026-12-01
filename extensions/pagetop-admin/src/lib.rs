@@ -34,10 +34,10 @@ administrador cambia desde el propio panel, con la aplicación en marcha.
 - **El almacén de los valores.** La tabla `settings`, que crea al arrancar, y las funciones del
   módulo [`settings`](mod@settings) para leerlos ([`settings::get_or()`] y compañía) y
   escribirlos desde código ([`settings::set_all()`], en una sola transacción).
-- **El registro de los cambios.** Cada escritura se entrega, en su misma transacción, a los
-  registradores que declaran las extensiones con [`DeclareSettingsRecorders`] (ver
-  [`SettingsRecorder`]): la aplicación puede auditar quién cambió qué valor, y de cuál a cuál, sin
-  que un cambio quede sin registrar.
+- **La auditoría de los cambios.** Cada escritura se entrega, en su misma transacción, a los
+  auditores que declaran las extensiones con [`DeclareSettingsAuditors`] (ver [`SettingsAuditor`]):
+  la aplicación puede auditar quién cambió qué valor, y de cuál a cuál, sin que un cambio quede
+  sin registrar.
 - **El formulario** ([`ConfigForm`]), por si una página propia quiere mostrar el de un esquema.
 
 ## En qué se apoya
@@ -136,23 +136,23 @@ pub(crate) mod handlers;
 pub(crate) mod migration;
 
 pub use action::{
-    ConfigFormBag, ConfigFormPage, DeclareConfigForms, DeclareSettingsRecorders, RecorderBag,
+    AuditorBag, ConfigFormBag, ConfigFormPage, DeclareConfigForms, DeclareSettingsAuditors,
 };
 pub use component::ConfigForm;
 pub use settings::{
-    SettingChange, SettingChangeSet, SettingField, SettingFieldType, SettingsRecorder,
+    SettingChange, SettingChangeSet, SettingField, SettingFieldType, SettingsAuditor,
     SettingsSchema,
 };
 
 /// Prelude de `pagetop-admin`.
 pub mod prelude {
     pub use crate::action::{
-        ConfigFormBag, ConfigFormPage, DeclareConfigForms, DeclareSettingsRecorders, RecorderBag,
+        AuditorBag, ConfigFormBag, ConfigFormPage, DeclareConfigForms, DeclareSettingsAuditors,
     };
     pub use crate::component::ConfigForm;
     pub use crate::error::AdminError;
     pub use crate::settings::{
-        SettingChange, SettingChangeSet, SettingField, SettingFieldType, SettingsRecorder,
+        SettingChange, SettingChangeSet, SettingField, SettingFieldType, SettingsAuditor,
         SettingsSchema,
     };
 }
