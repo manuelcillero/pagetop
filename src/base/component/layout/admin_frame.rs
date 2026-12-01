@@ -3,17 +3,14 @@ use crate::prelude::*;
 /// Marco de las páginas de administración, alrededor de [`CoreRegions::Content`].
 ///
 /// Muestra, para la ruta de la petición actual, el *breadcrumb* del panel, el título de la página
-/// ([`Contextual::title()`]) con sus botones de acción ([`AdminAction`]), las pestañas de la
-/// página ([`AdminTask`]) y, después, el contenido. Si la página no tiene título, usa el de la
+/// ([`Contextual::title()`]) y, después, el contenido. Si la página no tiene título, usa el de la
 /// página declarada para esa ruta, también en el `<title>` del documento:
 ///
 /// ```html
 /// <nav class="breadcrumb">...</nav>
 /// <header class="admin-header">
 ///   <h1 class="admin-page-title">Title</h1>
-///   <ul class="admin-actions-list">...</ul>
 /// </header>
-/// <nav class="admin-local-tasks">...</nav>
 /// <div class="admin-content">...</div>
 /// ```
 ///
@@ -54,21 +51,15 @@ impl Component for AdminFrame {
         }
 
         let breadcrumbs = breadcrumbs(cx, &path).render(cx).await;
-        let actions = local_actions(cx, &path);
-        let tasks = local_tasks(cx, &path);
         let content = layout::Region::content().render(cx).await;
         let title = cx.title().using(cx);
 
         Ok(html! {
             (breadcrumbs)
-            header class="admin-header" {
-                @if !title.is_empty() {
+            @if !title.is_empty() {
+                header class="admin-header" {
                     h1 class="admin-page-title" { (title) }
                 }
-                (actions)
-            }
-            @if !tasks.is_empty() {
-                nav class="admin-local-tasks" { (tasks) }
             }
             div class="admin-content" {
                 (content)
@@ -110,60 +101,4 @@ fn breadcrumbs(cx: &Context, path: &str) -> Breadcrumb {
         bc = bc.with_crumb(breadcrumb::Crumb::current(section.title().clone()));
     }
     bc
-}
-
-// Pestañas de la página de la ruta, también cuando la ruta es una de ellas. Las que exigen un
-// permiso que el usuario no tiene no se muestran.
-fn local_tasks(cx: &Context, path: &str) -> Markup {
-    let registry = AdminRegistry::global();
-    let parent = registry.task(path).map_or(path, |task| task.parent_path());
-    let tasks: Vec<_> = registry
-        .tasks_for(parent)
-        .iter()
-        .filter(|task| is_granted(cx, task.permission()))
-        .collect();
-    if tasks.is_empty() {
-        return html! {};
-    }
-    html! {
-        ul class="admin-tasks-list" {
-            @for task in tasks {
-                li class="admin-task" .admin-task-active[task.path() == path] {
-                    a href=(cx.route(admin_path(task.path()))) { (task.title().using(cx)) }
-                }
-            }
-        }
-    }
-}
-
-// Botones de acción de la página de la ruta. Los que exigen un permiso que el usuario no tiene no
-// se muestran.
-fn local_actions(cx: &Context, path: &str) -> Markup {
-    let actions: Vec<_> = AdminRegistry::global()
-        .actions_for(path)
-        .iter()
-        .filter(|action| is_granted(cx, action.permission()))
-        .collect();
-    if actions.is_empty() {
-        return html! {};
-    }
-    html! {
-        ul class="admin-actions-list" {
-            @for action in actions {
-                li class="admin-action" {
-                    a class="admin-action-link" href=(cx.route(admin_path(action.url()))) {
-                        (action.title().using(cx))
-                    }
-                }
-            }
-        }
-    }
-}
-
-// Sin permiso propio (`None`) basta con ver la página, cuyo permiso ya ha exigido su ruta.
-fn is_granted(cx: &Context, permission: Option<PermissionRef>) -> bool {
-    permission.is_none_or(|permission| {
-        cx.request()
-            .is_some_and(|request| has_permission(request, permission))
-    })
 }

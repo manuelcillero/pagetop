@@ -3,6 +3,10 @@
 //! Todas son síncronas, como el resto de acciones de PageTop: la que necesite hacer E/S debe
 //! lanzar su propia tarea o, si pinta algo, aportar un componente que la haga al renderizarse.
 //!
+//! Incluye también la ficha de un usuario en la administración, [`UserRecord`], a la que otras
+//! extensiones aportan contenido con
+//! [`ExtendRecord`](pagetop::base::action::record::ExtendRecord).
+//!
 //! La acción para declarar proveedores de autenticación,
 //! [`DeclareAuthProviders`](crate::provider::DeclareAuthProviders), está en el módulo
 //! [`provider`](crate::provider).
@@ -108,42 +112,38 @@ impl AfterUserStatusChanged {
     }
 }
 
-// **< AdminUserFormExtras >************************************************************************
+// **< UserRecord >*********************************************************************************
 
-/// Tipo de función de la acción [`AdminUserFormExtras`].
-pub type FnAdminUserFormExtras = fn(user_id: i32) -> Option<Child>;
-
-/// Acción para añadir contenido a la ficha y a la edición de un usuario en la administración.
+/// Ficha de un usuario en la administración, en su consulta y en su edición.
 ///
-/// Por ejemplo, los datos que guarda un proveedor de autenticación sobre la cuenta. El componente
-/// que devuelva se pinta tras los datos de la cuenta. Como la acción es síncrona, el que necesite
-/// consultar la base de datos debe hacerlo en su `prepare()`.
-pub struct AdminUserFormExtras {
-    f: FnAdminUserFormExtras,
-    weight: Weight,
+/// Otras extensiones le aportan bloques de contenido y botones con
+/// [`ExtendRecord<UserRecord>`](pagetop::base::action::record::ExtendRecord), por ejemplo los datos
+/// que guarda un proveedor de autenticación sobre la cuenta. En la consulta, el contenido se pinta
+/// tras los datos y los roles de la cuenta, y los botones en una fila propia antes de «Volver»; en
+/// la edición, los botones tras los de la propia edición y el contenido después.
+///
+/// # Ejemplo
+///
+/// ```rust,no_run
+/// # use pagetop::prelude::*;
+/// use pagetop_user::actions::UserRecord;
+///
+/// fn user_parts(parts: &mut action::record::RecordParts, user: &UserRecord) {
+///     let id = user.id();
+///     parts.add_content(Html::with(move |_| html! { p { "Account " (id) } }));
+/// }
+/// // En Extension::actions():
+/// // action::record::ExtendRecord::<UserRecord>::new(user_parts)
+/// ```
+#[derive(Clone, Copy, Debug, Getters)]
+pub struct UserRecord {
+    /// Devuelve el identificador del usuario de la ficha.
+    #[getters(copy)]
+    id: i32,
 }
 
-impl ActionDispatcher for AdminUserFormExtras {
-    fn weight(&self) -> Weight {
-        self.weight
-    }
-}
-
-impl AdminUserFormExtras {
-    /// Registra una nueva acción.
-    pub fn new(f: FnAdminUserFormExtras) -> Self {
-        AdminUserFormExtras { f, weight: 0 }
-    }
-
-    /// Opcional. Las acciones de menor peso se aplican antes. Se pueden usar valores negativos.
-    pub fn with_weight(mut self, value: Weight) -> Self {
-        self.weight = value;
-        self
-    }
-
-    pub(crate) fn collect(user_id: i32) -> Vec<Child> {
-        let mut extras = Vec::new();
-        dispatch_actions(|action: &Self| extras.extend((action.f)(user_id)));
-        extras
+impl UserRecord {
+    pub(crate) fn new(id: i32) -> Self {
+        UserRecord { id }
     }
 }

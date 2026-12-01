@@ -8,7 +8,7 @@ use pagetop_htmx::prelude::*;
 use crate::ADMIN_USERS_PATH;
 use crate::LOCALES_USER;
 use crate::account::{Account, UserStatus};
-use crate::actions::AdminUserFormExtras;
+use crate::actions::UserRecord;
 use crate::component::admin::{
     AdminPasswordForm, USER_ADMIN_FORM_ID, UserForm, UserFormMode, UserTable,
 };
@@ -327,7 +327,8 @@ async fn render_user_edit(request: HttpRequest, id: i32, error: Option<Lc>) -> R
 // Pantalla de edición del usuario `id` (con su nombre de usuario guardado, `username`) con `form`
 // ya relleno, sea con los datos guardados o con los enviados que no se pudieron guardar. Siempre
 // lleva la botonera de `edit_actions()`, porque en modo `Edit` el botón "Guardar" está en ella y no
-// dentro del formulario, y lo que añadan otras extensiones con `AdminUserFormExtras`.
+// dentro del formulario, y lo que aporten otras extensiones a la ficha (`UserRecord`): sus botones
+// tras los de la botonera y su contenido después.
 async fn render_edit_page(
     request: HttpRequest,
     id: i32,
@@ -366,10 +367,12 @@ async fn render_edit_page(
         page.context_mut(),
     );
 
+    let (extra_content, extra_actions) =
+        action::record::RecordParts::collect(&UserRecord::new(id)).into_parts();
     page.with_title(title)
         .with_child(form.with_mode(UserFormMode::Edit).with_user_id(Some(id)))
-        .with_child(actions)
-        .with_child(ChildOp::AddMany(AdminUserFormExtras::collect(id)))
+        .with_child(actions.with_child(ChildOp::AddMany(extra_actions)))
+        .with_child(ChildOp::AddMany(extra_content))
         .render()
         .await
         .into_response()
@@ -665,12 +668,18 @@ pub(crate) async fn view_get(
     let details_block = user_details(&user, page.context_mut()).await;
     let roles_block = user_view_roles(&roles, user.is_admin, page.context_mut()).await;
 
+    // Lo que aporten otras extensiones a la ficha: su contenido tras los roles y sus botones en una
+    // fila propia, que no se pinta si ninguno lo hace.
+    let (extra_content, extra_actions) =
+        action::record::RecordParts::collect(&UserRecord::new(id)).into_parts();
+
     let title = Lc::t("title-admin-user-view", &LOCALES_USER);
     Ok(page
         .with_title(title)
         .with_child(details_block)
         .with_child(roles_block)
-        .with_child(ChildOp::AddMany(AdminUserFormExtras::collect(id)))
+        .with_child(ChildOp::AddMany(extra_content))
+        .with_child(Flex::buttons().with_child(ChildOp::AddMany(extra_actions)))
         .with_child(Button::back(back_href))
         .render()
         .await

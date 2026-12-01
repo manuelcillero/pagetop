@@ -9,7 +9,7 @@ use pagetop::prelude::*;
 use pagetop_mail::outbox::{self, SentEmail};
 use pagetop_seaorm::db::sea_orm::Statement;
 use pagetop_seaorm::db::{ConnectionTrait, DbBackend, dbconn};
-use pagetop_user::actions::{AdminUserFormExtras, AfterSessionResolved, AfterUserStatusChanged};
+use pagetop_user::actions::{AfterSessionResolved, AfterUserStatusChanged, UserRecord};
 use pagetop_user::error::AuthError;
 use pagetop_user::provider::*;
 use pagetop_user::{Account, UserStatus};
@@ -174,10 +174,14 @@ fn record_status_change(user_id: i32, before: UserStatus, after: UserStatus) {
         .push((user_id, before, after));
 }
 
-fn fake_panel(user_id: i32) -> Option<Child> {
-    Some(Child::with(Html::with(move |_| {
+fn fake_panel(parts: &mut action::record::RecordParts, user: &UserRecord) {
+    let user_id = user.id();
+    parts.add_content(Html::with(move |_| {
         html! { p class="fake-panel" { "Fake panel of " (user_id) } }
-    })))
+    }));
+    parts.add_action(Html::with(move |_| {
+        html! { a class="fake-button" { "Fake button of " (user_id) } }
+    }));
 }
 
 struct TestApp;
@@ -193,7 +197,7 @@ impl Extension for TestApp {
             DeclareAuthProviders::new(declare_providers),
             AfterSessionResolved::new(redirect_dora),
             AfterUserStatusChanged::new(record_status_change),
-            AdminUserFormExtras::new(fake_panel),
+            action::record::ExtendRecord::<UserRecord>::new(fake_panel),
         ]
     }
 }
@@ -694,6 +698,13 @@ async fn actions_reach_other_extensions(client: &Client, admin: &str) {
         .get(&format!("/admin/user/users/{dora}/view"), Some(admin))
         .await;
     assert!(page.body.contains(&format!("Fake panel of {dora}")));
+    assert!(page.body.contains(&format!("Fake button of {dora}")));
+    // The edit page gets them too.
+    let page = client
+        .get(&format!("/admin/user/users/{dora}/edit"), Some(admin))
+        .await;
+    assert!(page.body.contains(&format!("Fake panel of {dora}")));
+    assert!(page.body.contains(&format!("Fake button of {dora}")));
 
     let reply = client
         .post(

@@ -1,9 +1,8 @@
-//! Panel de administración: secciones, páginas, pestañas y botones para las extensiones.
+//! Panel de administración: secciones y páginas para las extensiones.
 //!
 //! Cada extensión aporta sus piezas con las acciones de [`action::admin`]
-//! ([`DeclareAdminSections`], [`DeclareAdminPages`], [`DeclareAdminTasks`] y
-//! [`DeclareAdminActions`]), sin depender de ninguna otra extensión. PageTop las reúne al arrancar
-//! en un registro ([`AdminRegistry`]), que no cambia después.
+//! ([`DeclareAdminSections`] y [`DeclareAdminPages`]), sin depender de ninguna otra extensión.
+//! PageTop las reúne al arrancar en un registro ([`AdminRegistry`]), que no cambia después.
 //!
 //! Todas las rutas se declaran **relativas** a la raíz del panel, el ajuste
 //! [`admin_path`](crate::global::AppSettings::admin_path) (*"/admin"* por defecto):
@@ -14,8 +13,9 @@
 //! Si hay alguna página declarada, PageTop monta en la raíz del panel su página de inicio
 //! (*dashboard*), con todas las secciones y sus páginas, y en la ruta de cada sección con páginas,
 //! una página con las suyas (salvo que una página declarada ocupe esa misma ruta). Las páginas de
-//! administración se crean con [`Page::admin()`], cuya plantilla añade la navegación del panel,
-//! las migas de pan, el título y las pestañas y botones declarados para cada ruta.
+//! administración se crean con [`Page::admin()`], cuya plantilla añade alrededor del contenido las
+//! migas de pan y el título. La navegación del panel la coloca la aplicación donde quiera, con
+//! [`Nav::admin()`].
 //!
 //! Cada página declara un permiso ([`Permission`]), el único sitio donde se indica: decide si se
 //! muestra en la navegación y protege sus rutas. Éstas se montan con [`Routes::admin_route()`], que
@@ -74,14 +74,13 @@
 //!
 //! [`Extension::configure_router()`]: crate::core::extension::Extension::configure_router
 //! [`Page::admin()`]: crate::response::Page::admin
+//! [`Nav::admin()`]: crate::base::component::Nav::admin
 //! [`Permission`]: crate::auth::Permission
 //! [`CheckPermission`]: crate::base::action::auth::CheckPermission
 //! [`Routes::admin_route()`]: crate::web::Routes::admin_route
 //! [`action::admin`]: crate::base::action::admin
 //! [`DeclareAdminSections`]: crate::base::action::admin::DeclareAdminSections
 //! [`DeclareAdminPages`]: crate::base::action::admin::DeclareAdminPages
-//! [`DeclareAdminTasks`]: crate::base::action::admin::DeclareAdminTasks
-//! [`DeclareAdminActions`]: crate::base::action::admin::DeclareAdminActions
 
 use crate::core::AnyCast;
 use crate::core::component::{Context, Contextual};
@@ -89,10 +88,10 @@ use crate::core::theme::CoreTemplates;
 use crate::{global, util};
 
 mod bag;
-pub use bag::{AdminActionBag, AdminPageBag, AdminSectionBag, AdminTaskBag};
+pub use bag::{AdminPageBag, AdminSectionBag};
 
 mod registry;
-pub use registry::{AdminAction, AdminPage, AdminRegistry, AdminSection, AdminTask};
+pub use registry::{AdminPage, AdminRegistry, AdminSection};
 pub(crate) use registry::{build_admin_registry, undeclared_permission};
 
 mod pages;

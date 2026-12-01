@@ -40,37 +40,6 @@ fn declare_pages(bag: &mut AdminPageBag) {
     ));
 }
 
-fn declare_tasks(bag: &mut AdminTaskBag) {
-    bag.add(AdminTask::new(
-        "config/export",
-        "config/export",
-        Lc::n("All"),
-    ));
-    bag.add(AdminTask::new("config/export/csv", "config/export", Lc::n("CSV")).with_weight(1));
-    bag.add(
-        AdminTask::new("config/export/log", "config/export", Lc::n("Log"))
-            .with_weight(2)
-            .with_permission(&AuditPermission),
-    );
-}
-
-fn declare_actions(bag: &mut AdminActionBag) {
-    bag.add(AdminAction::new(
-        "config/export/new",
-        "config/export",
-        Lc::n("New export"),
-    ));
-    bag.add(
-        AdminAction::new(
-            "config/export/purge",
-            "config/export",
-            Lc::n("Purge exports"),
-        )
-        .with_weight(1)
-        .with_permission(&AuditPermission),
-    );
-}
-
 struct Ext;
 
 #[async_trait]
@@ -79,8 +48,6 @@ impl Extension for Ext {
         actions![
             action::auth::CheckPermission::new(grant_tools),
             action::admin::DeclareAdminPages::new(declare_pages),
-            action::admin::DeclareAdminTasks::new(declare_tasks),
-            action::admin::DeclareAdminActions::new(declare_actions),
         ]
     }
 
@@ -122,21 +89,13 @@ async fn the_admin_template_frames_the_content_of_the_page() {
         html.contains(r#"<h1 class="admin-page-title">CSV</h1>"#),
         "{html}"
     );
-    // Tasks of the parent page, the current one active, without the one not granted.
-    assert!(
-        html.contains(
-            r#"<li class="admin-task admin-task-active"><a href="/admin/config/export/csv">"#
-        ),
-        "{html}"
-    );
-    assert!(!html.contains("config/export/log"), "{html}");
     // The content of the page, inside the frame.
     assert!(html.contains(r#"<div class="admin-content">"#), "{html}");
     assert!(html.contains("Body of the page."), "{html}");
 }
 
 #[pagetop::test]
-async fn a_declared_page_shows_its_actions_and_its_declared_title() {
+async fn a_declared_page_shows_its_declared_title() {
     let _ = Application::prepare(&Ext).await;
     let html = render(Page::admin(request("/admin/config/export"))).await;
 
@@ -144,15 +103,20 @@ async fn a_declared_page_shows_its_actions_and_its_declared_title() {
         html.contains(r#"<h1 class="admin-page-title">Export</h1>"#),
         "{html}"
     );
-    assert!(
-        html.contains(r#"href="/admin/config/export/new""#),
-        "{html}"
-    );
-    // Without the permission of the action, its button is not shown.
-    assert!(!html.contains("config/export/purge"), "{html}");
     // The declared title also reaches the <title> of the document.
     assert!(html.contains("<title>"), "{html}");
     assert!(html.contains(" | Export</title>"), "{html}");
+}
+
+#[pagetop::test]
+async fn a_page_without_title_has_no_empty_header() {
+    let _ = Application::prepare(&Ext).await;
+    // Below a declared page, but not declared itself: it has no title of its own to take.
+    let html = render(Page::admin(request("/admin/config/export/5/edit"))).await;
+
+    assert!(!html.contains("admin-header"), "{html}");
+    assert!(html.contains(r#"href="/admin/config/export""#), "{html}");
+    assert!(html.contains("Body of the page."), "{html}");
 }
 
 #[pagetop::test]

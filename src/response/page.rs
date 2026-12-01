@@ -102,10 +102,10 @@ impl Page {
 
     /// Crea una nueva instancia de página con la plantilla [`CoreTemplates::Admin`].
     ///
-    /// Es la forma de crear una página del panel de administración: la plantilla añade la
-    /// navegación del panel y, alrededor del contenido, las migas de pan, el título
-    /// ([`with_title()`](Contextual::with_title)) y las pestañas y botones declarados para su ruta
-    /// (ver el módulo [`admin`](crate::admin)).
+    /// Es la forma de crear una página del panel de administración: la plantilla añade alrededor
+    /// del contenido las migas de pan y el título ([`with_title()`](Contextual::with_title)). La
+    /// navegación del panel no la añade: la coloca la aplicación (ver el módulo
+    /// [`admin`](crate::admin)).
     ///
     /// Cada tema puede maquetarla de forma distinta capturando [`Template`] vía
     /// [`Theme::render_component()`], pero la plantilla en sí es la misma constante para cualquier

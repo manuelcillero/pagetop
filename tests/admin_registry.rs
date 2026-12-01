@@ -27,20 +27,6 @@ fn declare_pages(bag: &mut AdminPageBag) {
     }
 }
 
-fn declare_tasks(bag: &mut AdminTaskBag) {
-    for (path, weight) in [("tools/export/json", 1), ("tools/export/csv", 0)] {
-        bag.add(AdminTask::new(path, "/tools/export", Lc::n(path)).with_weight(weight));
-    }
-}
-
-fn declare_actions(bag: &mut AdminActionBag) {
-    bag.add(AdminAction::new(
-        "tools/export/new/",
-        "tools/export",
-        Lc::n("New export"),
-    ));
-}
-
 struct Ext;
 
 #[async_trait]
@@ -49,8 +35,6 @@ impl Extension for Ext {
         actions![
             action::admin::DeclareAdminSections::new(declare_sections),
             action::admin::DeclareAdminPages::new(declare_pages),
-            action::admin::DeclareAdminTasks::new(declare_tasks),
-            action::admin::DeclareAdminActions::new(declare_actions),
         ]
     }
 }
@@ -92,17 +76,6 @@ async fn paths_are_kept_relative_without_surrounding_slashes() {
         .map(|p| p.path())
         .collect();
     assert_eq!(pages, ["tools/import", "tools/export"]);
-
-    let tasks: Vec<_> = registry
-        .tasks_for("tools/export")
-        .iter()
-        .map(|t| t.path())
-        .collect();
-    assert_eq!(tasks, ["tools/export/csv", "tools/export/json"]);
-
-    let actions = registry.actions_for("tools/export");
-    assert_eq!(actions.len(), 1);
-    assert_eq!(actions[0].url(), "tools/export/new");
 }
 
 #[pagetop::test]

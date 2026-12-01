@@ -1,13 +1,11 @@
 use crate::auth::{PermissionRef, PermissionRegistry, has_permission};
-use crate::base::action::admin::{
-    DeclareAdminActions, DeclareAdminPages, DeclareAdminSections, DeclareAdminTasks,
-};
+use crate::base::action::admin::{DeclareAdminPages, DeclareAdminSections};
 use crate::base::component::{Icon, icon};
 use crate::core::component::{Context, Contextual};
 use crate::locale::Lc;
 use crate::{Getters, Weight, builder_impl, trace, util};
 
-use super::bag::{AdminActionBag, AdminPageBag, AdminSectionBag, AdminTaskBag};
+use super::bag::{AdminPageBag, AdminSectionBag};
 
 use std::collections::BTreeMap;
 use std::ops::Range;
@@ -188,132 +186,6 @@ impl AdminPage {
     }
 }
 
-// **< AdminTask >**********************************************************************************
-
-/// Tarea (pestaña) local dentro de una página de administración.
-///
-/// Las pestañas de una página se muestran en ella y en la ruta de cada una, con la de la ruta
-/// actual activa. La pestaña cuya ruta es la de la propia página es la activa al entrar en ella.
-///
-/// ```rust,no_run
-/// # use pagetop::prelude::*;
-/// let all = AdminTask::new("config/export", "config/export", Lc::n("All"));
-/// let csv = AdminTask::new("config/export/csv", "config/export", Lc::n("CSV")).with_weight(1);
-/// ```
-#[derive(Clone, Getters)]
-pub struct AdminTask {
-    /// Devuelve la ruta de la tarea, relativa a la raíz del panel.
-    path: String,
-    /// Devuelve la ruta de la página padre, relativa a la raíz del panel.
-    parent_path: String,
-    /// Devuelve la etiqueta de la pestaña.
-    title: Lc,
-    /// Devuelve el peso de la pestaña (menor = antes).
-    #[getters(copy)]
-    weight: Weight,
-    /// Devuelve el permiso requerido para mostrar la pestaña (`None` = se muestra a quien vea la
-    /// página padre). Su ruta sólo exige el permiso de la página de la que cuelga; si la pestaña
-    /// pide otro, lo comprueba su *handler*.
-    #[getters(copy)]
-    permission: Option<PermissionRef>,
-}
-
-#[builder_impl]
-impl AdminTask {
-    /// Crea una pestaña con su ruta y la de su página padre, ambas relativas a la raíz del panel,
-    /// y su etiqueta. Su peso es 0 y se muestra a quien vea la página padre.
-    pub fn new(path: impl Into<String>, parent_path: impl Into<String>, title: Lc) -> Self {
-        AdminTask {
-            path: relative(path.into()),
-            parent_path: relative(parent_path.into()),
-            title,
-            weight: 0,
-            permission: None,
-        }
-    }
-
-    // **< AdminTask BUILDER >**********************************************************************
-
-    /// Establece la etiqueta de la pestaña.
-    pub fn with_title(mut self, title: Lc) -> Self {
-        self.title = title;
-        self
-    }
-
-    /// Establece el peso de la pestaña.
-    pub fn with_weight(mut self, weight: Weight) -> Self {
-        self.weight = weight;
-        self
-    }
-
-    /// Establece el permiso requerido para mostrar la pestaña.
-    pub fn with_permission(mut self, permission: PermissionRef) -> Self {
-        self.permission = Some(permission);
-        self
-    }
-}
-
-// **< AdminAction >********************************************************************************
-
-/// Acción local (botón de acción) en una página de administración.
-///
-/// ```rust,no_run
-/// # use pagetop::prelude::*;
-/// let add = AdminAction::new("config/export/new", "config/export", Lc::n("Add export"));
-/// ```
-#[derive(Clone, Getters)]
-pub struct AdminAction {
-    /// Devuelve la ruta de destino de la acción, relativa a la raíz del panel.
-    url: String,
-    /// Devuelve la ruta de la página en la que aparece el botón, relativa a la raíz del panel.
-    for_path: String,
-    /// Devuelve la etiqueta del botón.
-    title: Lc,
-    /// Devuelve el peso del botón (menor = antes).
-    #[getters(copy)]
-    weight: Weight,
-    /// Devuelve el permiso requerido para mostrar el botón (`None` = se muestra a quien vea la
-    /// página). Su ruta de destino sólo exige el permiso de la página de la que cuelga; si el botón
-    /// pide otro, lo comprueba su *handler*.
-    #[getters(copy)]
-    permission: Option<PermissionRef>,
-}
-
-#[builder_impl]
-impl AdminAction {
-    /// Crea un botón con su ruta de destino y la de la página en la que aparece, ambas relativas a
-    /// la raíz del panel, y su etiqueta. Su peso es 0 y se muestra a quien vea la página.
-    pub fn new(url: impl Into<String>, for_path: impl Into<String>, title: Lc) -> Self {
-        AdminAction {
-            url: relative(url.into()),
-            for_path: relative(for_path.into()),
-            title,
-            weight: 0,
-            permission: None,
-        }
-    }
-
-    // **< AdminAction BUILDER >********************************************************************
-
-    /// Establece la etiqueta del botón.
-    pub fn with_title(mut self, title: Lc) -> Self {
-        self.title = title;
-        self
-    }
-
-    /// Establece el peso del botón.
-    pub fn with_weight(mut self, weight: Weight) -> Self {
-        self.weight = weight;
-        self
-    }
-
-    /// Establece el permiso requerido para mostrar el botón.
-    pub fn with_permission(mut self, permission: PermissionRef) -> Self {
-        self.permission = Some(permission);
-        self
-    }
-}
-
 // **< AdminRegistry >******************************************************************************
 
 /// Registro del panel de administración, construido una sola vez al arrancar.
@@ -330,10 +202,6 @@ pub struct AdminRegistry {
     page_index: BTreeMap<String, usize>,
     // Páginas de cada sección en `pages`, por clave de sección.
     section_pages: BTreeMap<String, Range<usize>>,
-    // Por ruta de la página padre y, en cada una, por peso.
-    tasks: BTreeMap<String, Vec<AdminTask>>,
-    // Por ruta de la página y, en cada una, por peso.
-    actions: BTreeMap<String, Vec<AdminAction>>,
 }
 
 static REGISTRY: OnceLock<AdminRegistry> = OnceLock::new();
@@ -343,8 +211,6 @@ static EMPTY_REGISTRY: AdminRegistry = AdminRegistry {
     pages: Vec::new(),
     page_index: BTreeMap::new(),
     section_pages: BTreeMap::new(),
-    tasks: BTreeMap::new(),
-    actions: BTreeMap::new(),
 };
 
 impl AdminRegistry {
@@ -389,16 +255,6 @@ impl AdminRegistry {
             .map_or(&[], |range| &self.pages[range.clone()])
     }
 
-    /// Devuelve las tareas de una página ordenadas por peso.
-    pub fn tasks_for(&self, path: &str) -> &[AdminTask] {
-        self.tasks.get(path).map_or(&[], Vec::as_slice)
-    }
-
-    /// Devuelve las acciones de una página ordenadas por peso.
-    pub fn actions_for(&self, path: &str) -> &[AdminAction] {
-        self.actions.get(path).map_or(&[], Vec::as_slice)
-    }
-
     // Página declarada que corresponde a la ruta, o la más cercana que la contiene (`"user/users"`
     // para `"user/users/5/edit"`).
     pub(crate) fn nearest_page(&self, path: &str) -> Option<&AdminPage> {
@@ -411,21 +267,11 @@ impl AdminRegistry {
         }
     }
 
-    // Pestaña declarada con la ruta indicada.
-    pub(crate) fn task(&self, path: &str) -> Option<&AdminTask> {
-        self.tasks.values().flatten().find(|t| t.path == path)
-    }
-
     // Construye el registro con lo declarado, en orden de declaración, y devuelve también los
     // avisos de las páginas que no se registran tal cual. Una sección con la clave de otra anterior
     // la sustituye, y una página con la ruta de otra anterior, también. Una página sin ruta se
     // descarta: la raíz del panel es el *dashboard*, y montar ahí su ruta impediría arrancar.
-    fn new(
-        sections: Vec<AdminSection>,
-        pages: Vec<AdminPage>,
-        tasks: Vec<AdminTask>,
-        actions: Vec<AdminAction>,
-    ) -> (Self, Vec<String>) {
+    fn new(sections: Vec<AdminSection>, pages: Vec<AdminPage>) -> (Self, Vec<String>) {
         let mut warnings = Vec::new();
 
         let mut by_key = BTreeMap::new();
@@ -469,28 +315,9 @@ impl AdminRegistry {
             pages,
             page_index,
             section_pages,
-            tasks: grouped(tasks, |t| &t.parent_path, |t| t.weight),
-            actions: grouped(actions, |a| &a.for_path, |a| a.weight),
         };
         (registry, warnings)
     }
-}
-
-// Agrupa por la clave y ordena cada grupo por peso, conservando el orden de declaración entre los
-// del mismo peso.
-fn grouped<T>(
-    items: Vec<T>,
-    key: impl Fn(&T) -> &String,
-    weight: impl Fn(&T) -> Weight,
-) -> BTreeMap<String, Vec<T>> {
-    let mut groups: BTreeMap<String, Vec<T>> = BTreeMap::new();
-    for item in items {
-        groups.entry(key(&item).clone()).or_default().push(item);
-    }
-    for group in groups.values_mut() {
-        group.sort_by_key(&weight);
-    }
-    groups
 }
 
 // **< Construcción del registro >******************************************************************
@@ -508,19 +335,8 @@ pub(crate) fn build_admin_registry() {
         DeclareAdminSections::dispatch(&mut section_bag);
         let mut page_bag = AdminPageBag { pages: Vec::new() };
         DeclareAdminPages::dispatch(&mut page_bag);
-        let mut task_bag = AdminTaskBag { tasks: Vec::new() };
-        DeclareAdminTasks::dispatch(&mut task_bag);
-        let mut action_bag = AdminActionBag {
-            actions: Vec::new(),
-        };
-        DeclareAdminActions::dispatch(&mut action_bag);
 
-        let (registry, mut warnings) = AdminRegistry::new(
-            section_bag.sections,
-            page_bag.pages,
-            task_bag.tasks,
-            action_bag.actions,
-        );
+        let (registry, mut warnings) = AdminRegistry::new(section_bag.sections, page_bag.pages);
         warnings.extend(check_references(&registry));
         warnings.extend(check_permissions(&registry, PermissionRegistry::global()));
         for warning in warnings {
@@ -554,56 +370,25 @@ fn check_references(registry: &AdminRegistry) -> Vec<String> {
             ));
         }
     }
-    for (parent, tasks) in &registry.tasks {
-        if registry.page(parent).is_none() {
-            for task in tasks {
-                warnings.push(format!(
-                    "Admin task \"{}\" belongs to the undeclared page \"{parent}\", not shown",
-                    task.path
-                ));
-            }
-        }
-    }
-    for (for_path, actions) in &registry.actions {
-        if registry.page(for_path).is_none() && registry.task(for_path).is_none() {
-            for action in actions {
-                warnings.push(format!(
-                    "Admin action \"{}\" is for the undeclared page \"{for_path}\", not shown",
-                    action.url
-                ));
-            }
-        }
-    }
     warnings
 }
 
-// Avisos de los permisos que exigen las páginas, pestañas y botones del panel sin estar en el
-// catálogo: ninguna extensión de autenticación podría ofrecerlos para concederlos, y la pieza sólo
-// la vería quien tenga todos los permisos. Uno por permiso, con todo lo que lo exige.
+// Avisos de los permisos que exigen las páginas del panel sin estar en el catálogo: ninguna
+// extensión de autenticación podría ofrecerlos para concederlos, y la página sólo la vería quien
+// tenga todos los permisos. Uno por permiso, con todas las páginas que lo exigen.
 fn check_permissions(registry: &AdminRegistry, catalog: &PermissionRegistry) -> Vec<String> {
+    let mut pages: Vec<_> = registry
+        .pages
+        .iter()
+        .filter(|page| !catalog.has(page.permission))
+        .collect();
+    pages.sort_by_key(|page| &page.path);
     let mut missing: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut check = |perm: PermissionRef, piece: String| {
-        if !catalog.has(perm) {
-            missing
-                .entry(perm.key().into_owned())
-                .or_default()
-                .push(piece);
-        }
-    };
-    let mut pages: Vec<_> = registry.pages.iter().collect();
-    pages.sort_by_key(|p| &p.path);
     for page in pages {
-        check(page.permission, util::join!("page \"", &page.path, "\""));
-    }
-    for task in registry.tasks.values().flatten() {
-        if let Some(perm) = task.permission {
-            check(perm, util::join!("task \"", &task.path, "\""));
-        }
-    }
-    for action in registry.actions.values().flatten() {
-        if let Some(perm) = action.permission {
-            check(perm, util::join!("action \"", &action.url, "\""));
-        }
+        missing
+            .entry(page.permission.key().into_owned())
+            .or_default()
+            .push(util::join!("page \"", &page.path, "\""));
     }
     missing
         .into_iter()
@@ -676,14 +461,6 @@ mod tests {
         AdminPage::new(path, section, Lc::n("Page"), &AnyPermission)
     }
 
-    fn task(path: &str, parent_path: &str) -> AdminTask {
-        AdminTask::new(path, parent_path, Lc::n("Task"))
-    }
-
-    fn action(url: &str, for_path: &str) -> AdminAction {
-        AdminAction::new(url, for_path, Lc::n("Action"))
-    }
-
     #[test]
     fn duplicated_pages_and_pages_without_path_are_reported() {
         let (registry, warnings) = AdminRegistry::new(
@@ -693,8 +470,6 @@ mod tests {
                 page("config/site", "config").with_weight(5),
                 page("/", "config"),
             ],
-            vec![],
-            vec![],
         );
         assert_eq!(warnings.len(), 2, "{warnings:?}");
         assert!(warnings[0].contains("\"config/site\" is declared more than once"));
@@ -713,11 +488,6 @@ mod tests {
                 page("config/a", "config").with_weight(1),
                 page("config/c", "config").with_weight(1),
             ],
-            vec![
-                task("config/a/y", "config/a").with_weight(1),
-                task("config/a/x", "config/a"),
-            ],
-            vec![],
         );
         let paths = |pages: &[AdminPage]| pages.iter().map(|p| p.path.clone()).collect::<Vec<_>>();
         assert_eq!(
@@ -727,12 +497,6 @@ mod tests {
         assert_eq!(paths(registry.pages_for_section("people")), ["people/a"]);
         assert!(registry.pages_for_section("help").is_empty());
         assert_eq!(registry.page("config/b").unwrap().weight(), 2);
-        let tasks: Vec<_> = registry
-            .tasks_for("config/a")
-            .iter()
-            .map(|t| t.path())
-            .collect();
-        assert_eq!(tasks, ["config/a/x", "config/a/y"]);
     }
 
     #[test]
@@ -742,23 +506,12 @@ mod tests {
         let (registry, _) = AdminRegistry::new(
             sections,
             vec![page("config/site", "config"), page("tools/x", "tools")],
-            vec![
-                task("config/site/advanced", "config/site"),
-                task("config/sit/typo", "config/sit"),
-            ],
-            vec![
-                action("config/site/new", "config/site"),
-                action("config/site/advanced/new", "config/site/advanced"),
-                action("config/other/new", "config/other"),
-            ],
         );
 
         let warnings = check_references(&registry);
-        assert_eq!(warnings.len(), 4, "{warnings:?}");
+        assert_eq!(warnings.len(), 2, "{warnings:?}");
         assert!(warnings[0].contains("\"settings\" and \"config\" share the path \"config\""));
         assert!(warnings[1].contains("\"tools/x\" belongs to the unknown section \"tools\""));
-        assert!(warnings[2].contains("\"config/sit/typo\" belongs to the undeclared page"));
-        assert!(warnings[3].contains("\"config/other/new\" is for the undeclared page"));
     }
 
     #[test]
@@ -768,9 +521,8 @@ mod tests {
             vec![
                 page("config/site", "config"),
                 page("config/other", "config"),
+                AdminPage::new("config/advanced", "config", Lc::n("Page"), &OtherPermission),
             ],
-            vec![task("config/site/advanced", "config/site").with_permission(&OtherPermission)],
-            vec![],
         );
 
         let mut catalog = PermissionRegistry::default();
@@ -783,6 +535,6 @@ mod tests {
         assert!(warnings[0].contains("\"test:any\" is not declared with DeclarePermissions"));
         assert!(warnings[0].contains("page \"config/other\", page \"config/site\""));
         assert!(warnings[1].contains("\"test:other\""));
-        assert!(warnings[1].contains("task \"config/site/advanced\""));
+        assert!(warnings[1].contains("page \"config/advanced\""));
     }
 }
