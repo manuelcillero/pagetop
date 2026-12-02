@@ -128,29 +128,29 @@
 //!
 //! # Acceso completo a SeaORM
 //!
-//! Este módulo re-exporta el crate `sea_orm` íntegro. Úsalo cuando necesites un tipo o función que
-//! no esté expuesto directamente en `db::*`:
+//! Este módulo re-exporta el crate `sea_orm` íntegro, que llega con `db::*`. Lo que no esté
+//! expuesto directamente en `db::*` se usa con el prefijo `sea_orm::`:
 //!
 //! ```rust,no_run
-//! use pagetop_seaorm::db::sea_orm;
+//! use pagetop_seaorm::db::*;
 //!
 //! // Tipos o utilidades no incluidos en db::*:
-//! let _: sea_orm::DatabaseBackend = sea_orm::DatabaseBackend::Sqlite;
+//! let stmt = sea_orm::Statement::from_string(DbBackend::Sqlite, "SELECT 1");
 //! ```
 //!
 //! # Construcción de consultas en tiempo de ejecución
 //!
 //! El módulo [`query`] re-exporta `sea_query` para construir las sentencias SQL que se pasan a
-//! [`fetch_all`] y [`fetch_one`]. Es el compañero natural de esas funciones dentro del módulo `db`:
+//! [`fetch_all`] y [`fetch_one`]. Es el compañero natural de esas funciones dentro del módulo `db`,
+//! y también llega con `db::*`: sus tipos se escriben con el prefijo `query::`.
 //!
 //! ```rust,no_run
 //! use pagetop_seaorm::db::*;
-//! use pagetop_seaorm::db::query::*;
 //!
 //! async fn example() -> Result<(), DbErr> {
-//!     let stmt = Query::select()
-//!         .column(Asterisk)
-//!         .from(Alias::new("users"))
+//!     let stmt = query::Query::select()
+//!         .column(query::Asterisk)
+//!         .from(query::Alias::new("users"))
 //!         .to_owned();
 //!     let rows = fetch_all(&stmt).await?;
 //!     Ok(())
@@ -261,12 +261,11 @@ pub async fn execute(stmt: impl Into<String>) -> Result<ExecResult, DbErr> {
 ///
 /// ```rust,no_run
 /// use pagetop_seaorm::db::*;
-/// use pagetop_seaorm::db::query::*;
 ///
 /// async fn example() -> Result<(), DbErr> {
-///     let stmt = Query::select()
-///         .column(Asterisk)
-///         .from(Alias::new("users"))
+///     let stmt = query::Query::select()
+///         .column(query::Asterisk)
+///         .from(query::Alias::new("users"))
 ///         .to_owned();
 ///     let rows = fetch_all(&stmt).await?;
 ///     for row in rows {
@@ -311,13 +310,12 @@ pub async fn fetch_all<Q: query::QueryStatementWriter>(
 ///
 /// ```rust,no_run
 /// use pagetop_seaorm::db::*;
-/// use pagetop_seaorm::db::query::*;
 ///
 /// async fn example() -> Result<(), DbErr> {
-///     let stmt = Query::select()
-///         .column(Asterisk)
-///         .from(Alias::new("users"))
-///         .and_where(Expr::col(Alias::new("id")).eq(1))
+///     let stmt = query::Query::select()
+///         .column(query::Asterisk)
+///         .from(query::Alias::new("users"))
+///         .and_where(query::Expr::col(query::Alias::new("id")).eq(1))
 ///         .to_owned();
 ///     if let Some(row) = fetch_one(&stmt).await? {
 ///         let name: String = row.try_get("", "name")?;
@@ -517,9 +515,9 @@ fn is_sqlite_restrict_violation(_err: &DbErr) -> bool {
 // el código de resultado extendido, cuyo byte bajo es el primario (5, `SQLITE_BUSY`, y 6,
 // `SQLITE_LOCKED`, en todas sus variantes). Con caché compartida sqlx espera las tablas bloqueadas
 // con `sqlite3_unlock_notify`, y un interbloqueo llega como `SQLITE_LOCKED` («database is
-// deadlocked»), comprobado en `tests/db_err.rs`. En PostgreSQL y MySQL es la clasificación de Spring (`sql-error-codes.xml`:
-// `PessimisticLockingFailureException`), y Rails distingue los mismos casos (`Deadlocked`,
-// `SerializationFailure`, `LockWaitTimeout`).
+// deadlocked»), comprobado en `tests/db_err.rs`. En PostgreSQL y MySQL es la clasificación de
+// Spring (`sql-error-codes.xml`: `PessimisticLockingFailureException`), y Rails distingue los
+// mismos casos (`Deadlocked`, `SerializationFailure`, `LockWaitTimeout`).
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 fn is_lock_conflict(err: &DbErr) -> bool {
     use sea_orm::sqlx;

@@ -1,10 +1,9 @@
-use pagetop_seaorm::db::sea_orm::{ConnectionTrait, Database, DatabaseConnection};
 use pagetop_seaorm::db::*;
 
 // A database with a parent table with a unique column, and two child tables that reference it:
 // one with `ON DELETE RESTRICT` (SQLite reports it with another error code) and one without.
 async fn database() -> DatabaseConnection {
-    let db = Database::connect("sqlite::memory:").await.unwrap();
+    let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
     for sql in [
         "PRAGMA foreign_keys = ON",
         "CREATE TABLE parent (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)",
@@ -79,12 +78,11 @@ async fn other_errors_are_no_violation() {
 
 #[tokio::test]
 async fn a_database_held_by_another_connection_is_a_lock_conflict() {
-    use pagetop_seaorm::db::sea_orm::ConnectOptions;
     // A file, so that two connections share it (each in-memory database is its own).
     let path = std::env::temp_dir().join(format!("pagetop-db-err-{}.sqlite", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let url = format!("sqlite://{}?mode=rwc", path.display());
-    let first = Database::connect(&url).await.unwrap();
+    let first = sea_orm::Database::connect(&url).await.unwrap();
     first
         .execute_unprepared("CREATE TABLE items (id INTEGER PRIMARY KEY)")
         .await
@@ -95,9 +93,9 @@ async fn a_database_held_by_another_connection_is_a_lock_conflict() {
         .unwrap();
 
     // One connection, so that the pragma applies to the one that writes: no wait for the lock.
-    let mut options = ConnectOptions::new(&url);
+    let mut options = sea_orm::ConnectOptions::new(&url);
     options.max_connections(1);
-    let second = Database::connect(options).await.unwrap();
+    let second = sea_orm::Database::connect(options).await.unwrap();
     second
         .execute_unprepared("PRAGMA busy_timeout = 0")
         .await
@@ -116,16 +114,15 @@ async fn a_database_held_by_another_connection_is_a_lock_conflict() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_deadlock_in_an_in_memory_database_is_a_lock_conflict() {
-    use pagetop_seaorm::db::sea_orm::ConnectOptions;
     use std::time::Duration;
     // The connections to an in-memory database share their cache, and sqlx waits for a locked
     // table without limit (`sqlite3_unlock_notify`, not `busy_timeout`); it fails only when the
     // wait would be a deadlock, with `SQLITE_LOCKED` ("database is deadlocked"). The second reads
     // `a` and then waits to write, because only one transaction of a shared cache writes at a
     // time; the first one, which is writing, then needs `a`.
-    let mut options = ConnectOptions::new("sqlite::memory:");
+    let mut options = sea_orm::ConnectOptions::new("sqlite::memory:");
     options.max_connections(2).min_connections(2);
-    let db = Database::connect(options).await.unwrap();
+    let db = sea_orm::Database::connect(options).await.unwrap();
     for sql in ["CREATE TABLE a (id INTEGER)", "CREATE TABLE b (id INTEGER)"] {
         db.execute_unprepared(sql).await.unwrap();
     }
