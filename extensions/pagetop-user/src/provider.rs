@@ -45,7 +45,7 @@ pub use policy::UserField;
 pub use policy::{AccountPolicy, FieldPolicy, HelpLink, LoginHints, ResetLink, ResetPolicy};
 
 use pagetop::prelude::*;
-use pagetop_seaorm::db::{ColumnTrait, EntityTrait, QueryFilter, dbconn};
+use pagetop_seaorm::db::*;
 
 use crate::account::UserStatus;
 use crate::config;

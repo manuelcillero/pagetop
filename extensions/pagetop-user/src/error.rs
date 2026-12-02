@@ -1,5 +1,7 @@
 //! Errores de `pagetop-user`.
 
+use pagetop_seaorm::db::*;
+
 use thiserror::Error;
 
 use crate::provider::RejectReason;
@@ -36,7 +38,7 @@ pub enum AuthError {
 
     /// Error de la base de datos.
     #[error("database error: {0}")]
-    Database(#[from] pagetop_seaorm::db::DbErr),
+    Database(#[from] DbErr),
 
     /// El enlace (*token*) de un solo uso no es válido o ha caducado.
     #[error("token is invalid or has expired")]

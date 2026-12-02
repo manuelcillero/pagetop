@@ -146,7 +146,7 @@ impl AuditorBag {
 /// ```rust,no_run
 /// use pagetop::prelude::*;
 /// use pagetop_admin::prelude::*;
-/// use pagetop_seaorm::db::{DatabaseTransaction, DbErr};
+/// use pagetop_seaorm::db::*;
 ///
 /// struct AuditLog;
 ///

@@ -3,10 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use pagetop::prelude::*;
-use pagetop_seaorm::db::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, EntityTrait, Order, Paginated, PaginatorTrait,
-    QueryFilter, QueryOrder, QuerySelect, Set, TransactionTrait, dbconn, flatten_txn_err, paginate,
-};
+use pagetop_seaorm::db::*;
 
 use crate::entity::{role, role_permission, user_role};
 use crate::error::AuthError;
@@ -59,9 +56,9 @@ pub(crate) struct RoleListParams {
 /// (p. ej. la lista de roles asignables en la administración de usuarios).
 pub(crate) async fn list_roles(params: &RoleListParams) -> Result<Vec<RoleListItem>, AuthError> {
     let order = if params.dir == SortDir::Desc {
-        Order::Desc
+        query::Order::Desc
     } else {
-        Order::Asc
+        query::Order::Asc
     };
     let select = role::Entity::find();
     let select = match params.sort {
@@ -85,9 +82,9 @@ pub(crate) async fn list_roles_page(
     params: &RolePageParams,
 ) -> Result<Paginated<RoleListItem>, AuthError> {
     let order = if params.dir == SortDir::Desc {
-        Order::Desc
+        query::Order::Desc
     } else {
-        Order::Asc
+        query::Order::Asc
     };
     let select = role::Entity::find();
     let select = match params.sort {

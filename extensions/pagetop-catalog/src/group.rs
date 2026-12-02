@@ -1,5 +1,5 @@
 use pagetop::prelude::*;
-use pagetop_seaorm::db::DbErr;
+use pagetop_seaorm::db::*;
 
 use crate::catalog::Field;
 use crate::record::FieldValue;
@@ -26,7 +26,7 @@ use crate::record::FieldValue;
 /// ```rust,no_run
 /// use pagetop::prelude::*;
 /// use pagetop_catalog::{Field, FieldGroup, FieldValue};
-/// use pagetop_seaorm::db::DbErr;
+/// use pagetop_seaorm::db::*;
 ///
 /// // Un color en hexadecimal, con un selector de color.
 /// struct HexColor;

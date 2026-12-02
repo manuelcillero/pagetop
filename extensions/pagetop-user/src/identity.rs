@@ -14,7 +14,7 @@
 
 use pagetop::prelude::*;
 use pagetop_mail::Mailbox;
-use pagetop_seaorm::db::Set;
+use pagetop_seaorm::db::*;
 
 use unicode_ident::{is_xid_continue, is_xid_start};
 use unicode_normalization::UnicodeNormalization;

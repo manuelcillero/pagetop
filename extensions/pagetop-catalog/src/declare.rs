@@ -1,5 +1,5 @@
 use pagetop::prelude::*;
-use pagetop_seaorm::db::DbErr;
+use pagetop_seaorm::db::*;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -210,7 +210,7 @@ impl AuditorBag {
 /// ```rust,no_run
 /// use pagetop::prelude::*;
 /// use pagetop_catalog::{AuditorBag, CatalogAuditor, ChangeSet, DeclareCatalogAuditors};
-/// use pagetop_seaorm::db::{DatabaseTransaction, DbErr};
+/// use pagetop_seaorm::db::*;
 ///
 /// struct AuditLog;
 ///

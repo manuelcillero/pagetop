@@ -1,5 +1,8 @@
 //! Errores de `pagetop-mail`.
 
+#[cfg(feature = "queue")]
+use pagetop_seaorm::db::*;
+
 use std::path::PathBuf;
 
 /// Errores al configurar el envío de correo o al componer y enviar un correo.
@@ -144,7 +147,7 @@ pub enum MailError {
     /// Error de la base de datos al guardar el correo en la cola de envío (*feature* `queue`).
     #[cfg(feature = "queue")]
     #[error("cannot store email in the mail queue")]
-    Queue(#[source] pagetop_seaorm::db::DbErr),
+    Queue(#[source] DbErr),
 }
 
 impl MailError {

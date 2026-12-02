@@ -6,10 +6,8 @@
 //! transacción.
 
 use pagetop::prelude::*;
-use pagetop_seaorm::db::{
-    ActiveModelTrait, ActiveValue, ColumnTrait, DatabaseTransaction, DbErr, EntityTrait,
-    QueryFilter, QuerySelect, TransactionTrait, dbconn,
-};
+use pagetop_seaorm::db::*;
+
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value as Json;
 

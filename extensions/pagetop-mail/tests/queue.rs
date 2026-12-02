@@ -9,8 +9,7 @@
 use pagetop::prelude::*;
 use pagetop_mail::outbox;
 use pagetop_mail::prelude::*;
-use pagetop_seaorm::db::sea_orm::Statement;
-use pagetop_seaorm::db::{ConnectionTrait, dbconn, execute};
+use pagetop_seaorm::db::*;
 
 const JOB: &str = "mail.queue";
 
@@ -43,7 +42,10 @@ async fn count(condition: &str) -> i64 {
     let conn = dbconn();
     let sql = format!("SELECT COUNT(*) AS n FROM mail_queue WHERE {condition}");
     let row = conn
-        .query_one(Statement::from_string(conn.get_database_backend(), sql))
+        .query_one(sea_orm::Statement::from_string(
+            conn.get_database_backend(),
+            sql,
+        ))
         .await
         .unwrap()
         .unwrap();

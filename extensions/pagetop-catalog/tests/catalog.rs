@@ -14,7 +14,7 @@ use pagetop_catalog::{
     DeclareCatalogAuditors, DeclareCatalogs, DeclareDeactivationGuards, Field, FieldGroup,
     FieldValue, Guard, GuardBag, GuardResult, HistoryEntry,
 };
-use pagetop_seaorm::db::{DatabaseTransaction, DbErr};
+use pagetop_seaorm::db::*;
 use pagetop_seaorm::install_migrations;
 
 use std::sync::Mutex;
@@ -1318,15 +1318,16 @@ async fn choices_dates_and_groups_are_stored(client: &Client) {
 
 // A single number of a query.
 async fn scalar(sql: &str) -> i64 {
-    use pagetop_seaorm::db::dbconn;
-    use pagetop_seaorm::db::sea_orm::{ConnectionTrait, Statement};
     let db = dbconn();
-    db.query_one(Statement::from_string(db.get_database_backend(), sql))
-        .await
-        .expect("query")
-        .expect("row")
-        .try_get_by_index::<i64>(0)
-        .expect("value")
+    db.query_one(sea_orm::Statement::from_string(
+        db.get_database_backend(),
+        sql,
+    ))
+    .await
+    .expect("query")
+    .expect("row")
+    .try_get_by_index::<i64>(0)
+    .expect("value")
 }
 
 // The version of the record in its edit form.
@@ -1526,10 +1527,8 @@ struct Node {
 }
 
 async fn nodes() -> Vec<Node> {
-    use pagetop_seaorm::db::dbconn;
-    use pagetop_seaorm::db::sea_orm::{ConnectionTrait, Statement};
     let db = dbconn();
-    db.query_all(Statement::from_string(
+    db.query_all(sea_orm::Statement::from_string(
         db.get_database_backend(),
         "SELECT id, code, family_id, parent_id, is_active, row_version FROM units \
          WHERE code LIKE 'R%' ORDER BY id",

@@ -7,10 +7,7 @@
 
 use pagetop::prelude::*;
 use pagetop_cron::prelude::*;
-use pagetop_seaorm::db::query::Expr;
-use pagetop_seaorm::db::{
-    ColumnTrait, Condition, DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect, Set, dbconn,
-};
+use pagetop_seaorm::db::*;
 use pagetop_seaorm::install_migrations;
 
 use crate::transport::{self, Composed};
@@ -227,9 +224,9 @@ async fn insert(
 async fn claim(id: i32, attempts: i32) -> Result<bool, DbErr> {
     let now = Utc::now();
     let result = Entity::update_many()
-        .col_expr(Column::LockedUntil, Expr::value(lock_until(now)))
-        .col_expr(Column::Attempts, Expr::value(attempts + 1))
-        .col_expr(Column::UpdatedAt, Expr::value(now))
+        .col_expr(Column::LockedUntil, query::Expr::value(lock_until(now)))
+        .col_expr(Column::Attempts, query::Expr::value(attempts + 1))
+        .col_expr(Column::UpdatedAt, query::Expr::value(now))
         .filter(Column::Id.eq(id))
         .filter(Column::Attempts.eq(attempts))
         .filter(Column::FailedAt.is_null())
@@ -249,13 +246,16 @@ async fn finish(id: i32, subject: &str, attempts: i32, result: Result<(), MailEr
             let now = Utc::now();
             let message = err.describe();
             let mut update = Entity::update_many()
-                .col_expr(Column::LockedUntil, Expr::value(None::<DateTime<Utc>>))
-                .col_expr(Column::UpdatedAt, Expr::value(now));
+                .col_expr(
+                    Column::LockedUntil,
+                    query::Expr::value(None::<DateTime<Utc>>),
+                )
+                .col_expr(Column::UpdatedAt, query::Expr::value(now));
             if err.is_permanent() || attempts >= max_attempts() {
                 trace::error!(
                     "Cannot send email \"{subject}\" (attempt {attempts}), giving up: {message}"
                 );
-                update = update.col_expr(Column::FailedAt, Expr::value(now));
+                update = update.col_expr(Column::FailedAt, query::Expr::value(now));
             } else {
                 let queue = &config::SETTINGS.queue;
                 let retry_at =
@@ -264,12 +264,12 @@ async fn finish(id: i32, subject: &str, attempts: i32, result: Result<(), MailEr
                     "Cannot send email \"{subject}\" (attempt {attempts}), retrying at \
                      {retry_at}: {message}"
                 );
-                update = update.col_expr(Column::NextAttemptAt, Expr::value(retry_at));
+                update = update.col_expr(Column::NextAttemptAt, query::Expr::value(retry_at));
             }
             // Si el envío tardó más que la reserva, otro proceso puede haber tomado ya la fila y
             // contado otro intento: entonces el resultado es suyo y éste se descarta.
             update
-                .col_expr(Column::LastError, Expr::value(message))
+                .col_expr(Column::LastError, query::Expr::value(message))
                 .filter(Column::Id.eq(id))
                 .filter(Column::Attempts.eq(attempts))
                 .exec(dbconn())
@@ -289,10 +289,13 @@ async fn finish(id: i32, subject: &str, attempts: i32, result: Result<(), MailEr
 async fn give_up_exhausted() -> Result<(), DbErr> {
     let now = Utc::now();
     Entity::update_many()
-        .col_expr(Column::FailedAt, Expr::value(now))
-        .col_expr(Column::LockedUntil, Expr::value(None::<DateTime<Utc>>))
-        .col_expr(Column::LastError, Expr::value("no attempts left"))
-        .col_expr(Column::UpdatedAt, Expr::value(now))
+        .col_expr(Column::FailedAt, query::Expr::value(now))
+        .col_expr(
+            Column::LockedUntil,
+            query::Expr::value(None::<DateTime<Utc>>),
+        )
+        .col_expr(Column::LastError, query::Expr::value("no attempts left"))
+        .col_expr(Column::UpdatedAt, query::Expr::value(now))
         .filter(Column::FailedAt.is_null())
         .filter(Column::Attempts.gte(max_attempts()))
         .filter(unlocked(now))
@@ -319,8 +322,8 @@ async fn purge_failed() -> Result<(), DbErr> {
 }
 
 // Filas sin reservar o con la reserva caducada.
-fn unlocked(now: DateTime<Utc>) -> Condition {
-    Condition::any()
+fn unlocked(now: DateTime<Utc>) -> query::Condition {
+    query::Condition::any()
         .add(Column::LockedUntil.is_null())
         .add(Column::LockedUntil.lt(now))
 }

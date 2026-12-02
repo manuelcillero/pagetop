@@ -2,14 +2,8 @@
 // valga igual en cualquier motor.
 
 use pagetop::prelude::*;
-use pagetop_seaorm::db::query::{
-    Alias, Expr, Func, LikeExpr, LockType, Order, Query, SelectStatement, SimpleExpr,
-};
-use pagetop_seaorm::db::{
-    ConnectionTrait, DatabaseTransaction, DbErr, DbErrExt, QueryResult, TransactionTrait, dbconn,
-};
+use pagetop_seaorm::db::*;
 
-use sea_orm::DatabaseBackend;
 use serde_json::Value as Json;
 
 use std::collections::{BTreeMap, HashMap};
@@ -201,26 +195,26 @@ pub(crate) fn search_pattern(query: &str) -> Option<String> {
     Some(pattern)
 }
 
-fn col(name: &str) -> Alias {
-    Alias::new(name)
+fn col(name: &str) -> query::Alias {
+    query::Alias::new(name)
 }
 
 // Filtro del listado: estado y búsqueda por código o nombre, sin distinguir mayúsculas.
-fn filtered(catalog: &Catalog, params: &ListParams, stmt: &mut SelectStatement) {
+fn filtered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectStatement) {
     stmt.from(col(catalog.table()));
     match params.status {
         StatusFilter::Active => {
-            stmt.and_where(Expr::col(col(IS_ACTIVE)).eq(true));
+            stmt.and_where(query::Expr::col(col(IS_ACTIVE)).eq(true));
         }
         StatusFilter::Inactive => {
-            stmt.and_where(Expr::col(col(IS_ACTIVE)).eq(false));
+            stmt.and_where(query::Expr::col(col(IS_ACTIVE)).eq(false));
         }
         StatusFilter::All => {}
     }
     if let Some(pattern) = search_pattern(&params.query) {
         let like = |c: &str| {
-            Expr::expr(Func::lower(Expr::col(col(c))))
-                .like(LikeExpr::new(pattern.clone()).escape('\\'))
+            query::Expr::expr(query::Func::lower(query::Expr::col(col(c))))
+                .like(query::LikeExpr::new(pattern.clone()).escape('\\'))
         };
         if catalog.has_code() {
             stmt.cond_where(like(CODE).or(like(NAME)));
@@ -236,9 +230,9 @@ fn filtered(catalog: &Catalog, params: &ListParams, stmt: &mut SelectStatement) 
             FieldKind::Reference(_) => value
                 .parse::<i32>()
                 .ok()
-                .map(|v| Expr::col(col(column)).eq(v)),
-            FieldKind::Choice(_) => Some(Expr::col(col(column)).eq(value.clone())),
-            FieldKind::Boolean => parse_bool(value).map(|v| Expr::col(col(column)).eq(v)),
+                .map(|v| query::Expr::col(col(column)).eq(v)),
+            FieldKind::Choice(_) => Some(query::Expr::col(col(column)).eq(value.clone())),
+            FieldKind::Boolean => parse_bool(value).map(|v| query::Expr::col(col(column)).eq(v)),
             _ => None,
         };
         // Un valor no válido no filtra nada, para no mostrar un listado vacío sin motivo aparente.
@@ -253,8 +247,8 @@ pub(crate) async fn list(catalog: &Catalog, params: &ListParams) -> Result<ListP
     let backend = db.get_database_backend();
     let per_page = config::SETTINGS.list_page_size.max(1);
 
-    let mut count = Query::select();
-    count.expr_as(Expr::col(col(ID)).count(), col("total"));
+    let mut count = query::Query::select();
+    count.expr_as(query::Expr::col(col(ID)).count(), col("total"));
     filtered(catalog, params, &mut count);
     let total = match db.query_one(backend.build(&count)).await? {
         Some(row) => row.try_get::<i64>("", "total")?.max(0) as u64,
@@ -282,23 +276,23 @@ pub(crate) async fn list(catalog: &Catalog, params: &ListParams) -> Result<ListP
 
 // Orden del listado elegido. El `id` desempata los registros con el mismo peso y nombre (posibles
 // sin código), para que la paginación no repita ni salte ninguno.
-fn ordered(catalog: &Catalog, params: &ListParams, stmt: &mut SelectStatement) {
+fn ordered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectStatement) {
     let order = match params.dir {
-        SortDir::Asc => Order::Asc,
-        SortDir::Desc => Order::Desc,
+        SortDir::Asc => query::Order::Asc,
+        SortDir::Desc => query::Order::Desc,
     };
     match params.sort {
         SortField::Weight => {
             stmt.order_by(col(WEIGHT), order.clone())
-                .order_by(col(NAME), Order::Asc)
-                .order_by(col(ID), Order::Asc);
+                .order_by(col(NAME), query::Order::Asc)
+                .order_by(col(ID), query::Order::Asc);
         }
         SortField::Code if catalog.has_code() => {
             stmt.order_by(col(CODE), order);
         }
         SortField::Code | SortField::Name => {
             stmt.order_by(col(NAME), order)
-                .order_by(col(ID), Order::Asc);
+                .order_by(col(ID), query::Order::Asc);
         }
     }
 }
@@ -317,8 +311,8 @@ pub(crate) async fn all(catalog: &Catalog) -> Result<Vec<Record>, DbErr> {
 
 // **< Lectura >************************************************************************************
 
-fn select_record(catalog: &Catalog) -> SelectStatement {
-    let mut stmt = Query::select();
+fn select_record(catalog: &Catalog) -> query::SelectStatement {
+    let mut stmt = query::Query::select();
     stmt.columns([ID, NAME, WEIGHT, IS_ACTIVE, ROW_VERSION].map(col));
     if catalog.has_code() {
         stmt.column(col(CODE));
@@ -421,9 +415,9 @@ async fn find_with(
     let mut select = select_record(catalog);
     select
         .from(col(catalog.table()))
-        .and_where(Expr::col(col(ID)).eq(id));
+        .and_where(query::Expr::col(col(ID)).eq(id));
     if lock {
-        select.lock(LockType::Update);
+        select.lock(query::LockType::Update);
     }
     match db
         .query_one(db.get_database_backend().build(&select))
@@ -960,13 +954,13 @@ async fn count_children(
     let Some(column) = catalog.parent() else {
         return Ok(0);
     };
-    let mut select = Query::select();
+    let mut select = query::Query::select();
     select
-        .expr_as(Expr::col(col(ID)).count(), col("total"))
+        .expr_as(query::Expr::col(col(ID)).count(), col("total"))
         .from(col(catalog.table()))
-        .and_where(Expr::col(col(column)).eq(id));
+        .and_where(query::Expr::col(col(column)).eq(id));
     if active_only {
-        select.and_where(Expr::col(col(IS_ACTIVE)).eq(true));
+        select.and_where(query::Expr::col(col(IS_ACTIVE)).eq(true));
     }
     Ok(
         match db
@@ -1002,15 +996,15 @@ async fn check_unique(
         &[]
     };
     for columns in code.iter().chain(catalog.unique().iter()) {
-        let mut select = Query::select();
+        let mut select = query::Query::select();
         select
-            .expr_as(Expr::col(col(ID)).count(), col("total"))
+            .expr_as(query::Expr::col(col(ID)).count(), col("total"))
             .from(col(catalog.table()));
         for column in columns.iter() {
-            select.and_where(Expr::col(col(column)).eq(input_value(catalog, input, column)));
+            select.and_where(query::Expr::col(col(column)).eq(input_value(catalog, input, column)));
         }
         if let Some(previous) = previous {
-            select.and_where(Expr::col(col(ID)).ne(previous.id()));
+            select.and_where(query::Expr::col(col(ID)).ne(previous.id()));
         }
         let taken = match db
             .query_one(db.get_database_backend().build(&select))
@@ -1029,7 +1023,7 @@ async fn check_unique(
 }
 
 // Valor de una columna (común o propia) en la entrada, para compararlo en la base de datos.
-fn input_value(catalog: &Catalog, input: &Input, column: &str) -> SimpleExpr {
+fn input_value(catalog: &Catalog, input: &Input, column: &str) -> query::SimpleExpr {
     match column {
         CODE => input.code.clone().into(),
         NAME => input.name.clone().into(),
@@ -1038,10 +1032,9 @@ fn input_value(catalog: &Catalog, input: &Input, column: &str) -> SimpleExpr {
             .fields()
             .iter()
             .position(|f| f.column() == column)
-            .map_or(
-                SimpleExpr::Keyword(pagetop_seaorm::db::query::Keyword::Null),
-                |i| sql_value(&input.values[i]),
-            ),
+            .map_or(query::SimpleExpr::Keyword(query::Keyword::Null), |i| {
+                sql_value(&input.values[i])
+            }),
     }
 }
 
@@ -1096,7 +1089,7 @@ fn now() -> NaiveDateTime {
 }
 
 // Valor de una columna propia para la sentencia.
-fn sql_value(value: &FieldValue) -> SimpleExpr {
+fn sql_value(value: &FieldValue) -> query::SimpleExpr {
     match value {
         FieldValue::Text(text) => text.clone().into(),
         FieldValue::Bool(b) => (*b).into(),
@@ -1192,10 +1185,10 @@ async fn audit(
 // insertado en MySQL.
 async fn insert_id(
     txn: &DatabaseTransaction,
-    mut stmt: pagetop_seaorm::db::query::InsertStatement,
+    mut stmt: query::InsertStatement,
 ) -> Result<i32, DbErr> {
     let backend = txn.get_database_backend();
-    if backend == DatabaseBackend::MySql {
+    if backend == DbBackend::MySql {
         let result = txn.execute(backend.build(&stmt)).await?;
         return Ok(result.last_insert_id() as i32);
     }
@@ -1216,7 +1209,7 @@ async fn insert_in(
 ) -> Result<Change, CatalogError> {
     let now = now();
     let mut columns = vec![NAME, WEIGHT, IS_ACTIVE, CREATED_AT, UPDATED_AT, UPDATED_BY];
-    let mut values: Vec<SimpleExpr> = vec![
+    let mut values: Vec<query::SimpleExpr> = vec![
         input.name.clone().into(),
         input.weight.into(),
         active.into(),
@@ -1236,7 +1229,7 @@ async fn insert_in(
         columns.push(field.column());
         values.push(sql_value(value));
     }
-    let mut stmt = Query::insert();
+    let mut stmt = query::Query::insert();
     stmt.into_table(col(catalog.table()))
         .columns(columns.into_iter().map(col))
         .values_panic(values);
@@ -1282,13 +1275,13 @@ async fn update_in(
         return Ok(None);
     }
 
-    let mut stmt = Query::update();
+    let mut stmt = query::Query::update();
     stmt.table(col(catalog.table()))
         .value(col(NAME), input.name.clone())
         .value(col(WEIGHT), input.weight)
         .value(col(UPDATED_AT), now())
         .value(col(UPDATED_BY), user_id)
-        .value(col(ROW_VERSION), Expr::col(col(ROW_VERSION)).add(1));
+        .value(col(ROW_VERSION), query::Expr::col(col(ROW_VERSION)).add(1));
     if let Some(active) = active {
         stmt.value(col(IS_ACTIVE), active);
     }
@@ -1298,8 +1291,8 @@ async fn update_in(
     for (field, value) in catalog.fields().iter().zip(&input.values) {
         stmt.value(col(field.column()), sql_value(value));
     }
-    stmt.and_where(Expr::col(col(ID)).eq(current.id()))
-        .and_where(Expr::col(col(ROW_VERSION)).eq(current.row_version()));
+    stmt.and_where(query::Expr::col(col(ID)).eq(current.id()))
+        .and_where(query::Expr::col(col(ROW_VERSION)).eq(current.row_version()));
     let backend = txn.get_database_backend();
     let result = txn
         .execute(backend.build(&stmt))
@@ -1423,14 +1416,14 @@ pub(crate) async fn set_active(
             ]));
         }
     }
-    let mut stmt = Query::update();
+    let mut stmt = query::Query::update();
     stmt.table(col(catalog.table()))
         .value(col(IS_ACTIVE), active)
         .value(col(UPDATED_AT), now())
         .value(col(UPDATED_BY), user_id)
-        .value(col(ROW_VERSION), Expr::col(col(ROW_VERSION)).add(1))
-        .and_where(Expr::col(col(ID)).eq(id))
-        .and_where(Expr::col(col(IS_ACTIVE)).eq(!active));
+        .value(col(ROW_VERSION), query::Expr::col(col(ROW_VERSION)).add(1))
+        .and_where(query::Expr::col(col(ID)).eq(id))
+        .and_where(query::Expr::col(col(IS_ACTIVE)).eq(!active));
     let backend = txn.get_database_backend();
     // Si otra petición lo cambió entretanto, ya está como se pedía: no hay nada que registrar.
     if txn.execute(backend.build(&stmt)).await?.rows_affected() == 0 {
@@ -1469,9 +1462,9 @@ pub(crate) async fn delete(
     }
     let txn = dbconn().begin().await?;
     let current = find_in(&txn, catalog, id).await?;
-    let mut stmt = Query::delete();
+    let mut stmt = query::Query::delete();
     stmt.from_table(col(catalog.table()))
-        .and_where(Expr::col(col(ID)).eq(id));
+        .and_where(query::Expr::col(col(ID)).eq(id));
     let backend = txn.get_database_backend();
     let result = txn
         .execute(backend.build(&stmt))
