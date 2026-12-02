@@ -10,6 +10,7 @@
 
 use pagetop::prelude::*;
 use pagetop_mail::outbox::{self, SentEmail};
+use pagetop_seaorm::db::*;
 
 use std::net::SocketAddr;
 
@@ -161,6 +162,36 @@ fn path(link: &str) -> &str {
     link.split('?').next().unwrap()
 }
 
+// Number in the column `column` of the first row of the query `sql`.
+async fn query_i64(sql: &str, column: &str) -> Option<i64> {
+    let row = dbconn()
+        .query_one(sea_orm::Statement::from_string(
+            DbBackend::Sqlite,
+            sql.to_owned(),
+        ))
+        .await
+        .unwrap()?;
+    Some(row.try_get::<i64>("", column).unwrap())
+}
+
+// Makes every write that fires `event` ("BEFORE DELETE ON sessions"...) fail until `resume()`, as
+// a lost connection or a broken constraint would.
+async fn interrupt(event: &str) {
+    dbconn()
+        .execute_unprepared(&format!(
+            "CREATE TRIGGER interrupt {event} BEGIN SELECT RAISE(ABORT, 'interrupted'); END"
+        ))
+        .await
+        .unwrap();
+}
+
+async fn resume() {
+    dbconn()
+        .execute_unprepared("DROP TRIGGER interrupt")
+        .await
+        .unwrap();
+}
+
 // Registers and verifies an account, and returns its id.
 async fn verified_account(client: &Client, username: &str, email: &str, password: &str) -> String {
     let fields = form(&[
@@ -204,6 +235,7 @@ async fn account_flows() {
     roles_are_deleted_after_confirming_in_the_shared_dialog(&client).await;
     blocking_and_unrestricted_access_are_confirmed_naming_the_account(&client).await;
     admin_forms_group_their_fields_and_new_roles_suggest_a_name(&client).await;
+    interrupted_changes_leave_nothing_half_done(&client).await;
 }
 
 async fn registration_requires_confirming_the_address(client: &Client) {
@@ -607,8 +639,6 @@ async fn email_changes_revoke_links_sent_to_the_old_address(client: &Client) {
 }
 
 async fn email_change_links_are_bound_to_their_address(client: &Client) {
-    use pagetop_seaorm::db::execute;
-
     verified_account(client, "lia", "lia@example.com", "lia-password").await;
     let session = client.login("lia", "lia-password").await.unwrap();
     let fields = form(&[
@@ -1177,4 +1207,104 @@ async fn admin_forms_group_their_fields_and_new_roles_suggest_a_name(client: &Cl
         body.matches("<tr").count(),
         "{body}"
     );
+}
+
+// Each change fails at a write after its first one: nothing of it is kept, and the links it used up
+// are still valid.
+async fn interrupted_changes_leave_nothing_half_done(client: &Client) {
+    let id = verified_account(client, "olga", "olga@example.com", "olga-password").await;
+    let admin = client.login("admin", "admin-password").await.unwrap();
+    let olga = client.login("olga", "olga-password").await.unwrap();
+    // Another session, for the change of the own password, which keeps the current one.
+    let other = client.login("olga", "olga-password").await.unwrap();
+
+    // The sessions cannot be closed.
+    interrupt("BEFORE DELETE ON sessions").await;
+    let new_password = form(&[
+        ("password", "olga-new-password"),
+        ("confirm_password", "olga-new-password"),
+    ]);
+    let password = format!("/admin/user/users/{id}/password");
+    client.post(&password, &new_password, Some(&admin)).await;
+    let status = format!("/admin/user/users/{id}/status");
+    client.post(&status, "status=blocked", Some(&admin)).await;
+    let own = form(&[
+        ("current_password", "olga-password"),
+        ("password", "olga-new-password"),
+        ("confirm_password", "olga-new-password"),
+    ]);
+    client.post("/user/password", &own, Some(&olga)).await;
+    client
+        .post("/user/password/reset", "email=olga%40example.com", None)
+        .await;
+    let reset = link(&mail_to("olga@example.com").await, "/user/password/reset/");
+    client.post(path(&reset), &new_password, None).await;
+    resume().await;
+    assert_eq!(client.get("/user", Some(&olga)).await.status, Status::OK);
+    assert_eq!(client.get("/user", Some(&other)).await.status, Status::OK);
+    assert_eq!(client.login("olga", "olga-new-password").await, None);
+    assert!(client.login("olga", "olga-password").await.is_some());
+    let reply = client.post(path(&reset), &new_password, None).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let session = client.login("olga", "olga-new-password").await.unwrap();
+
+    // The roles cannot be saved: neither are the data of the same form.
+    let fields = form(&[("machine_name", "crew"), ("label", "Crew")]);
+    client
+        .post("/admin/user/roles/new", &fields, Some(&admin))
+        .await;
+    let crew = query_i64("SELECT id FROM roles WHERE machine_name = 'crew'", "id")
+        .await
+        .unwrap()
+        .to_string();
+    interrupt("BEFORE INSERT ON user_roles").await;
+    let edit = form(&[
+        ("username", "olga"),
+        ("email", "olga@example.com"),
+        ("display_name", "Olga"),
+        ("role_ids", &crew),
+    ]);
+    client
+        .post(&format!("/admin/user/users/{id}/edit"), &edit, Some(&admin))
+        .await;
+    resume().await;
+    let unnamed =
+        format!("SELECT COUNT(*) AS n FROM users WHERE id = {id} AND display_name IS NULL");
+    assert_eq!(query_i64(&unnamed, "n").await, Some(1));
+
+    // The new address cannot be saved.
+    let request = form(&[
+        ("email", "olga.new@example.com"),
+        ("current_password", "olga-new-password"),
+    ]);
+    client.post("/user/email", &request, Some(&session)).await;
+    let confirm = link(&mail_to("olga.new@example.com").await, "/user/email/");
+    mail_to("olga@example.com").await;
+    interrupt("BEFORE UPDATE OF email_key ON users").await;
+    client.post(path(&confirm), "", None).await;
+    resume().await;
+    let reply = client.post(path(&confirm), "", None).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    assert!(
+        client
+            .login("olga.new@example.com", "olga-new-password")
+            .await
+            .is_some()
+    );
+
+    // A new account cannot be activated.
+    let fields = form(&[
+        ("username", "pablo"),
+        ("email", "pablo@example.com"),
+        ("password", "pablo-password"),
+        ("confirm_password", "pablo-password"),
+    ]);
+    client.post("/user/register", &fields, None).await;
+    let verify = link(&mail_to("pablo@example.com").await, "/user/verify/");
+    interrupt("BEFORE UPDATE OF status ON users").await;
+    client.post(path(&verify), "", None).await;
+    resume().await;
+    let reply = client.post(path(&verify), "", None).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    assert!(client.login("pablo", "pablo-password").await.is_some());
 }

@@ -2,10 +2,7 @@
 //! email...).
 
 use pagetop::prelude::*;
-use pagetop_seaorm::db::query::Expr;
-use pagetop_seaorm::db::{
-    ActiveValue, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, Set, dbconn,
-};
+use pagetop_seaorm::db::*;
 
 use crate::config;
 use crate::entity::user_token;
@@ -169,8 +166,8 @@ pub async fn create_bound_token(
     // ningún enlace. Se anulan en lugar de borrarse para que sigan contando para el límite; sólo se
     // borran los que ya no pueden usarse ni cuentan.
     user_token::Entity::update_many()
-        .col_expr(user_token::Column::ConsumedAt, Expr::value(now))
-        .col_expr(user_token::Column::UpdatedAt, Expr::value(now))
+        .col_expr(user_token::Column::ConsumedAt, query::Expr::value(now))
+        .col_expr(user_token::Column::UpdatedAt, query::Expr::value(now))
         .filter(user_token::Column::UserId.eq(user_id))
         .filter(user_token::Column::Kind.eq(kind.as_str()))
         .filter(user_token::Column::ConsumedAt.is_null())
@@ -187,16 +184,21 @@ pub async fn create_bound_token(
 }
 
 /// Anula los tokens del tipo indicado que el usuario tenga sin consumir: sus enlaces dejan de
-/// valer.
-pub async fn revoke_tokens(user_id: i32, kind: TokenKind) -> Result<(), AuthError> {
+/// valer. `db` es la transacción del cambio que los anula, o [`dbconn()`] si no va dentro de
+/// ninguna.
+pub async fn revoke_tokens(
+    db: &impl ConnectionTrait,
+    user_id: i32,
+    kind: TokenKind,
+) -> Result<(), AuthError> {
     let now = Utc::now();
     user_token::Entity::update_many()
-        .col_expr(user_token::Column::ConsumedAt, Expr::value(now))
-        .col_expr(user_token::Column::UpdatedAt, Expr::value(now))
+        .col_expr(user_token::Column::ConsumedAt, query::Expr::value(now))
+        .col_expr(user_token::Column::UpdatedAt, query::Expr::value(now))
         .filter(user_token::Column::UserId.eq(user_id))
         .filter(user_token::Column::Kind.eq(kind.as_str()))
         .filter(user_token::Column::ConsumedAt.is_null())
-        .exec(dbconn())
+        .exec(db)
         .await?;
     Ok(())
 }
@@ -227,17 +229,24 @@ pub async fn is_valid_bound_token(
     Ok(row.is_some())
 }
 
-/// Consume el token en claro del usuario si es válido (ver [`is_valid_token()`]).
+/// Consume el token en claro del usuario si es válido (ver [`is_valid_token()`]), con `db`: la
+/// transacción del cambio que autoriza, para que, si éste falla, el enlace siga valiendo.
 ///
 /// Falla con [`AuthError::InvalidToken`] si no lo es. Se marca como consumido en una sola
 /// sentencia condicionada a que siga sin consumir: dos peticiones simultáneas con el mismo enlace
 /// no pueden usarlo las dos.
-pub async fn consume_token(user_id: i32, token: &str, kind: TokenKind) -> Result<(), AuthError> {
-    consume_bound_token(user_id, token, kind, "").await
+pub async fn consume_token(
+    db: &impl ConnectionTrait,
+    user_id: i32,
+    token: &str,
+    kind: TokenKind,
+) -> Result<(), AuthError> {
+    consume_bound_token(db, user_id, token, kind, "").await
 }
 
 /// Como [`consume_token()`], para un token creado con [`create_bound_token()`] y `binding`.
 pub async fn consume_bound_token(
+    db: &impl ConnectionTrait,
     user_id: i32,
     token: &str,
     kind: TokenKind,
@@ -245,14 +254,14 @@ pub async fn consume_bound_token(
 ) -> Result<(), AuthError> {
     let now = Utc::now();
     let result = user_token::Entity::update_many()
-        .col_expr(user_token::Column::ConsumedAt, Expr::value(now))
-        .col_expr(user_token::Column::UpdatedAt, Expr::value(now))
+        .col_expr(user_token::Column::ConsumedAt, query::Expr::value(now))
+        .col_expr(user_token::Column::UpdatedAt, query::Expr::value(now))
         .filter(user_token::Column::TokenHash.eq(bound_hash(token, binding)))
         .filter(user_token::Column::UserId.eq(user_id))
         .filter(user_token::Column::Kind.eq(kind.as_str()))
         .filter(user_token::Column::ConsumedAt.is_null())
         .filter(user_token::Column::ExpiresAt.gt(now))
-        .exec(dbconn())
+        .exec(db)
         .await?;
     if result.rows_affected == 1 {
         Ok(())

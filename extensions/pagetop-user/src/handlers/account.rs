@@ -414,6 +414,7 @@ pub(crate) async fn profile_edit_post(
             language: field(UserField::Language, &form.language),
             timezone: field(UserField::Timezone, &form.timezone),
             theme: field(UserField::Theme, &form.theme),
+            roles: None,
         },
     )
     .await;

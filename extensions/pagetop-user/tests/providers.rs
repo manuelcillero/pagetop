@@ -7,8 +7,7 @@
 
 use pagetop::prelude::*;
 use pagetop_mail::outbox::{self, SentEmail};
-use pagetop_seaorm::db::sea_orm::Statement;
-use pagetop_seaorm::db::{ConnectionTrait, DbBackend, dbconn};
+use pagetop_seaorm::db::*;
 use pagetop_user::actions::{AfterSessionResolved, AfterUserStatusChanged, UserRecord};
 use pagetop_user::error::AuthError;
 use pagetop_user::provider::*;
@@ -309,10 +308,31 @@ async fn mail_to(address: &str) -> SentEmail {
 
 async fn query_i64(sql: &str, column: &str) -> Option<i64> {
     let row = dbconn()
-        .query_one(Statement::from_string(DbBackend::Sqlite, sql.to_owned()))
+        .query_one(sea_orm::Statement::from_string(
+            DbBackend::Sqlite,
+            sql.to_owned(),
+        ))
         .await
         .unwrap()?;
     Some(row.try_get::<i64>("", column).unwrap())
+}
+
+// Makes every write that fires `event` ("BEFORE DELETE ON sessions"...) fail until `resume()`, as
+// a lost connection or a broken constraint would.
+async fn interrupt(event: &str) {
+    dbconn()
+        .execute_unprepared(&format!(
+            "CREATE TRIGGER interrupt {event} BEGIN SELECT RAISE(ABORT, 'interrupted'); END"
+        ))
+        .await
+        .unwrap();
+}
+
+async fn resume() {
+    dbconn()
+        .execute_unprepared("DROP TRIGGER interrupt")
+        .await
+        .unwrap();
 }
 
 async fn user_id(username: &str) -> i32 {
@@ -351,6 +371,7 @@ async fn provider_flows() {
     password_resets_send_a_notice_instead_of_a_link(&client).await;
     the_handle_only_acts_on_its_own_accounts().await;
     managed_roles_survive_the_administration_form(&client, &admin).await;
+    interrupted_changes_leave_nothing_half_done(&client).await;
     actions_reach_other_extensions(&client, &admin).await;
     unlinking_closes_the_sessions(&client).await;
     released_accounts_are_local_until_taken_back(&client).await;
@@ -680,6 +701,36 @@ async fn managed_roles_survive_the_administration_form(client: &Client, admin: &
         Err(AuthError::NotPendingIdentity)
     ));
     assert_eq!(query_i64(&pending, "n").await, Some(1));
+}
+
+// Each change of the handle fails at a write after its first one: nothing of it is kept.
+async fn interrupted_changes_leave_nothing_half_done(client: &Client) {
+    let dora = user_id("dora").await;
+    let session = client.login("dora", "dora-dir").await.unwrap();
+
+    // The sessions cannot be closed: the account is not blocked.
+    interrupt("BEFORE DELETE ON sessions").await;
+    let blocked = handle().set_status(dora, UserStatus::Blocked).await;
+    resume().await;
+    assert!(blocked.is_err());
+    assert_eq!(client.get("/user", Some(&session)).await.status, Status::OK);
+
+    // The links sent to the old address cannot be revoked: the address does not change.
+    let token = format!(
+        "INSERT INTO user_tokens (user_id, kind, token_hash, expires_at) \
+         VALUES ({dora}, 'password_reset', '{}', '2999-01-01 00:00:00')",
+        "0".repeat(64)
+    );
+    dbconn().execute_unprepared(&token).await.unwrap();
+    interrupt("BEFORE UPDATE ON user_tokens").await;
+    let update = ExternalUserUpdate::new().with_email("dora.new@example.com", true);
+    let updated = handle().update_user(dora, update).await;
+    resume().await;
+    assert!(updated.is_err());
+    let moved = format!(
+        "SELECT COUNT(*) AS n FROM users WHERE id = {dora} AND email = 'dora.new@example.com'"
+    );
+    assert_eq!(query_i64(&moved, "n").await, Some(0));
 }
 
 async fn actions_reach_other_extensions(client: &Client, admin: &str) {

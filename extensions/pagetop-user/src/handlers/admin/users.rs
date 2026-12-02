@@ -603,7 +603,7 @@ pub(crate) async fn edit_post(
         &user.email,
     );
     let field = |field, submitted| managed_or(policy.as_ref(), field, submitted, &user);
-    let mut result = user_admin::update_user(
+    let result = user_admin::update_user(
         id,
         user_admin::UserUpdateData {
             username: &username,
@@ -613,13 +613,13 @@ pub(crate) async fn edit_post(
             language: field(UserField::Language, &form.language),
             timezone: field(UserField::Timezone, &form.timezone),
             theme: field(UserField::Theme, &form.theme),
+            roles: Some(user_admin::UserRoles {
+                role_ids: &role_ids,
+                managed: policy.as_ref().map_or(&[][..], |p| p.managed_roles()),
+            }),
         },
     )
     .await;
-    if result.is_ok() {
-        let managed = policy.as_ref().map_or(&[][..], |p| p.managed_roles());
-        result = user_admin::set_user_roles(id, &role_ids, managed).await;
-    }
 
     match result {
         Ok(()) => {

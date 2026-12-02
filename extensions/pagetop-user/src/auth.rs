@@ -1,5 +1,5 @@
-//! Lógica de autenticación: login, logout, registro, cambio de contraseña y de email, semilla
-//! inicial.
+//! Lógica de autenticación: login, logout, registro, cambio y restablecimiento de contraseña,
+//! cambio y verificación de email, semilla inicial.
 
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
@@ -15,12 +15,11 @@ use crate::provider::{
     self, AuthProvider, LoginAttempt, LoginVia, ProviderOutcome, ReauthOutcome, Source, UserRef,
 };
 use crate::service::user_admin::{
-    ensure_email_available, ensure_username_available, taken_on_conflict,
+    ensure_email_available, ensure_username_available, find_user, taken_on_conflict,
 };
 use crate::session;
+use crate::throttle;
 use crate::token::{self, TokenKind};
-
-use pagetop_seaorm::db::query::Expr;
 
 use std::net::IpAddr;
 
@@ -253,7 +252,7 @@ pub(crate) async fn login(
         }
         // La sesión ya está creada: un fallo aquí no debe impedir el inicio de sesión.
         if let Err(err) = user_identity::Entity::update_many()
-            .col_expr(user_identity::Column::LastLoginAt, Expr::value(now))
+            .col_expr(user_identity::Column::LastLoginAt, query::Expr::value(now))
             .filter(user_identity::Column::UserId.eq(user_id))
             .filter(user_identity::Column::Pending.eq(false))
             .exec(dbconn())
@@ -334,8 +333,8 @@ pub async fn register(
 
 /// Cambia la contraseña del propio usuario tras comprobar la actual, y cierra el resto de sus
 /// sesiones abiertas conservando la indicada en `current_sid` (la de quien hace el cambio). Anula
-/// los enlaces de recuperación que tuviera sin usar. Devuelve la cuenta, para avisar del cambio a
-/// su dirección.
+/// los enlaces de recuperación que tuviera sin usar. Todo en una sola transacción: si algo falla,
+/// la contraseña no cambia. Devuelve la cuenta, para avisar del cambio a su dirección.
 ///
 /// Devuelve [`AuthError::InvalidCredentials`] si la contraseña actual no es correcta, y
 /// [`AuthError::AccountLocked`] si la cuenta está bloqueada por intentos fallidos (ver
@@ -350,21 +349,28 @@ pub(crate) async fn change_own_password(
     password::validate_strength(new_password.expose())?;
     let hash = password::hash_password_async(new_password.expose()).await?;
 
-    user::ActiveModel {
-        id: Set(user_id),
-        password_hash: Set(hash),
-        updated_at: Set(Utc::now()),
-        ..Default::default()
-    }
-    .update(dbconn())
-    .await?;
-
-    match current_sid {
-        Some(sid) => session::destroy_other_sessions(user_id, sid).await?,
-        None => session::destroy_user_sessions(user_id).await?,
-    }
-    // Un enlace de recuperación pedido antes no debe deshacer el cambio.
-    token::revoke_tokens(user_id, TokenKind::PasswordReset).await?;
+    let keep_sid = current_sid.map(str::to_owned);
+    dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                user::ActiveModel {
+                    id: Set(user_id),
+                    password_hash: Set(hash),
+                    updated_at: Set(Utc::now()),
+                    ..Default::default()
+                }
+                .update(txn)
+                .await?;
+                match keep_sid {
+                    Some(sid) => session::destroy_other_sessions(txn, user_id, &sid).await?,
+                    None => session::destroy_user_sessions(txn, user_id).await?,
+                }
+                // Un enlace de recuperación pedido antes no debe deshacer el cambio.
+                token::revoke_tokens(txn, user_id, TokenKind::PasswordReset).await
+            })
+        })
+        .await
+        .map_err(flatten_txn_err)?;
     Ok(user_model)
 }
 
@@ -469,15 +475,14 @@ pub(crate) async fn request_email_change(
 
 /// Aplica la dirección pendiente del usuario si el token es válido para ella, y la da por
 /// verificada: quien abre el enlace ha demostrado recibir los correos de esa dirección. Anula los
-/// enlaces enviados a la dirección anterior (ver [`revoke_address_tokens()`]).
+/// enlaces enviados a la dirección anterior (ver [`revoke_address_tokens()`]). Todo en una sola
+/// transacción: si algo falla, la dirección no cambia y el enlace sigue valiendo.
 ///
 /// Falla con [`AuthError::InvalidToken`] si el token no es válido, ya no hay ningún cambio
 /// pendiente o el pendiente es otro, y con [`AuthError::EmailTaken`] si otra cuenta ha empezado a
 /// usar la dirección mientras tanto.
 pub(crate) async fn confirm_email_change(user_id: i32, plain_token: &str) -> Result<(), AuthError> {
     let email = pending_email(user_id).await?;
-    token::consume_bound_token(user_id, plain_token, TokenKind::EmailChange, email.key()).await?;
-    ensure_email_available(&email, Some(user_id)).await?;
 
     let now = Utc::now();
     let mut model = user::ActiveModel {
@@ -488,10 +493,24 @@ pub(crate) async fn confirm_email_change(user_id: i32, plain_token: &str) -> Res
         ..Default::default()
     };
     email.set_on(&mut model);
-    if let Err(err) = model.update(dbconn()).await {
-        return Err(taken_on_conflict(err.into(), None, &email, Some(user_id)).await);
+    let (plain, binding) = (plain_token.to_owned(), email.key().to_owned());
+    // Si otra cuenta ya usa la dirección, lo detecta el índice único al guardar, y
+    // `taken_on_conflict()` lo traduce cuando la transacción ya se ha deshecho.
+    let result = dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                token::consume_bound_token(txn, user_id, &plain, TokenKind::EmailChange, &binding)
+                    .await?;
+                model.update(txn).await?;
+                revoke_address_tokens(txn, user_id).await
+            })
+        })
+        .await
+        .map_err(flatten_txn_err);
+    match result {
+        Err(err) => Err(taken_on_conflict(err, None, &email, Some(user_id)).await),
+        ok => ok,
     }
-    revoke_address_tokens(user_id).await
 }
 
 /// Indica, sin consumirlo, si el token sirve para confirmar el cambio de dirección pendiente del
@@ -519,30 +538,122 @@ async fn pending_email(user_id: i32) -> Result<Email, AuthError> {
 }
 
 /// Anula los enlaces de recuperación de contraseña y de verificación que el usuario tenga sin
-/// usar. Se llama cuando cambia su dirección: se enviaron a la anterior, y quien siga recibiendo
-/// sus correos (p. ej. la empresa que la gestionaba) no debe poder usarlos para quedarse la cuenta.
-pub(crate) async fn revoke_address_tokens(user_id: i32) -> Result<(), AuthError> {
-    token::revoke_tokens(user_id, TokenKind::PasswordReset).await?;
-    token::revoke_tokens(user_id, TokenKind::EmailVerification).await
+/// usar. Se llama cuando cambia su dirección, con la transacción de ese cambio: se enviaron a la
+/// anterior, y quien siga recibiendo sus correos (p. ej. la empresa que la gestionaba) no debe
+/// poder usarlos para quedarse la cuenta.
+pub(crate) async fn revoke_address_tokens(
+    txn: &DatabaseTransaction,
+    user_id: i32,
+) -> Result<(), AuthError> {
+    token::revoke_tokens(txn, user_id, TokenKind::PasswordReset).await?;
+    token::revoke_tokens(txn, user_id, TokenKind::EmailVerification).await
 }
 
-/// Descarta el cambio de dirección pendiente del usuario, si lo hay, y anula su enlace.
+/// Descarta el cambio de dirección pendiente del usuario, si lo hay, y anula su enlace, con la
+/// transacción del cambio que lo descarta.
 ///
 /// Se llama al restablecer la contraseña, porque el aviso de cambio de dirección pide hacerlo a
 /// quien no lo ha pedido, para que la cuenta conserve su dirección; y cuando un administrador fija
 /// otra dirección.
-pub(crate) async fn cancel_email_change(user_id: i32) -> Result<(), AuthError> {
-    use pagetop_seaorm::db::query::Expr;
+pub(crate) async fn cancel_email_change(
+    txn: &DatabaseTransaction,
+    user_id: i32,
+) -> Result<(), AuthError> {
     user::Entity::update_many()
         .col_expr(
             user::Column::PendingEmail,
-            Expr::value(Option::<String>::None),
+            query::Expr::value(Option::<String>::None),
         )
         .filter(user::Column::Id.eq(user_id))
         .filter(user::Column::PendingEmail.is_not_null())
-        .exec(dbconn())
+        .exec(txn)
         .await?;
-    token::revoke_tokens(user_id, TokenKind::EmailChange).await
+    token::revoke_tokens(txn, user_id, TokenKind::EmailChange).await
+}
+
+// **< reset_password / verify_email >**************************************************************
+
+/// Aplica la nueva contraseña con el enlace de recuperación `plain_token` del usuario.
+///
+/// La contraseña se valida antes de consumir el token: si no es válida, el mismo enlace sirve para
+/// intentarlo de nuevo. Al aplicarla se cierran todas las sesiones del usuario, se levanta el
+/// bloqueo temporal por intentos fallidos, porque quien abre el enlace ha demostrado ser el titular
+/// de la dirección, y se descarta el cambio de dirección pendiente, si lo hay: el aviso de ese
+/// cambio pide restablecer la contraseña a quien no lo ha pedido. Todo en una sola transacción: si
+/// algo falla, la contraseña no cambia y el enlace sigue valiendo.
+///
+/// Falla con [`AuthError::InvalidToken`] si el token no es válido.
+pub(crate) async fn reset_password(
+    user_id: i32,
+    plain_token: &str,
+    new_password: &util::SecretStr,
+    confirm_password: &util::SecretStr,
+) -> Result<(), AuthError> {
+    password::passwords_match(new_password.expose(), confirm_password.expose())?;
+    password::validate_strength(new_password.expose())?;
+    let hash = password::hash_password_async(new_password.expose()).await?;
+
+    let plain = plain_token.to_owned();
+    dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                token::consume_token(txn, user_id, &plain, TokenKind::PasswordReset).await?;
+                user::ActiveModel {
+                    id: Set(user_id),
+                    password_hash: Set(hash),
+                    failed_login_count: Set(0),
+                    failed_login_at: Set(None),
+                    locked_until: Set(None),
+                    updated_at: Set(Utc::now()),
+                    ..Default::default()
+                }
+                .update(txn)
+                .await?;
+                session::destroy_user_sessions(txn, user_id).await?;
+                cancel_email_change(txn, user_id).await
+            })
+        })
+        .await
+        .map_err(flatten_txn_err)?;
+
+    if let Ok(user) = find_user(user_id).await {
+        throttle::forget_account(&user.username, &user.email);
+    }
+    Ok(())
+}
+
+/// Confirma la dirección de email del usuario con el enlace de verificación `plain_token`, y activa
+/// la cuenta si estaba pendiente de esta verificación; una cuenta bloqueada sigue bloqueada. Todo
+/// en una sola transacción: si algo falla, el enlace sigue valiendo.
+///
+/// Falla con [`AuthError::InvalidToken`] si el token no es válido.
+pub(crate) async fn verify_email(user_id: i32, plain_token: &str) -> Result<(), AuthError> {
+    let plain = plain_token.to_owned();
+    dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                token::consume_token(txn, user_id, &plain, TokenKind::EmailVerification).await?;
+                let now = Utc::now();
+                user::Entity::update_many()
+                    .col_expr(user::Column::EmailVerifiedAt, query::Expr::value(now))
+                    .col_expr(user::Column::UpdatedAt, query::Expr::value(now))
+                    .filter(user::Column::Id.eq(user_id))
+                    .exec(txn)
+                    .await?;
+                user::Entity::update_many()
+                    .col_expr(
+                        user::Column::Status,
+                        query::Expr::value(UserStatus::Active.as_i16()),
+                    )
+                    .filter(user::Column::Id.eq(user_id))
+                    .filter(user::Column::Status.eq(UserStatus::Pending.as_i16()))
+                    .exec(txn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .await
+        .map_err(flatten_txn_err)
 }
 
 // **< register_failed_login >**********************************************************************
@@ -690,22 +801,6 @@ async fn do_seed(username: Username, email: Email) {
     username.set_on(&mut new_admin);
     email.set_on(&mut new_admin);
 
-    match user::Entity::insert(new_admin).exec(dbconn()).await {
-        Ok(_) => {
-            if generated {
-                println!(
-                    "\npagetop-user: admin account created.\n  username: {}\n  password: {}\n",
-                    admin_username,
-                    admin_password.expose()
-                );
-            }
-        }
-        Err(e) => {
-            eprintln!("pagetop-user seed error: {}", e);
-            return;
-        }
-    }
-
     let defaults = [
         UserPermission::EditOwnProfile,
         UserPermission::ChangeOwnPassword,
@@ -715,14 +810,41 @@ async fn do_seed(username: Username, email: Email) {
         permission_key: Set(perm.key().into_owned()),
         granted_at: Set(now),
     });
-    if let Err(e) = role_permission::Entity::insert_many(rows)
-        .exec(dbconn())
-        .await
-    {
-        eprintln!(
-            "pagetop-user seed error: failed to grant default permissions: {}",
-            e
-        );
+    // En una sola transacción: si falla, no queda ningún usuario y el siguiente arranque lo vuelve
+    // a intentar. Los permisos que el rol ya tenga (una base de datos que se ha quedado sin
+    // usuarios) no la hacen fallar.
+    let result = dbconn()
+        .transaction::<_, _, DbErr>(|txn| {
+            Box::pin(async move {
+                user::Entity::insert(new_admin).exec(txn).await?;
+                // `do_nothing()` genera en MySQL un SQL no válido (`ON DUPLICATE KEY IGNORE`);
+                // `do_nothing_on()` es igual en el resto de motores.
+                role_permission::Entity::insert_many(rows)
+                    .on_conflict(
+                        query::OnConflict::columns([
+                            role_permission::Column::RoleId,
+                            role_permission::Column::PermissionKey,
+                        ])
+                        .do_nothing_on([role_permission::Column::RoleId])
+                        .to_owned(),
+                    )
+                    .exec_without_returning(txn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .await;
+    match result {
+        Ok(()) => {
+            if generated {
+                println!(
+                    "\npagetop-user: admin account created.\n  username: {}\n  password: {}\n",
+                    admin_username,
+                    admin_password.expose()
+                );
+            }
+        }
+        Err(e) => eprintln!("pagetop-user seed error: {}", e),
     }
 }
 

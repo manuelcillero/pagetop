@@ -6,9 +6,7 @@ use std::sync::{Arc, RwLock};
 use std::time::Instant;
 
 use pagetop::prelude::*;
-use pagetop_seaorm::db::query::{Expr, Query};
-use pagetop_seaorm::db::{ColumnTrait, EntityTrait, QueryFilter, QuerySelect};
-use pagetop_seaorm::db::{Condition, DbErr, Set, dbconn};
+use pagetop_seaorm::db::*;
 
 use crate::account::{Account, PermissionSet, UserStatus};
 use crate::config;
@@ -126,10 +124,10 @@ pub async fn load_user_from_session(sid: &str) -> (CurrentUser, Option<Account>,
             .select_only()
             .column(role_permission::Column::PermissionKey)
             .filter(
-                Condition::any()
+                query::Condition::any()
                     .add(
                         role_permission::Column::RoleId.in_subquery(
-                            Query::select()
+                            query::Query::select()
                                 .column(user_role::Column::RoleId)
                                 .from(user_role::Entity)
                                 .and_where(user_role::Column::UserId.eq(sess.user_id))
@@ -164,8 +162,8 @@ pub async fn load_user_from_session(sid: &str) -> (CurrentUser, Option<Account>,
         // Un `UPDATE` directo, sin devolver la fila: `ActiveModel::update()` la recupera con
         // `RETURNING` o, en MySQL, con una consulta adicional.
         let result = session::Entity::update_many()
-            .col_expr(session::Column::LastActivityAt, Expr::value(now))
-            .col_expr(session::Column::ExpiresAt, Expr::value(expires_at))
+            .col_expr(session::Column::LastActivityAt, query::Expr::value(now))
+            .col_expr(session::Column::ExpiresAt, query::Expr::value(expires_at))
             .filter(session::Column::Sid.eq(sid))
             .exec(dbconn())
             .await;
@@ -174,7 +172,7 @@ pub async fn load_user_from_session(sid: &str) -> (CurrentUser, Option<Account>,
         }
         // Último acceso del usuario, con la misma precisión que la prórroga de la sesión.
         let result = user::Entity::update_many()
-            .col_expr(user::Column::LastAccessAt, Expr::value(now))
+            .col_expr(user::Column::LastAccessAt, query::Expr::value(now))
             .filter(user::Column::Id.eq(sess.user_id))
             .exec(dbconn())
             .await;
@@ -252,22 +250,28 @@ pub async fn destroy_session(sid: &str) -> Result<(), DbErr> {
     Ok(())
 }
 
-/// Destruye todas las sesiones de un usuario (p. ej. al cambiar contraseña).
-pub async fn destroy_user_sessions(user_id: i32) -> Result<(), DbErr> {
+/// Destruye todas las sesiones de un usuario (p. ej. al cambiar contraseña). `db` es la
+/// transacción del cambio que las cierra, o [`dbconn()`] si no va dentro de ninguna.
+pub async fn destroy_user_sessions(db: &impl ConnectionTrait, user_id: i32) -> Result<(), DbErr> {
     session::Entity::delete_many()
         .filter(session::Column::UserId.eq(user_id))
-        .exec(dbconn())
+        .exec(db)
         .await?;
     Ok(())
 }
 
 /// Destruye todas las sesiones de un usuario salvo `keep_sid` (p. ej. cuando el propio usuario
-/// cambia su contraseña, para no cerrarle la sesión desde la que lo hace).
-pub async fn destroy_other_sessions(user_id: i32, keep_sid: &str) -> Result<(), DbErr> {
+/// cambia su contraseña, para no cerrarle la sesión desde la que lo hace), con `db`, como
+/// [`destroy_user_sessions()`].
+pub async fn destroy_other_sessions(
+    db: &impl ConnectionTrait,
+    user_id: i32,
+    keep_sid: &str,
+) -> Result<(), DbErr> {
     session::Entity::delete_many()
         .filter(session::Column::UserId.eq(user_id))
         .filter(session::Column::Sid.ne(keep_sid))
-        .exec(dbconn())
+        .exec(db)
         .await?;
     Ok(())
 }

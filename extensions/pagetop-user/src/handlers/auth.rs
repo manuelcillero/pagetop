@@ -4,6 +4,7 @@ use serde::Deserialize;
 
 use pagetop::prelude::*;
 use pagetop_htmx::prelude::*;
+use pagetop_seaorm::db::*;
 
 use crate::auth;
 use crate::component::{LoginForm, PasswordResetConfirmForm, PasswordResetForm, RegisterForm};
@@ -12,11 +13,10 @@ use crate::error::AuthError;
 use crate::handlers::admin::map_auth_error;
 use crate::handlers::{confirm_page, message_page, no_referrer};
 use crate::mail::{send_external_password_notice, send_token_mail};
-use crate::password;
 use crate::provider::{self, RejectReason, ResetPolicy};
 use crate::session;
 use crate::throttle;
-use crate::token::{TokenKind, consume_token, create_token, is_valid_token, revoke_tokens};
+use crate::token::{TokenKind, create_token, is_valid_token, revoke_tokens};
 use crate::{LOCALES_USER, LOGIN_PATH, PROFILE_PATH};
 
 // **< Tipos de formularios >***********************************************************************
@@ -289,7 +289,6 @@ pub async fn password_reset_post(
         use crate::account::UserStatus;
         use crate::entity::user;
         use crate::identity::email_key;
-        use pagetop_seaorm::db::{ColumnTrait, EntityTrait, QueryFilter, dbconn};
         let found = user::Entity::find()
             .filter(user::Column::EmailKey.eq(email_key(&form.email)))
             .filter(user::Column::Status.eq(UserStatus::Active.as_i16()))
@@ -321,7 +320,9 @@ pub async fn password_reset_post(
                     send_token_mail(&mail_request, TokenKind::PasswordReset, &user_model, &token);
                 }
                 Some((label, help)) => {
-                    if let Err(err) = revoke_tokens(user_model.id, TokenKind::PasswordReset).await {
+                    if let Err(err) =
+                        revoke_tokens(dbconn(), user_model.id, TokenKind::PasswordReset).await
+                    {
                         trace::error!("Cannot revoke a password reset token: {err}");
                         return;
                     }
@@ -361,51 +362,20 @@ pub async fn password_reset_confirm_get(
 
 // **< password_reset_confirm_post >****************************************************************
 
-/// POST /user/password/reset/{uid}/{token} - Aplica la nueva contraseña.
-///
-/// La contraseña se valida antes de consumir el token: si no es válida, el mismo enlace sirve para
-/// intentarlo de nuevo. Al aplicarla se cierran todas las sesiones del usuario, se levanta el
-/// bloqueo temporal por intentos fallidos, porque quien abre el enlace ha demostrado ser el titular
-/// de la dirección, y se descarta el cambio de dirección pendiente, si lo hay: el aviso de ese
-/// cambio pide restablecer la contraseña a quien no lo ha pedido.
+/// POST /user/password/reset/{uid}/{token} - Aplica la nueva contraseña (ver
+/// `auth::reset_password()`).
 pub async fn password_reset_confirm_post(
     request: HttpRequest,
     web::Path((uid, token)): web::Path<(i32, String)>,
     web::Form(form): web::Form<PasswordResetConfirmFormData>,
 ) -> Response {
     let cx = Context::new(request.clone());
-    let result = async {
-        use crate::entity::user;
-        use pagetop_seaorm::db::{ActiveModelTrait, Set, dbconn};
-        // Un enlace anterior a que un proveedor gestionara la cuenta ya no vale.
-        if reset_forbidden(uid).await {
-            return Err(AuthError::InvalidToken);
-        }
-        password::passwords_match(form.password.expose(), form.confirm_password.expose())?;
-        password::validate_strength(form.password.expose())?;
-        let hash = password::hash_password_async(form.password.expose()).await?;
-        consume_token(uid, &token, TokenKind::PasswordReset).await?;
-        user::ActiveModel {
-            id: Set(uid),
-            password_hash: Set(hash),
-            failed_login_count: Set(0),
-            failed_login_at: Set(None),
-            locked_until: Set(None),
-            updated_at: Set(Utc::now()),
-            ..Default::default()
-        }
-        .update(dbconn())
-        .await?;
-        session::destroy_user_sessions(uid)
-            .await
-            .map_err(AuthError::Database)?;
-        auth::cancel_email_change(uid).await?;
-        if let Ok(user) = crate::service::user_admin::find_user(uid).await {
-            throttle::forget_account(&user.username, &user.email);
-        }
-        Ok::<(), AuthError>(())
-    }
-    .await;
+    // Un enlace anterior a que un proveedor gestionara la cuenta ya no vale.
+    let result = if reset_forbidden(uid).await {
+        Err(AuthError::InvalidToken)
+    } else {
+        auth::reset_password(uid, &token, &form.password, &form.confirm_password).await
+    };
     match result {
         Ok(()) => Redirect::see_other(cx.route(LOGIN_PATH)).with_message(
             &cx,
@@ -458,40 +428,13 @@ pub async fn verify_email_get(
     ))
 }
 
-/// POST /user/verify/{uid}/{token} - Confirma la dirección de email.
-///
-/// Activa la cuenta si estaba pendiente de esta verificación; una cuenta bloqueada sigue bloqueada.
+/// POST /user/verify/{uid}/{token} - Confirma la dirección de email (ver `auth::verify_email()`).
 pub async fn verify_email_post(
     request: HttpRequest,
     web::Path((uid, token)): web::Path<(i32, String)>,
 ) -> Response {
     let cx = Context::new(request.clone());
-    let result = async {
-        use crate::account::UserStatus;
-        use crate::entity::user;
-        use pagetop_seaorm::db::query::Expr;
-        use pagetop_seaorm::db::{ColumnTrait, EntityTrait, QueryFilter, dbconn};
-        consume_token(uid, &token, TokenKind::EmailVerification).await?;
-        let now = Utc::now();
-        user::Entity::update_many()
-            .col_expr(user::Column::EmailVerifiedAt, Expr::value(now))
-            .col_expr(user::Column::UpdatedAt, Expr::value(now))
-            .filter(user::Column::Id.eq(uid))
-            .exec(dbconn())
-            .await?;
-        user::Entity::update_many()
-            .col_expr(
-                user::Column::Status,
-                Expr::value(UserStatus::Active.as_i16()),
-            )
-            .filter(user::Column::Id.eq(uid))
-            .filter(user::Column::Status.eq(UserStatus::Pending.as_i16()))
-            .exec(dbconn())
-            .await?;
-        Ok::<(), AuthError>(())
-    }
-    .await;
-    match result {
+    match auth::verify_email(uid, &token).await {
         Ok(()) => Redirect::see_other(cx.route(LOGIN_PATH)).with_message(
             &cx,
             MessageLevel::Info,
@@ -528,7 +471,6 @@ async fn reset_forbidden(user_id: i32) -> bool {
 // siquiera el nombre de usuario: bastaría para colar un texto o un enlace engañoso (*phishing*).
 async fn send_verification_mail(request: &HttpRequest, user_id: i32) {
     use crate::entity::user;
-    use pagetop_seaorm::db::{EntityTrait, dbconn};
     let user = match user::Entity::find_by_id(user_id).one(dbconn()).await {
         Ok(Some(user)) => user,
         Ok(None) => return,

@@ -71,7 +71,7 @@ pub(crate) async fn list_users(
         // compara en minúsculas, igual en cualquier base de datos (con `LIKE`, PostgreSQL las
         // distingue y SQLite o MySQL no).
         select = select.filter(
-            Condition::any()
+            query::Condition::any()
                 .add(
                     query::Expr::col(user::Column::UsernameKey)
                         .like(contains_pattern(&identity::username_key(q))),
@@ -90,9 +90,9 @@ pub(crate) async fn list_users(
     }
 
     let order = if params.dir == SortDir::Desc {
-        Order::Desc
+        query::Order::Desc
     } else {
-        Order::Asc
+        query::Order::Asc
     };
     select = match params.sort {
         UserSortField::Username => select.order_by(user::Column::UsernameKey, order),
@@ -175,7 +175,7 @@ pub(crate) async fn user_roles(user_id: i32) -> Result<Vec<role::Model>, AuthErr
     let role_ids = user_role_ids(user_id).await?;
     Ok(role::Entity::find()
         .filter(role::Column::Id.is_in(role_ids))
-        .order_by(role::Column::Weight, Order::Asc)
+        .order_by(role::Column::Weight, query::Order::Asc)
         .all(dbconn())
         .await?)
 }
@@ -202,7 +202,7 @@ pub(crate) struct NewUserData<'a> {
 
 /// Da de alta un usuario administrativamente. A diferencia de `auth::register`, el usuario queda
 /// activo y con el email verificado de inmediato (lo crea un administrador de confianza), y admite
-/// asignar roles iniciales (los de sistema se descartan, ver [`set_user_roles`]).
+/// asignar roles iniciales (los de sistema se descartan, ver [`UserRoles`]).
 ///
 /// El usuario, sus roles y, con `link_provider`, la marca de vinculación se crean en una sola
 /// transacción: si falla cualquier inserción (p. ej. porque se ha eliminado uno de los roles
@@ -331,6 +331,20 @@ pub(crate) struct UserUpdateData<'a> {
     pub language: Option<&'a str>,
     pub timezone: Option<&'a str>,
     pub theme: Option<&'a str>,
+    /// Roles que sustituyen a los de la cuenta, o `None` para no tocarlos (el perfil propio).
+    pub roles: Option<UserRoles<'a>>,
+}
+
+/// Roles de una cuenta que guarda [`update_user`].
+pub(crate) struct UserRoles<'a> {
+    /// Roles elegidos. Los de sistema nunca se almacenan, por lo que se descartan: "authenticated"
+    /// es implícito para toda cuenta autenticada y "anonymous" sólo se aplica a las peticiones sin
+    /// sesión.
+    pub role_ids: &'a [i32],
+    /// Roles que asigna y retira el proveedor que gestiona la cuenta (ver
+    /// `AccountPolicy::managed_roles()`): se conservan tal como estén, llegue lo que llegue en
+    /// `role_ids`.
+    pub managed: &'a [i32],
 }
 
 /// Guarda los datos de la cuenta. Un email distinto del actual se da por verificado: sólo lo
@@ -342,6 +356,9 @@ pub(crate) struct UserUpdateData<'a> {
 /// confirmar (ver `auth::cancel_email_change()`): si la corrige porque otra persona pidió
 /// cambiarla, el enlace de esa petición no debe deshacer la corrección. También anula los enlaces
 /// enviados a la dirección anterior (ver `auth::revoke_address_tokens()`).
+///
+/// Los datos, los roles (con `roles`) y lo que descarta un email nuevo se guardan en una sola
+/// transacción: si algo falla, la cuenta queda como estaba.
 pub(crate) async fn update_user(user_id: i32, data: UserUpdateData<'_>) -> Result<(), AuthError> {
     // Un nombre que no cambia no se valida de nuevo con la política (ver `identity::username()`).
     let current = find_user(user_id).await?;
@@ -400,58 +417,43 @@ pub(crate) async fn update_user(user_id: i32, data: UserUpdateData<'_>) -> Resul
     }
     username.set_on(&mut model);
     email.set_on(&mut model);
-    if let Err(err) = model.update(dbconn()).await {
-        return Err(taken_on_conflict(err.into(), Some(&username), &email, Some(user_id)).await);
-    }
-    if email_changed {
-        crate::auth::cancel_email_change(user_id).await?;
-        crate::auth::revoke_address_tokens(user_id).await?;
-    }
-    Ok(())
-}
+    // Los de `managed` no se borran ni se insertan: se quedan como estén.
+    let roles = data.roles.map(|roles| {
+        let chosen: Vec<i32> = roles
+            .role_ids
+            .iter()
+            .copied()
+            .filter(|id| !roles.managed.contains(id))
+            .collect();
+        (assignable_roles(&chosen), roles.managed.to_vec())
+    });
 
-// **< set_user_roles >*****************************************************************************
-
-/// Reemplaza por completo el conjunto de roles asignados a un usuario, salvo los de `managed`.
-///
-/// Los roles de sistema nunca se almacenan, por lo que se descartan si llegan en `role_ids`:
-/// "authenticated" es implícito para toda cuenta autenticada y "anonymous" sólo se aplica a las
-/// peticiones sin sesión. Los de `managed` los asigna y retira el proveedor que gestiona la cuenta
-/// (ver `AccountPolicy::managed_roles()`): se conservan tal como estén, llegue lo que llegue.
-pub(crate) async fn set_user_roles(
-    user_id: i32,
-    role_ids: &[i32],
-    managed: &[i32],
-) -> Result<(), AuthError> {
-    find_user(user_id).await?;
-    let mut role_ids: Vec<i32> = role_ids
-        .iter()
-        .copied()
-        .filter(|id| !managed.contains(id))
-        .collect();
-    if !managed.is_empty() {
-        role_ids.extend(
-            user_role_ids(user_id)
-                .await?
-                .into_iter()
-                .filter(|id| managed.contains(id)),
-        );
-    }
-    let role_ids = assignable_roles(&role_ids);
-
-    dbconn()
+    let result = dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
-                user_role::Entity::delete_many()
-                    .filter(user_role::Column::UserId.eq(user_id))
-                    .exec(txn)
-                    .await?;
-                insert_user_roles(txn, user_id, role_ids).await?;
+                model.update(txn).await?;
+                if email_changed {
+                    crate::auth::cancel_email_change(txn, user_id).await?;
+                    crate::auth::revoke_address_tokens(txn, user_id).await?;
+                }
+                if let Some((role_ids, managed)) = roles {
+                    let mut stale = user_role::Entity::delete_many()
+                        .filter(user_role::Column::UserId.eq(user_id));
+                    if !managed.is_empty() {
+                        stale = stale.filter(user_role::Column::RoleId.is_not_in(managed));
+                    }
+                    stale.exec(txn).await?;
+                    insert_user_roles(txn, user_id, role_ids).await?;
+                }
                 Ok(())
             })
         })
         .await
-        .map_err(flatten_txn_err)
+        .map_err(flatten_txn_err);
+    match result {
+        Err(err) => Err(taken_on_conflict(err, Some(&username), &email, Some(user_id)).await),
+        ok => ok,
+    }
 }
 
 // Roles de `role_ids` que pueden asignarse a un usuario: sin los de sistema y sin repetidos.
@@ -487,7 +489,8 @@ async fn insert_user_roles(
 // **< set_user_status >****************************************************************************
 
 /// Cambia el estado de la cuenta. Rechaza que un usuario se bloquee a sí mismo o bloquee al último
-/// administrador. Al bloquear, invalida todas las sesiones activas del usuario.
+/// administrador. Al bloquear, invalida todas las sesiones activas del usuario, en la misma
+/// transacción.
 pub(crate) async fn set_user_status(
     user_id: i32,
     new_status: UserStatus,
@@ -505,20 +508,26 @@ pub(crate) async fn set_user_status(
     }
 
     let now = Utc::now();
-    user::ActiveModel {
-        id: Set(user_id),
-        status: Set(new_status.as_i16()),
-        updated_at: Set(now),
-        ..Default::default()
-    }
-    .update(dbconn())
-    .await?;
-
-    if new_status == UserStatus::Blocked {
-        session::destroy_user_sessions(user_id)
-            .await
-            .map_err(AuthError::Database)?;
-    }
+    let blocking = new_status == UserStatus::Blocked;
+    dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                user::ActiveModel {
+                    id: Set(user_id),
+                    status: Set(new_status.as_i16()),
+                    updated_at: Set(now),
+                    ..Default::default()
+                }
+                .update(txn)
+                .await?;
+                if blocking {
+                    session::destroy_user_sessions(txn, user_id).await?;
+                }
+                Ok(())
+            })
+        })
+        .await
+        .map_err(flatten_txn_err)?;
     if before != new_status {
         crate::actions::AfterUserStatusChanged::dispatch(user_id, before, new_status);
     }
@@ -571,8 +580,8 @@ pub(crate) async fn set_user_admin(
 /// Restablece la contraseña de un usuario como acción administrativa, invalida sus sesiones
 /// activas, levanta el bloqueo temporal por intentos fallidos, descarta el cambio de email que
 /// tuviera pendiente (ver `auth::cancel_email_change()`) y anula los enlaces de recuperación que
-/// tuviera sin usar. Devuelve la cuenta, para avisar del
-/// cambio a su dirección.
+/// tuviera sin usar. Todo en una sola transacción: si algo falla, la contraseña no cambia y las
+/// sesiones siguen como estaban. Devuelve la cuenta, para avisar del cambio a su dirección.
 pub(crate) async fn admin_reset_password(
     user_id: i32,
     new_password: &str,
@@ -582,24 +591,29 @@ pub(crate) async fn admin_reset_password(
     let hash = password::hash_password_async(new_password).await?;
 
     let now = Utc::now();
-    user::ActiveModel {
-        id: Set(user_id),
-        password_hash: Set(hash),
-        failed_login_count: Set(0),
-        failed_login_at: Set(None),
-        locked_until: Set(None),
-        updated_at: Set(now),
-        ..Default::default()
-    }
-    .update(dbconn())
-    .await?;
-
-    session::destroy_user_sessions(user_id)
+    dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                user::ActiveModel {
+                    id: Set(user_id),
+                    password_hash: Set(hash),
+                    failed_login_count: Set(0),
+                    failed_login_at: Set(None),
+                    locked_until: Set(None),
+                    updated_at: Set(now),
+                    ..Default::default()
+                }
+                .update(txn)
+                .await?;
+                session::destroy_user_sessions(txn, user_id).await?;
+                crate::auth::cancel_email_change(txn, user_id).await?;
+                // Un enlace de recuperación pedido antes no debe deshacer el cambio.
+                crate::token::revoke_tokens(txn, user_id, crate::token::TokenKind::PasswordReset)
+                    .await
+            })
+        })
         .await
-        .map_err(AuthError::Database)?;
-    crate::auth::cancel_email_change(user_id).await?;
-    // Un enlace de recuperación pedido antes no debe deshacer el cambio.
-    crate::token::revoke_tokens(user_id, crate::token::TokenKind::PasswordReset).await?;
+        .map_err(flatten_txn_err)?;
     crate::throttle::forget_account(&user_model.username, &user_model.email);
     Ok(user_model)
 }

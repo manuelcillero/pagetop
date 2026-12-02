@@ -1,5 +1,4 @@
 use pagetop::prelude::*;
-use pagetop_seaorm::db::query::{Expr, Query};
 use pagetop_seaorm::db::*;
 
 use crate::account::UserStatus;
@@ -340,7 +339,7 @@ impl ProviderHandle {
             .filter(session::Column::ExpiresAt.gt(Utc::now()))
             .filter(
                 session::Column::UserId.in_subquery(
-                    Query::select()
+                    query::Query::select()
                         .column(user_identity::Column::UserId)
                         .from(user_identity::Entity)
                         .and_where(user_identity::Column::Provider.eq(self.provider))
@@ -606,7 +605,8 @@ impl ProviderHandle {
     /// cuenta) no se aplica y se anota en el [`UpdateReport`]; el resto se aplica igualmente.
     ///
     /// Un email nuevo descarta el cambio de email que el usuario tuviera pendiente y anula los
-    /// enlaces de recuperación y verificación enviados a la dirección anterior.
+    /// enlaces de recuperación y verificación enviados a la dirección anterior, en la misma
+    /// transacción que los datos.
     pub async fn update_user(
         &self,
         user_id: i32,
@@ -688,20 +688,32 @@ impl ProviderHandle {
             return Ok(report);
         }
         model.updated_at = Set(Utc::now());
-        if let Err(err) = model.update(dbconn()).await {
+        let email_changed = new_email
+            .as_ref()
+            .is_some_and(|email| *email.key() != current.email_key);
+        let result = dbconn()
+            .transaction::<_, _, AuthError>(|txn| {
+                Box::pin(async move {
+                    model.update(txn).await?;
+                    if email_changed {
+                        crate::auth::cancel_email_change(txn, user_id).await?;
+                        crate::auth::revoke_address_tokens(txn, user_id).await?;
+                    }
+                    Ok(())
+                })
+            })
+            .await
+            .map_err(flatten_txn_err);
+        if let Err(err) = result {
             let err = match &new_email {
-                Some(email) => taken_on_conflict(err.into(), None, email, Some(user_id)).await,
-                None => err.into(),
+                Some(email) => taken_on_conflict(err, None, email, Some(user_id)).await,
+                None => err,
             };
             return Err(err);
         }
         report.changed = true;
         trace::info!("Provider \"{}\" updated user {user_id}", self.provider);
-        if let Some(email) = new_email
-            && *email.key() != current.email_key
-        {
-            crate::auth::cancel_email_change(user_id).await?;
-            crate::auth::revoke_address_tokens(user_id).await?;
+        if email_changed {
             trace::info!(
                 "Provider \"{}\" changed the email of user {user_id}",
                 self.provider
@@ -749,7 +761,7 @@ impl ProviderHandle {
     }
 
     /// Cambia el estado de una cuenta vinculada a este proveedor. Si deja de estar activa, se
-    /// cierran sus sesiones. Nunca bloquea una cuenta de administrador
+    /// cierran sus sesiones, en la misma transacción. Nunca bloquea una cuenta de administrador
     /// ([`AuthError::ProtectedAccount`]).
     pub async fn set_status(&self, user_id: i32, status: UserStatus) -> Result<(), AuthError> {
         self.owned(user_id).await?;
@@ -761,21 +773,36 @@ impl ProviderHandle {
         if before == status {
             return Ok(());
         }
-        user::ActiveModel {
-            id: Set(user_id),
-            status: Set(status.as_i16()),
-            updated_at: Set(Utc::now()),
-            ..Default::default()
-        }
-        .update(dbconn())
-        .await?;
-        if status != UserStatus::Active {
-            self.destroy_sessions(user_id).await?;
-        }
+        let closes_sessions = status != UserStatus::Active;
+        dbconn()
+            .transaction::<_, _, AuthError>(|txn| {
+                Box::pin(async move {
+                    user::ActiveModel {
+                        id: Set(user_id),
+                        status: Set(status.as_i16()),
+                        updated_at: Set(Utc::now()),
+                        ..Default::default()
+                    }
+                    .update(txn)
+                    .await?;
+                    if closes_sessions {
+                        crate::session::destroy_user_sessions(txn, user_id).await?;
+                    }
+                    Ok(())
+                })
+            })
+            .await
+            .map_err(flatten_txn_err)?;
         trace::info!(
             "Provider \"{}\" changed the status of user {user_id}: {before:?} -> {status:?}",
             self.provider
         );
+        if closes_sessions {
+            trace::info!(
+                "Provider \"{}\" closed the sessions of user {user_id}",
+                self.provider
+            );
+        }
         AfterUserStatusChanged::dispatch(user_id, before, status);
         Ok(())
     }
@@ -783,7 +810,7 @@ impl ProviderHandle {
     /// Cierra todas las sesiones de una cuenta vinculada a este proveedor.
     pub async fn destroy_sessions(&self, user_id: i32) -> Result<(), AuthError> {
         self.owned(user_id).await?;
-        crate::session::destroy_user_sessions(user_id).await?;
+        crate::session::destroy_user_sessions(dbconn(), user_id).await?;
         trace::info!(
             "Provider \"{}\" closed the sessions of user {user_id}",
             self.provider
@@ -886,12 +913,15 @@ async fn take_over(
     now: DateTime<Utc>,
 ) -> Result<(), AuthError> {
     user::Entity::update_many()
-        .col_expr(user::Column::PasswordHash, Expr::value(UNUSABLE_HASH))
+        .col_expr(
+            user::Column::PasswordHash,
+            query::Expr::value(UNUSABLE_HASH),
+        )
         .col_expr(
             user::Column::PendingEmail,
-            Expr::value(Option::<String>::None),
+            query::Expr::value(Option::<String>::None),
         )
-        .col_expr(user::Column::UpdatedAt, Expr::value(now))
+        .col_expr(user::Column::UpdatedAt, query::Expr::value(now))
         .filter(user::Column::Id.eq(user_id))
         .exec(txn)
         .await?;
@@ -900,8 +930,8 @@ async fn take_over(
         .exec(txn)
         .await?;
     user_token::Entity::update_many()
-        .col_expr(user_token::Column::ConsumedAt, Expr::value(now))
-        .col_expr(user_token::Column::UpdatedAt, Expr::value(now))
+        .col_expr(user_token::Column::ConsumedAt, query::Expr::value(now))
+        .col_expr(user_token::Column::UpdatedAt, query::Expr::value(now))
         .filter(user_token::Column::UserId.eq(user_id))
         .filter(user_token::Column::ConsumedAt.is_null())
         .exec(txn)
