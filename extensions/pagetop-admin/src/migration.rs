@@ -1,3 +1,3 @@
-//! Migraciones de base de datos de `pagetop-admin`.
+//! Migraciones de la tabla `settings`.
 
 pub(crate) mod m20260629_000001_create_settings;

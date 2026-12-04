@@ -30,7 +30,7 @@ impl DeclareAdminPages {
         self
     }
 
-    /// Despacha las acciones sobre la bolsa de páginas.
+    /// Despacha las acciones, que declaran sus páginas en `bag`.
     #[inline]
     pub(crate) fn dispatch(bag: &mut AdminPageBag) {
         dispatch_actions(|action: &Self| (action.f)(bag));

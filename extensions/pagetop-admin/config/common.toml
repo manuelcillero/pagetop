@@ -1,0 +1,7 @@
+# Configuración para las pruebas de este crate: base de datos SQLite en memoria.
+
+# Nueva en cada ejecución, con una sola conexión para que todas las consultas la compartan.
+[database]
+db_type       = "sqlite"
+db_name       = "admin-tests?mode=memory"
+max_pool_size = 1

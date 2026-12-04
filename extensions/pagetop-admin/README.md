@@ -34,9 +34,8 @@ administrador cambia desde el propio panel, con la aplicación en marcha.
   módulo `settings` para leerlos (`settings::get_or()` y compañía) y escribirlos desde código
   (`settings::set_all()`, en una sola transacción).
 - **La auditoría de los cambios.** Cada escritura se entrega, en su misma transacción, a los
-  auditores que declaran las extensiones con `DeclareSettingsAuditors` (ver `SettingsAuditor`):
-  la aplicación puede auditar quién cambió qué valor, y de cuál a cuál, sin que un cambio quede
-  sin registrar.
+  auditores de la aplicación (ver el módulo `db::audit` de `pagetop-seaorm`): la aplicación puede
+  auditar quién cambió qué valor, y de cuál a cuál, sin que un cambio quede sin registrar.
 - **El formulario** (`ConfigForm`), por si una página propia quiere mostrar el de un esquema.
 
 ## En qué se apoya

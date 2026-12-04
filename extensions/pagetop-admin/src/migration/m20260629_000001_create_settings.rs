@@ -12,20 +12,9 @@ impl MigrationTrait for Migration {
                     .table(Settings::Table)
                     .if_not_exists()
                     .col(string_len(Settings::Key, 190).primary_key())
-                    .col(string_len(Settings::Scope, 64))
                     .col(text(Settings::Value))
                     .col(timestamp(Settings::UpdatedAt).default(Expr::current_timestamp()))
                     .col(integer_null(Settings::UpdatedBy))
-                    .to_owned(),
-            )
-            .await?;
-
-        manager
-            .create_index(
-                Index::create()
-                    .name("idx_settings_scope")
-                    .table(Settings::Table)
-                    .col(Settings::Scope)
                     .to_owned(),
             )
             .await
@@ -42,7 +31,6 @@ impl MigrationTrait for Migration {
 enum Settings {
     Table,
     Key,
-    Scope,
     Value,
     UpdatedAt,
     UpdatedBy,

@@ -1,6 +1,6 @@
 use super::{AdminPage, AdminSection};
 
-/// Bolsa de secciones para [`DeclareAdminSections`].
+/// Secciones del panel declaradas por las extensiones. Ver [`DeclareAdminSections`].
 ///
 /// [`DeclareAdminSections`]: crate::base::action::admin::DeclareAdminSections
 pub struct AdminSectionBag {
@@ -14,7 +14,7 @@ impl AdminSectionBag {
     }
 }
 
-/// Bolsa de páginas para [`DeclareAdminPages`].
+/// Páginas del panel declaradas por las extensiones. Ver [`DeclareAdminPages`].
 ///
 /// [`DeclareAdminPages`]: crate::base::action::admin::DeclareAdminPages
 pub struct AdminPageBag {

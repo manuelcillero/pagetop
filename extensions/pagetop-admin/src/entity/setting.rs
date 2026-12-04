@@ -6,7 +6,6 @@ use pagetop_seaorm::db::*;
 pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub key: String,
-    pub scope: String,
     pub value: String,
     pub updated_at: DateTimeUtc,
     pub updated_by: Option<i32>,

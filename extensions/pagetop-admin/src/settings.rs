@@ -1,9 +1,10 @@
 //! Almacén de configuración persistente basado en `settings`.
 //!
 //! Proporciona una API async para leer y escribir valores JSON en la tabla `settings`. Toda
-//! escritura se hace en una transacción y se entrega a los auditores declarados con
-//! [`DeclareSettingsAuditors`](crate::action::DeclareSettingsAuditors), en esa misma
-//! transacción.
+//! escritura se hace en una transacción y se entrega en esa misma transacción a los auditores de la
+//! aplicación (ver [`pagetop_seaorm::db::audit`]): cada valor que cambia es un cambio de la entidad
+//! `settings`, identificado por su clave, con la acción `create`, `update` o `delete` y sus valores
+//! anterior y nuevo en la columna `value` (`null` si no existía o se elimina).
 
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
@@ -11,46 +12,50 @@ use pagetop_seaorm::db::*;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value as Json;
 
-use crate::action::auditors;
-use crate::entity::setting::{ActiveModel, Column, Entity};
+use crate::entity::setting::{ActiveModel, Entity};
 use crate::error::AdminError;
 
 // **< API pública >********************************************************************************
 
-/// Lee un valor persistido, devolviendo el `Default` del tipo si no existe.
+/// Lee el valor de la clave `key`.
+///
+/// Si no existe o no se puede leer (por un error de la base de datos o porque no es un `T`),
+/// devuelve el `Default` del tipo.
 pub async fn get<T: DeserializeOwned + Default>(key: &str) -> T {
     get_async(key).await.unwrap_or_default()
 }
 
-/// Lee un valor persistido, devolviendo `default` si no existe o hay error.
+/// Lee el valor de la clave `key`, o `default`.
+///
+/// Devuelve `default` si el valor no existe o no se puede leer, como [`get()`].
 pub async fn get_or<T: DeserializeOwned>(key: &str, default: T) -> T {
     get_async(key).await.unwrap_or(default)
 }
 
-/// Escribe un valor en la tabla `settings`, del ámbito `scope`, como cambio del usuario `user_id`.
+/// Escribe el valor de la clave `key`.
 ///
-/// Si la clave no existe se inserta; si existe y el valor cambia, se actualiza. Devuelve el error
-/// si no se puede guardar. Es [`set_all()`] con un solo valor.
+/// Lo escribe como cambio del usuario `user_id`: si la clave no existe se inserta, y si existe y el
+/// valor cambia, se actualiza. Devuelve el error si no se puede guardar. Es [`set_all()`] con un
+/// solo valor.
 pub async fn set<T: Serialize>(
     key: &str,
     value: &T,
-    scope: &str,
     user_id: Option<i32>,
 ) -> Result<(), AdminError> {
     let value = serde_json::to_value(value)?;
-    set_all(scope, user_id, vec![(key.to_owned(), value)]).await?;
+    set_all(vec![(key.to_owned(), value)], user_id).await?;
     Ok(())
 }
 
-/// Escribe varios valores del ámbito `scope` en una sola transacción: se guardan todos o ninguno.
+/// Escribe varios valores en una sola transacción.
 ///
-/// Sólo escribe los que cambian, y entrega esos cambios a los auditores (ver [`SettingsAuditor`])
-/// dentro de la misma transacción: si un auditor falla, no se guarda nada. Devuelve cuántos
-/// valores han cambiado.
+/// Escribe los pares `(clave, valor)` de `values` como cambios del usuario `user_id`, y se guardan
+/// todos o ninguno. Sólo escribe los que cambian, y entrega esos cambios a los auditores (ver
+/// [`pagetop_seaorm::db::audit`]) dentro de la misma transacción: si un auditor falla, no se guarda
+/// nada. Devuelve cuántos valores han cambiado.
 pub async fn set_all(
-    scope: &str,
-    user_id: Option<i32>,
     values: Vec<(String, Json)>,
+    user_id: Option<i32>,
 ) -> Result<usize, AdminError> {
     let txn = dbconn().begin().await?;
     let mut changes = Vec::new();
@@ -62,107 +67,42 @@ pub async fn set_all(
         }
         let model = ActiveModel {
             key: ActiveValue::Set(key.clone()),
-            scope: ActiveValue::Set(scope.to_owned()),
             value: ActiveValue::Set(serde_json::to_string(&new)?),
             updated_at: ActiveValue::Set(Utc::now()),
             updated_by: ActiveValue::Set(user_id),
         };
-        if current.is_some() {
+        let action = if current.is_some() {
             model.update(&txn).await?;
+            audit::AuditAction::Update
         } else {
             model.insert(&txn).await?;
-        }
-        changes.push(SettingChange { key, old, new });
+            audit::AuditAction::Create
+        };
+        changes.push(setting_change(key, action, old, new));
     }
     let count = changes.len();
-    audit(&txn, scope, user_id, changes).await?;
+    audit::deliver(&txn, user_id, changes).await?;
     txn.commit().await?;
     Ok(count)
 }
 
-/// Elimina una entrada de `settings` por clave, como cambio del usuario `user_id`, y entrega el
-/// cambio a los auditores. Devuelve el error si no se puede eliminar.
+/// Elimina el valor de la clave `key`.
+///
+/// Lo elimina como cambio del usuario `user_id` y entrega el cambio a los auditores en la misma
+/// transacción. Si la clave no existe, no hace nada. Devuelve el error si no se puede eliminar.
 pub async fn delete(key: &str, user_id: Option<i32>) -> Result<(), AdminError> {
     let txn = dbconn().begin().await?;
     if let Some(current) = find_locked(&txn, key).await? {
         Entity::delete_by_id(key).exec(&txn).await?;
-        let change = SettingChange {
-            key: key.to_owned(),
-            old: stored_value(&current),
-            new: Json::Null,
-        };
-        audit(&txn, &current.scope, user_id, vec![change]).await?;
+        let change = setting_change(
+            key.to_owned(),
+            audit::AuditAction::Delete,
+            stored_value(&current),
+            Json::Null,
+        );
+        audit::deliver(&txn, user_id, vec![change]).await?;
     }
     txn.commit().await?;
-    Ok(())
-}
-
-/// Devuelve todos los pares `(key, value_json)` de un `scope` dado.
-pub async fn list_scope(scope: &str) -> Vec<(String, String)> {
-    list_scope_async(scope).await.unwrap_or_default()
-}
-
-// **< Auditoría de los cambios >*******************************************************************
-
-/// Un valor que cambia: su clave y sus valores anterior y nuevo, en JSON (`null` si no existía o
-/// se elimina). Ver [`SettingsAuditor`].
-#[derive(Clone, Debug, PartialEq)]
-pub struct SettingChange {
-    /// Clave completa (`"{scope}.{campo}"`).
-    pub key: String,
-    /// Valor anterior.
-    pub old: Json,
-    /// Valor nuevo.
-    pub new: Json,
-}
-
-/// Los cambios de una misma operación, hechos por el mismo usuario en el mismo ámbito y en la misma
-/// transacción. Ver [`SettingsAuditor`].
-#[derive(Debug)]
-pub struct SettingChangeSet<'a> {
-    /// Ámbito de los valores.
-    pub scope: &'a str,
-    /// Usuario que hace los cambios (`None` si no hay ninguno identificado).
-    pub user_id: Option<i32>,
-    /// Los cambios, en el orden en que se hacen.
-    pub changes: Vec<SettingChange>,
-}
-
-/// Registra los cambios de los ajustes, normalmente en una pista de auditoría de la aplicación.
-///
-/// `pagetop-admin` no guarda por sí mismo quién cambió qué: cada escritura ([`set_all()`],
-/// [`set()`], [`delete()`] y el envío de un formulario de ajustes) se entrega a los auditores
-/// declarados con [`DeclareSettingsAuditors`](crate::action::DeclareSettingsAuditors), **dentro
-/// de la misma transacción** que el cambio. Si un auditor falla, el cambio se deshace: no hay
-/// cambios sin registrar.
-#[async_trait]
-pub trait SettingsAuditor: Send + Sync {
-    /// Registra los cambios de una operación en la transacción `txn`.
-    async fn audit(
-        &self,
-        txn: &DatabaseTransaction,
-        changes: &SettingChangeSet<'_>,
-    ) -> Result<(), DbErr>;
-}
-
-// Entrega los cambios de una operación a los auditores, en su transacción.
-async fn audit(
-    txn: &DatabaseTransaction,
-    scope: &str,
-    user_id: Option<i32>,
-    changes: Vec<SettingChange>,
-) -> Result<(), DbErr> {
-    if changes.is_empty() {
-        return Ok(());
-    }
-    let set = SettingChangeSet {
-        scope,
-        user_id,
-        changes,
-    };
-    for auditor in auditors() {
-        auditor.audit(txn, &set).await?;
-    }
     Ok(())
 }
 
@@ -178,25 +118,21 @@ async fn find_locked(
     Entity::find_by_id(key).lock_exclusive().one(txn).await
 }
 
+// El cambio del valor `key` para los auditores: un cambio de la columna `value` de la fila de
+// `settings` que identifica su clave.
+fn setting_change(key: String, action: audit::AuditAction, old: Json, new: Json) -> audit::Change {
+    audit::Change::new("settings", key, action)
+        .with_fields(vec![audit::FieldChange::new("value", old, new)])
+}
+
 // El valor guardado en una fila, o `null` si no es JSON válido.
 fn stored_value(model: &crate::entity::setting::Model) -> Json {
     serde_json::from_str(&model.value).unwrap_or(Json::Null)
 }
 
-async fn get_async<T: DeserializeOwned>(key: &str) -> Result<T, AdminError> {
-    let model = Entity::find_by_id(key)
-        .one(dbconn())
-        .await?
-        .ok_or_else(|| AdminError::NotFound(key.to_owned()))?;
-    Ok(serde_json::from_str(&model.value)?)
-}
-
-async fn list_scope_async(scope: &str) -> Result<Vec<(String, String)>, AdminError> {
-    let rows = Entity::find()
-        .filter(Column::Scope.eq(scope))
-        .all(dbconn())
-        .await?;
-    Ok(rows.into_iter().map(|m| (m.key, m.value)).collect())
+async fn get_async<T: DeserializeOwned>(key: &str) -> Option<T> {
+    let model = Entity::find_by_id(key).one(dbconn()).await.ok().flatten()?;
+    serde_json::from_str(&model.value).ok()
 }
 
 // **< Tipos de esquema >***************************************************************************
@@ -217,7 +153,7 @@ pub enum SettingFieldType {
 /// Definición de un campo dentro de un [`SettingsSchema`].
 #[derive(Clone, Debug, Getters)]
 pub struct SettingField {
-    /// Devuelve el nombre del campo (clave dentro del scope, p. ej. `"site_name"`).
+    /// Devuelve el nombre del campo (clave dentro del ámbito, p. ej. `"site_name"`).
     name: String,
     /// Devuelve la etiqueta visible en el formulario.
     label: Lc,
@@ -351,7 +287,7 @@ impl SettingField {
     }
 }
 
-/// Esquema de formulario de configuración: describe un grupo de ajustes en un scope.
+/// Esquema de formulario de configuración: describe un grupo de ajustes en un ámbito.
 #[derive(Clone, Debug, Getters)]
 pub struct SettingsSchema {
     /// Devuelve el identificador del grupo (prefijo de las claves en `settings`).

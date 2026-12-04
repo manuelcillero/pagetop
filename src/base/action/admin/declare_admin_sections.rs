@@ -40,7 +40,7 @@ impl DeclareAdminSections {
         self
     }
 
-    /// Despacha las acciones sobre la bolsa de secciones.
+    /// Despacha las acciones, que declaran sus secciones en `bag`.
     #[inline]
     pub(crate) fn dispatch(bag: &mut AdminSectionBag) {
         dispatch_actions(|action: &Self| (action.f)(bag));

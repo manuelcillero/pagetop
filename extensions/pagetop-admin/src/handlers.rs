@@ -54,7 +54,7 @@ pub async fn config_form_post(
                 .into_iter()
                 .map(|(key, value)| (key, Json::String(value)))
                 .collect();
-            match settings::set_all(schema.scope(), user_id, values).await {
+            match settings::set_all(values, user_id).await {
                 Ok(_) => (MessageLevel::Info, t("config-saved-ok")),
                 Err(error) => {
                     trace::error!(

@@ -1,12 +1,11 @@
-//! Acciones de `pagetop-admin`: páginas de ajustes que pinta y guarda por sí solo, y auditores
-//! de los cambios de los ajustes.
+//! Acciones para declarar páginas de ajustes que se pintan y se guardan sin código propio.
 
 use pagetop::prelude::*;
 
 use std::collections::BTreeMap;
-use std::sync::{LazyLock, OnceLock};
+use std::sync::OnceLock;
 
-use crate::settings::{SettingsAuditor, SettingsSchema};
+use crate::settings::SettingsSchema;
 
 // **< ConfigFormPage >*****************************************************************************
 
@@ -23,7 +22,7 @@ pub struct ConfigFormPage {
     pub schema: SettingsSchema,
 }
 
-/// Bolsa de páginas de ajustes para [`DeclareConfigForms`].
+/// Páginas de ajustes declaradas por las extensiones. Ver [`DeclareConfigForms`].
 pub struct ConfigFormBag {
     forms: Vec<ConfigFormPage>,
 }
@@ -40,7 +39,9 @@ impl ConfigFormBag {
 /// Tipo de función para declarar páginas de ajustes.
 pub type FnActionDeclareConfigForms = fn(bag: &mut ConfigFormBag);
 
-/// Acción para declarar páginas de ajustes que gestiona `pagetop-admin` (ver [`ConfigFormPage`]).
+/// Acción para declarar páginas de ajustes. Ver [`ConfigFormPage`].
+///
+/// `pagetop-admin` gestiona cada página: monta su ruta, pinta su formulario y guarda sus valores.
 ///
 /// # Ejemplo
 ///
@@ -117,90 +118,4 @@ pub(crate) fn declare_config_form_pages(bag: &mut AdminPageBag) {
 pub(crate) fn config_forms() -> &'static BTreeMap<String, SettingsSchema> {
     static EMPTY: BTreeMap<String, SettingsSchema> = BTreeMap::new();
     CONFIG_FORMS.get().unwrap_or(&EMPTY)
-}
-
-// **< DeclareSettingsAuditors >********************************************************************
-
-/// Tipo de función que declara auditores de cambios en un [`AuditorBag`].
-pub type FnActionDeclareSettingsAuditors = fn(bag: &mut AuditorBag);
-
-/// Auditores de los cambios de los ajustes declarados por las extensiones. Ver
-/// [`DeclareSettingsAuditors`].
-#[derive(AutoDefault)]
-pub struct AuditorBag {
-    auditors: Vec<&'static dyn SettingsAuditor>,
-}
-
-impl AuditorBag {
-    /// Añade un auditor.
-    pub fn add(&mut self, auditor: &'static dyn SettingsAuditor) {
-        self.auditors.push(auditor);
-    }
-}
-
-/// Acción para declarar los auditores de los cambios de los ajustes, normalmente la pista de
-/// auditoría de la aplicación. Ver [`SettingsAuditor`].
-///
-/// # Ejemplo
-///
-/// ```rust,no_run
-/// use pagetop::prelude::*;
-/// use pagetop_admin::prelude::*;
-/// use pagetop_seaorm::db::*;
-///
-/// struct AuditLog;
-///
-/// #[async_trait]
-/// impl SettingsAuditor for AuditLog {
-///     async fn audit(
-///         &self,
-///         txn: &DatabaseTransaction,
-///         set: &SettingChangeSet<'_>,
-///     ) -> Result<(), DbErr> {
-///         // Inserta una fila por cambio en la tabla de auditoría, con `txn`...
-///         Ok(())
-///     }
-/// }
-///
-/// fn declare_auditors(bag: &mut AuditorBag) {
-///     bag.add(&AuditLog);
-/// }
-///
-/// // En Extension::actions():
-/// // actions![DeclareSettingsAuditors::new(declare_auditors)]
-/// ```
-pub struct DeclareSettingsAuditors {
-    f: FnActionDeclareSettingsAuditors,
-    weight: Weight,
-}
-
-impl ActionDispatcher for DeclareSettingsAuditors {
-    fn weight(&self) -> Weight {
-        self.weight
-    }
-}
-
-impl DeclareSettingsAuditors {
-    /// Registra una función que declara auditores de cambios.
-    pub fn new(f: FnActionDeclareSettingsAuditors) -> Self {
-        DeclareSettingsAuditors { f, weight: 0 }
-    }
-
-    /// Opcional. Las acciones de menor peso se aplican antes. Se pueden usar valores negativos.
-    pub fn with_weight(mut self, value: Weight) -> Self {
-        self.weight = value;
-        self
-    }
-}
-
-// Auditores declarados por todas las extensiones, recogidos la primera vez que se guarda un
-// valor, cuando las acciones ya están publicadas.
-static AUDITORS: LazyLock<Vec<&'static dyn SettingsAuditor>> = LazyLock::new(|| {
-    let mut bag = AuditorBag::default();
-    dispatch_actions(|action: &DeclareSettingsAuditors| (action.f)(&mut bag));
-    bag.auditors
-});
-
-pub(crate) fn auditors() -> &'static [&'static dyn SettingsAuditor] {
-    &AUDITORS
 }
