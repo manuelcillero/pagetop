@@ -5,6 +5,7 @@ use pagetop::prelude::*;
 use pagetop_htmx::hx_table::sort_link;
 use pagetop_htmx::prelude::*;
 use pagetop_htmx::{hx, hx_confirm, hx_filter, hx_pager};
+use pagetop_seaorm::db::*;
 
 use serde::Deserialize;
 use serde_json::Value as Json;
@@ -914,7 +915,7 @@ async fn form_page(
         buttons = buttons.with_child(Button::cancel(list));
     }
     if let FormMode::Edit { id, .. } | FormMode::View { id } = mode
-        && service::has_auditors()
+        && audit::history_source().is_some()
     {
         buttons = buttons.with_child(
             Button::anchor(t("btn-history"), record_path(catalog, id, "history"))
@@ -1075,6 +1076,11 @@ pub(crate) async fn edit_post(
 
 // **< Historial >**********************************************************************************
 
+// Etiqueta de la acción de una entrada del historial.
+fn action_label(action: audit::AuditAction) -> Lc {
+    Lc::t(util::join!("action-", action.as_str()), &LOCALES_CATALOG)
+}
+
 // Valor de una columna en el historial, que se traduce al idioma de quien lo consulta.
 fn history_value(catalog: &Catalog, column: &str, value: &Json, cx: &Context) -> Lc {
     let kind = catalog.field(column).map(Field::kind);
@@ -1117,17 +1123,19 @@ pub(crate) async fn history_get(
     request: HttpRequest,
     id: i32,
 ) -> Result<Response, ErrorPage> {
+    // Sin fuente del historial declarada, no hay historial que mostrar.
+    let Some(source) = audit::history_source() else {
+        return Err(ErrorPage::NotFound(request));
+    };
     let record = match service::find(catalog, id).await {
         Ok(record) => record,
         Err(CatalogError::NotFound) => return Err(ErrorPage::NotFound(request)),
         Err(err) => return Err(internal_error(&request, err)),
     };
-    let Some(entries) = service::history(catalog, id)
+    let entries = source
+        .history(catalog.table(), &id.to_string())
         .await
-        .map_err(|e| internal_error(&request, e))?
-    else {
-        return Err(ErrorPage::NotFound(request));
-    };
+        .map_err(|e| internal_error(&request, e))?;
 
     let page = Page::admin(request);
     let mut table = Table::new()
@@ -1138,19 +1146,19 @@ pub(crate) async fn history_get(
         .with_column(t("col-changes"))
         .with_empty(t("empty-history"));
     for entry in &entries {
-        let when = page.format_datetime(entry.at, DateFormat::Medium, TimeFormat::Short);
+        let when = page.format_datetime(entry.at(), DateFormat::Medium, TimeFormat::Short);
         let changes: Vec<(Lc, Lc, Lc)> = entry
-            .fields
+            .fields()
             .iter()
             .map(|c| {
                 (
-                    column_label(catalog, &c.column),
-                    history_value(catalog, &c.column, &c.old, page.context()),
-                    history_value(catalog, &c.column, &c.new, page.context()),
+                    column_label(catalog, c.column()),
+                    history_value(catalog, c.column(), c.before(), page.context()),
+                    history_value(catalog, c.column(), c.after(), page.context()),
                 )
             })
             .collect();
-        let comment = entry.comment.clone();
+        let comment = entry.comment().map(str::to_owned);
         let changes = Html::with(move |cx| {
             html! {
                 @if !changes.is_empty() {
@@ -1168,8 +1176,8 @@ pub(crate) async fn history_get(
         table = table.with_row(
             table::Row::new()
                 .with_cell(when)
-                .with_cell(entry.user.clone().unwrap_or_else(|| "-".to_owned()))
-                .with_cell(entry.action.label())
+                .with_cell(entry.user().unwrap_or("-").to_owned())
+                .with_cell(action_label(entry.action()))
                 .with_cell(table::Cell::new(changes)),
         );
     }
@@ -1196,7 +1204,7 @@ pub(crate) async fn history_get(
 
 // **< CSV >****************************************************************************************
 
-/// GET {catálogo}/export.csv - Los registros que cumplen el filtro del listado, en su orden, en CSV.
+/// GET {catálogo}/export.csv - En CSV, los registros que pasan el filtro del listado, en su orden.
 pub(crate) async fn export_get(
     catalog: &'static Catalog,
     request: HttpRequest,

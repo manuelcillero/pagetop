@@ -4,9 +4,11 @@ use pagetop_seaorm::db::*;
 use crate::catalog::Field;
 use crate::record::FieldValue;
 
-/// Grupo de columnas propias de un catálogo que se piden y se comprueban juntas con un componente
-/// de otra extensión, como una dirección (calle, país, código postal, municipio...) o una zona
-/// horaria con su lista propia. Se añade con [`Catalog::with_group()`](crate::Catalog::with_group).
+/// Grupo de columnas propias de un catálogo.
+///
+/// Sus columnas se piden y se comprueban juntas con un componente de otra extensión, como una
+/// dirección (calle, país, código postal, municipio...) o una zona horaria con su lista propia. Se
+/// añade con [`Catalog::with_group()`](crate::Catalog::with_group).
 ///
 /// Las columnas del grupo son campos más del catálogo ([`fields()`](Self::fields)): se guardan,
 /// se muestran en el listado, se exportan e importan en CSV y se registran en el historial como

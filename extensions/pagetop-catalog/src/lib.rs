@@ -46,9 +46,12 @@ genera el resto:
   foráneas de la base de datos también frente a extensiones que el catálogo no conoce.
 - **Salvaguardas** ([`DeclareDeactivationGuards`]): reglas de otras extensiones que impiden
   desactivar o borrar un registro mientras se usa.
-- **Auditoría de los cambios** ([`DeclareCatalogAuditors`]): cada cambio, con quién lo hizo y qué
-  columnas cambiaron, se entrega a la aplicación dentro de la misma transacción, para su pista de
-  auditoría, y el historial de cada registro se muestra en el panel.
+- **Auditoría de los cambios** ([`pagetop_seaorm::db::audit`]): cada alta, modificación,
+  desactivación, reactivación, borrado o importación se entrega a los auditores de la aplicación
+  dentro de su misma transacción, con quién la hizo y qué columnas cambiaron (en un borrado, los
+  valores que tenía). La entidad es la tabla del catálogo; la clave, el `id` del registro; y el
+  código, el suyo (o su nombre, si el catálogo no tiene código). Si la aplicación declara también
+  una fuente del historial, cada registro muestra el suyo en el panel.
 - **Permisos**: uno para consultar el catálogo y otro para gestionarlo, declarados en el catálogo
   de permisos de PageTop (`<prefijo>:view_<catálogo>` y `<prefijo>:manage_<catálogo>`).
 - **Traducciones** del nombre a los idiomas de la aplicación, si el catálogo las admite.
@@ -181,16 +184,12 @@ mod group;
 pub use group::FieldGroup;
 
 mod record;
-pub use record::{
-    CatalogAuditor, Change, ChangeAction, ChangeSet, FieldChange, FieldValue, HistoryEntry, Record,
-    localized,
-};
+pub use record::{FieldValue, Record, localized};
 
 mod declare;
 pub use declare::{
-    AuditorBag, CatalogBag, DeclareCatalogAuditors, DeclareCatalogs, DeclareDeactivationGuards,
-    FnDeclareAuditors, FnDeclareCatalogs, FnDeclareGuards, Guard, GuardBag, GuardResult, catalog,
-    catalogs,
+    CatalogBag, DeclareCatalogs, DeclareDeactivationGuards, FnDeclareCatalogs, FnDeclareGuards,
+    Guard, GuardBag, GuardResult, catalog, catalogs,
 };
 
 mod handlers;

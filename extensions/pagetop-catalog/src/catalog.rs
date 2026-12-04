@@ -6,22 +6,28 @@ use crate::record::Record;
 
 use std::fmt;
 
-/// Función que valida un registro antes de guardarlo. Devuelve el mensaje para el usuario si no es
-/// válido. Ver [`Catalog::with_validator()`].
+/// Función que valida un registro antes de guardarlo.
+///
+/// Devuelve el mensaje para el usuario si no es válido. Ver [`Catalog::with_validator()`].
 pub type FnValidate = fn(record: &Record) -> Result<(), Lc>;
 
-/// Función que compone el nombre con el que se identifica un registro a partir de su nombre y del
-/// nombre del registro al que se refiere su calificador. Ver [`Catalog::with_qualifier()`].
+/// Función que compone el nombre con el que se identifica un registro.
+///
+/// Lo compone a partir de su nombre y del nombre del registro al que se refiere su calificador. Ver
+/// [`Catalog::with_qualifier()`].
 pub type FnQualify = fn(name: &str, qualifier: &str) -> String;
 
 // **< Catalog >************************************************************************************
 
-/// Definición de un catálogo: una tabla con las columnas comunes (ver [`catalog_table()`]) y las
-/// propias que describen sus [`Field`].
+/// Definición de un catálogo.
 ///
-/// A partir de ella, la extensión genera la administración del catálogo en el panel: el listado
-/// con búsqueda, filtro y orden, el alta, la edición, la desactivación, el borrado protegido y el
-/// historial, y sus dos permisos, uno para consultarlo y otro para gestionarlo (ver
+/// Un catálogo es una tabla con las columnas comunes (ver [`catalog_table()`]) y las propias que
+/// describen sus [`Field`].
+///
+/// A partir de esta definición, la extensión genera la administración del catálogo en el panel: el
+/// listado con búsqueda, filtro y orden, el alta, la edición, la desactivación, el borrado
+/// protegido y el historial (si la aplicación lo ofrece, ver [`pagetop_seaorm::db::audit`]), y sus
+/// dos permisos, uno para consultarlo y otro para gestionarlo (ver
 /// [`view_permission()`](Self::view_permission)). Se declara con
 /// [`DeclareCatalogs`](crate::DeclareCatalogs).
 ///
@@ -254,9 +260,9 @@ impl Catalog {
         self
     }
 
-    /// Establece un texto de ayuda al principio del formulario de alta y edición, que explica lo que
-    /// contiene el catálogo o cómo rellenarlo (la descripción, en cambio, se muestra en la página
-    /// de su sección del panel).
+    /// Establece un texto de ayuda al principio del formulario de alta y edición, que explica lo
+    /// que contiene el catálogo o cómo rellenarlo (la descripción, en cambio, se muestra en la
+    /// página de su sección del panel).
     pub fn with_form_help(mut self, help: Lc) -> Self {
         self.form_help = help;
         self
@@ -470,8 +476,9 @@ pub enum FieldKind {
     Reference(&'static str),
 }
 
-/// Columna propia de un catálogo, con lo necesario para pedirla en el formulario, mostrarla en el
-/// listado y validarla.
+/// Columna propia de un catálogo.
+///
+/// Reúne lo necesario para pedirla en el formulario, mostrarla en el listado y validarla.
 ///
 /// Un campo opcional vacío se guarda como `NULL`, así que su columna debe admitirlo. Uno de tipo
 /// [`FieldKind::Boolean`] nunca está vacío.

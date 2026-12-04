@@ -10,14 +10,14 @@
 
 use pagetop::prelude::*;
 use pagetop_catalog::{
-    AuditorBag, Catalog, CatalogAuditor, CatalogBag, ChangeAction, ChangeSet,
-    DeclareCatalogAuditors, DeclareCatalogs, DeclareDeactivationGuards, Field, FieldGroup,
-    FieldValue, Guard, GuardBag, GuardResult, HistoryEntry,
+    Catalog, CatalogBag, DeclareCatalogs, DeclareDeactivationGuards, Field, FieldGroup, FieldValue,
+    Guard, GuardBag, GuardResult,
 };
 use pagetop_seaorm::db::*;
 use pagetop_seaorm::install_migrations;
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 // **< Test application >***************************************************************************
 
@@ -294,56 +294,62 @@ fn declare_catalogs(bag: &mut CatalogBag) {
     );
 }
 
-// Changes recorded, as "<catalog> <action> <code> <columns>", and the history entries.
+// Changes recorded, as "<table> <action> <code> <columns>", and the history entries by table and
+// record id.
 static CHANGES: Mutex<Vec<String>> = Mutex::new(Vec::new());
-static HISTORY: Mutex<Vec<(String, i32, HistoryEntry)>> = Mutex::new(Vec::new());
+static HISTORY: Mutex<Vec<(String, String, audit::HistoryEntry)>> = Mutex::new(Vec::new());
+
+// Whether the auditor fails, as when the audit trail cannot be written.
+static FAIL: AtomicBool = AtomicBool::new(false);
 
 struct MemoryAuditor;
 
 #[async_trait]
-impl CatalogAuditor for MemoryAuditor {
-    async fn audit(&self, _txn: &DatabaseTransaction, set: &ChangeSet<'_>) -> Result<(), DbErr> {
-        for change in &set.changes {
-            let columns: Vec<&str> = change.fields.iter().map(|f| f.column.as_str()).collect();
+impl audit::Auditor for MemoryAuditor {
+    async fn audit(&self, _txn: &DatabaseTransaction, set: &audit::ChangeSet) -> Result<(), DbErr> {
+        if FAIL.load(Ordering::Relaxed) {
+            return Err(DbErr::Custom("audit trail unavailable".to_owned()));
+        }
+        for change in set.changes() {
+            let columns: Vec<&str> = change.fields().iter().map(|f| f.column()).collect();
             CHANGES.lock().unwrap().push(format!(
                 "{} {} {} {}",
-                set.catalog.name(),
-                change.action.as_str(),
-                change.code,
+                change.entity(),
+                change.action().as_str(),
+                change.code().unwrap_or_default(),
                 columns.join(",")
             ));
             HISTORY.lock().unwrap().push((
-                set.catalog.name().to_owned(),
-                change.record_id,
-                HistoryEntry {
-                    at: Utc::now(),
-                    user: Some("tester".to_owned()),
-                    action: change.action,
-                    fields: change.fields.clone(),
-                    comment: None,
-                },
+                change.entity().to_owned(),
+                change.id().to_owned(),
+                audit::HistoryEntry::new(Utc::now(), change.action())
+                    .with_user("tester".to_owned())
+                    .with_fields(change.fields().to_vec()),
             ));
         }
         Ok(())
     }
+}
 
-    async fn history(
-        &self,
-        catalog: &Catalog,
-        record_id: i32,
-    ) -> Result<Option<Vec<HistoryEntry>>, DbErr> {
+#[async_trait]
+impl audit::HistorySource for MemoryAuditor {
+    async fn history(&self, entity: &str, id: &str) -> Result<Vec<audit::HistoryEntry>, DbErr> {
         let history = HISTORY.lock().unwrap();
-        let mut entries: Vec<HistoryEntry> = history
+        let mut entries: Vec<audit::HistoryEntry> = history
             .iter()
-            .filter(|(name, id, _)| name == catalog.name() && *id == record_id)
+            .filter(|(table, record, _)| table == entity && record == id)
             .map(|(_, _, entry)| entry.clone())
             .collect();
         entries.reverse();
-        Ok(Some(entries))
+        Ok(entries)
     }
 }
 
-fn declare_auditors(bag: &mut AuditorBag) {
+fn declare_auditors(bag: &mut audit::AuditorBag) {
+    bag.add(&MemoryAuditor);
+}
+
+fn declare_history_sources(bag: &mut audit::HistorySourceBag) {
     bag.add(&MemoryAuditor);
 }
 
@@ -383,7 +389,8 @@ impl Extension for TestApp {
             action::admin::DeclareAdminSections::new(declare_sections),
             action::auth::CheckPermission::new(check_permission),
             DeclareCatalogs::new(declare_catalogs),
-            DeclareCatalogAuditors::new(declare_auditors),
+            audit::DeclareAuditors::new(declare_auditors),
+            audit::DeclareHistorySources::new(declare_history_sources),
             DeclareDeactivationGuards::new(declare_guards),
         ]
     }
@@ -568,6 +575,7 @@ async fn catalog_administration() {
     choices_dates_and_groups_are_stored(&client).await;
     a_hierarchy_refuses_cycles_and_other_scopes(&client).await;
     random_changes_keep_the_tree_valid(&client).await;
+    a_failing_auditor_undoes_every_write(&client).await;
 }
 
 async fn permissions_are_derived_from_the_catalog(client: &Client) {
@@ -807,6 +815,7 @@ async fn deactivation_hides_and_guards_refuse(client: &Client) {
         .htmx_post(&format!("/admin/tests/colors/{id}/reactivate"), "manager")
         .await;
     assert!(reply.body.contains("The record has been reactivated."));
+    assert!(changes().contains(&"colors reactivate SKY is_active".to_owned()));
 
     // A guard refuses to deactivate it, with its reason.
     *LOCKED_ID.lock().unwrap() = id;
@@ -853,7 +862,19 @@ async fn deletion_is_protected(client: &Client) {
         .htmx_post(&format!("/admin/tests/families/{cold}/delete"), "manager")
         .await;
     assert!(reply.body.contains("The record has been deleted."));
-    assert!(changes().contains(&"families delete COLD ".to_owned()));
+    assert!(changes().contains(&"families delete COLD code,name,weight,is_active".to_owned()));
+    // The deletion keeps what the record had, also that it was active: each value, and `null` as
+    // the new one.
+    let history = HISTORY.lock().unwrap();
+    let (_, _, deleted) = history
+        .iter()
+        .rfind(|(table, _, entry)| {
+            table == "families" && entry.action() == audit::AuditAction::Delete
+        })
+        .unwrap();
+    assert_eq!(deleted.fields()[0].before(), "COLD");
+    assert_eq!(deleted.fields()[3].before(), true);
+    assert!(deleted.fields().iter().all(|f| f.after().is_null()));
 }
 
 async fn viewers_only_view(client: &Client) {
@@ -883,6 +904,18 @@ async fn viewers_only_view(client: &Client) {
 
 async fn the_history_lists_the_changes(client: &Client) {
     let id = id_of(client, "/admin/tests/colors", "BLUE").await;
+    // With a history source declared, the form of the record links to its history.
+    let reply = client
+        .get(&format!("/admin/tests/colors/{id}/edit"), "manager")
+        .await;
+    assert!(
+        reply
+            .body
+            .contains(&format!("/admin/tests/colors/{id}/history")),
+        "{}",
+        reply.body
+    );
+
     let reply = client
         .get(&format!("/admin/tests/colors/{id}/history"), "viewer")
         .await;
@@ -893,10 +926,13 @@ async fn the_history_lists_the_changes(client: &Client) {
         .lock()
         .unwrap()
         .iter()
-        .filter(|(c, i, _)| c == "colors" && *i == id)
-        .map(|(_, _, e)| e.action)
+        .filter(|(c, i, _)| c == "colors" && *i == id.to_string())
+        .map(|(_, _, e)| e.action())
         .collect();
-    assert_eq!(entries, [ChangeAction::Create, ChangeAction::Update]);
+    assert_eq!(
+        entries,
+        [audit::AuditAction::Create, audit::AuditAction::Update]
+    );
 
     // The values are translated into the language of the request, not the default one.
     let red = id_of(client, "/admin/tests/colors", "RED").await;
@@ -1714,4 +1750,73 @@ async fn random_changes_keep_the_tree_valid(client: &Client) {
     }
     // Every kind of change was accepted at least once, so the run checked something.
     assert!(accepted.iter().all(|n| *n > 0), "accepted: {accepted:?}");
+}
+
+// A failing auditor undoes every write (create, edit, deactivation, deletion and import), and its
+// error does not reach the page.
+async fn a_failing_auditor_undoes_every_write(client: &Client) {
+    let families = "/admin/tests/families";
+    let reply = client
+        .post(
+            &format!("{families}/new"),
+            &[("code", "SPARE"), ("name", "Spare")],
+            "manager",
+        )
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    let spare = id_of(client, families, "SPARE").await;
+    let edit = format!("{families}/{spare}/edit");
+    let version = version_of(client, &edit).await;
+    let before = changes().len();
+
+    FAIL.store(true, Ordering::Relaxed);
+    let replies = [
+        client
+            .post(
+                &format!("{families}/new"),
+                &[("code", "LOST"), ("name", "Lost")],
+                "manager",
+            )
+            .await,
+        client
+            .post(
+                &edit,
+                &[("name", "Lost"), ("row_version", version.as_str())],
+                "manager",
+            )
+            .await,
+        client
+            .htmx_post(&format!("{families}/{spare}/deactivate"), "manager")
+            .await,
+        client
+            .htmx_post(&format!("{families}/{spare}/delete"), "manager")
+            .await,
+        client
+            .confirm(
+                &format!("{families}/import/confirm"),
+                "code,name\nSPARE,Lost\nLOST,Lost\n",
+            )
+            .await,
+    ];
+    FAIL.store(false, Ordering::Relaxed);
+
+    for reply in &replies {
+        assert_eq!(
+            reply.status,
+            Status::INTERNAL_SERVER_ERROR,
+            "{}",
+            reply.body
+        );
+        assert!(!reply.body.contains("unavailable"), "{}", reply.body);
+    }
+    assert_eq!(changes().len(), before);
+    // Nothing was written: the record is still active, with its name and version, and there is
+    // no new one.
+    let active = client.get(&format!("{families}?q=SPARE"), "manager").await;
+    assert!(active.body.contains("Spare"), "{}", active.body);
+    assert_eq!(version_of(client, &edit).await, version);
+    let lost = client
+        .get(&format!("{families}?status=all&q=LOST"), "manager")
+        .await;
+    assert!(lost.body.contains("There are no records."), "{}", lost.body);
 }

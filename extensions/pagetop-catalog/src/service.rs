@@ -9,8 +9,8 @@ use serde_json::Value as Json;
 use std::collections::{BTreeMap, HashMap};
 
 use crate::catalog::{Catalog, FieldKind};
-use crate::declare::{REGISTRY, catalog as find_catalog, guard_reasons};
-use crate::record::{Change, ChangeAction, ChangeSet, FieldChange, FieldValue, Record};
+use crate::declare::{catalog as find_catalog, guard_reasons};
+use crate::record::{FieldValue, Record};
 use crate::schema::{
     CODE, CREATED_AT, ID, IS_ACTIVE, NAME, NAME_I18N, NAME_MAX_LEN, ROW_VERSION, UPDATED_AT,
     UPDATED_BY, WEIGHT,
@@ -1072,14 +1072,19 @@ fn duplicate_message(catalog: &Catalog, columns: &[&str]) -> Lc {
     message.with_number("count", columns.len().min(3) as u32)
 }
 
-// Lo que identifica un registro en el historial y en la auditoría: su código o, sin código, su
-// nombre.
-fn record_key(catalog: &Catalog, code: &str, name: &str) -> String {
-    if catalog.has_code() {
-        code.to_owned()
-    } else {
-        name.to_owned()
-    }
+// El cambio del registro `id` para los auditores. Lo identifica en la auditoría su código o, sin
+// código, su nombre.
+fn record_change(
+    catalog: &Catalog,
+    id: i32,
+    code: &str,
+    name: &str,
+    action: audit::AuditAction,
+    fields: Vec<audit::FieldChange>,
+) -> audit::Change {
+    audit::Change::new(catalog.table(), id.to_string(), action)
+        .with_code(if catalog.has_code() { code } else { name }.to_owned())
+        .with_fields(fields)
 }
 
 // **< Escritura >**********************************************************************************
@@ -1103,15 +1108,11 @@ fn sql_value(value: &FieldValue) -> query::SimpleExpr {
 }
 
 // Columnas que cambian entre dos versiones de un registro (de `None`, un alta).
-fn diff(catalog: &Catalog, old: Option<&Input>, new: &Input) -> Vec<FieldChange> {
+fn diff(catalog: &Catalog, old: Option<&Input>, new: &Input) -> Vec<audit::FieldChange> {
     let mut changes = Vec::new();
     let mut push = |column: &str, old: Json, new: Json| {
         if old != new {
-            changes.push(FieldChange {
-                column: column.to_owned(),
-                old,
-                new,
-            });
+            changes.push(audit::FieldChange::new(column, old, new));
         }
     };
     if old.is_none() && catalog.has_code() {
@@ -1160,27 +1161,6 @@ async fn precise_duplicate(
     }
 }
 
-// Entrega los cambios de una operación a los auditores, en su transacción.
-async fn audit(
-    txn: &DatabaseTransaction,
-    catalog: &Catalog,
-    user_id: Option<i32>,
-    changes: Vec<Change>,
-) -> Result<(), DbErr> {
-    if changes.is_empty() {
-        return Ok(());
-    }
-    let set = ChangeSet {
-        catalog,
-        user_id,
-        changes,
-    };
-    for auditor in &REGISTRY.auditors {
-        auditor.audit(txn, &set).await?;
-    }
-    Ok(())
-}
-
 // Inserta y devuelve el `id` nuevo: con `RETURNING` en PostgreSQL y SQLite, con el último `id`
 // insertado en MySQL.
 async fn insert_id(
@@ -1199,14 +1179,14 @@ async fn insert_id(
     }
 }
 
-// Inserta un registro ya validado y devuelve su cambio.
+// Inserta un registro ya validado y devuelve su `id` y su cambio.
 async fn insert_in(
     txn: &DatabaseTransaction,
     catalog: &Catalog,
     input: &Input,
     active: bool,
     user_id: Option<i32>,
-) -> Result<Change, CatalogError> {
+) -> Result<(i32, audit::Change), CatalogError> {
     let now = now();
     let mut columns = vec![NAME, WEIGHT, IS_ACTIVE, CREATED_AT, UPDATED_AT, UPDATED_BY];
     let mut values: Vec<query::SimpleExpr> = vec![
@@ -1236,20 +1216,21 @@ async fn insert_in(
     let id = insert_id(txn, stmt)
         .await
         .map_err(|e| CatalogError::from_write(e, catalog))?;
+    // Las columnas que tienen valor, e `is_active` sólo si no está activo, que es lo que se supone
+    // de uno nuevo.
     let mut fields = diff(catalog, None, input);
     if !active {
-        fields.push(FieldChange {
-            column: IS_ACTIVE.to_owned(),
-            old: Json::Null,
-            new: Json::Bool(false),
-        });
+        fields.push(audit::FieldChange::new(IS_ACTIVE, Json::Null, false));
     }
-    Ok(Change {
-        record_id: id,
-        code: record_key(catalog, &input.code, &input.name),
-        action: ChangeAction::Create,
+    let change = record_change(
+        catalog,
+        id,
+        &input.code,
+        &input.name,
+        audit::AuditAction::Create,
         fields,
-    })
+    );
+    Ok((id, change))
 }
 
 // Modifica un registro ya validado si sigue en la versión de `current`, y devuelve su cambio, o
@@ -1261,15 +1242,11 @@ async fn update_in(
     input: &Input,
     active: Option<bool>,
     user_id: Option<i32>,
-) -> Result<Option<Change>, CatalogError> {
+) -> Result<Option<audit::Change>, CatalogError> {
     let mut fields = diff(catalog, Some(&Input::from_record(current)), input);
     let active = active.filter(|a| *a != current.is_active());
     if let Some(active) = active {
-        fields.push(FieldChange {
-            column: IS_ACTIVE.to_owned(),
-            old: Json::Bool(!active),
-            new: Json::Bool(active),
-        });
+        fields.push(audit::FieldChange::new(IS_ACTIVE, !active, active));
     }
     if fields.is_empty() {
         return Ok(None);
@@ -1302,16 +1279,18 @@ async fn update_in(
         return Err(CatalogError::Conflict);
     }
     let action = match (active, fields.len()) {
-        (Some(true), 1) => ChangeAction::Reactivate,
-        (Some(false), 1) => ChangeAction::Deactivate,
-        _ => ChangeAction::Update,
+        (Some(true), 1) => audit::AuditAction::Reactivate,
+        (Some(false), 1) => audit::AuditAction::Deactivate,
+        _ => audit::AuditAction::Update,
     };
-    Ok(Some(Change {
-        record_id: current.id(),
-        code: record_key(catalog, current.code(), current.name()),
+    Ok(Some(record_change(
+        catalog,
+        current.id(),
+        current.code(),
+        current.name(),
         action,
         fields,
-    }))
+    )))
 }
 
 pub(crate) async fn create(
@@ -1323,15 +1302,14 @@ pub(crate) async fn create(
     check_groups(catalog, &mut input, None).await?;
     let txn = dbconn().begin().await?;
     validate(&txn, catalog, &input, None).await?;
-    let change = match insert_in(&txn, catalog, &input, true, user_id).await {
+    let (id, change) = match insert_in(&txn, catalog, &input, true, user_id).await {
         Err(err @ CatalogError::Duplicate(_)) => {
             drop(txn);
             return Err(precise_duplicate(catalog, &input, None, err).await);
         }
         result => result?,
     };
-    let id = change.record_id;
-    audit(&txn, catalog, user_id, vec![change]).await?;
+    audit::deliver(&txn, user_id, vec![change]).await?;
     txn.commit().await?;
     Ok(id)
 }
@@ -1370,7 +1348,7 @@ pub(crate) async fn update(
         result => result?,
     };
     if let Some(change) = change {
-        audit(&txn, catalog, user_id, vec![change]).await?;
+        audit::deliver(&txn, user_id, vec![change]).await?;
         txn.commit().await?;
     }
     Ok(())
@@ -1430,21 +1408,19 @@ pub(crate) async fn set_active(
         return Ok(());
     }
 
-    let change = Change {
-        record_id: id,
-        code: record_key(catalog, current.code(), current.name()),
-        action: if active {
-            ChangeAction::Reactivate
+    let change = record_change(
+        catalog,
+        id,
+        current.code(),
+        current.name(),
+        if active {
+            audit::AuditAction::Reactivate
         } else {
-            ChangeAction::Deactivate
+            audit::AuditAction::Deactivate
         },
-        fields: vec![FieldChange {
-            column: IS_ACTIVE.to_owned(),
-            old: Json::Bool(!active),
-            new: Json::Bool(active),
-        }],
-    };
-    audit(&txn, catalog, user_id, vec![change]).await?;
+        vec![audit::FieldChange::new(IS_ACTIVE, !active, active)],
+    );
+    audit::deliver(&txn, user_id, vec![change]).await?;
     txn.commit().await?;
     Ok(())
 }
@@ -1461,7 +1437,9 @@ pub(crate) async fn delete(
         return Err(CatalogError::InUse(reasons));
     }
     let txn = dbconn().begin().await?;
-    let current = find_in(&txn, catalog, id).await?;
+    // Bloqueado: una edición simultánea espera al borrado (y después no encuentra el registro), así
+    // que lo que se entrega a los auditores es lo último que tenía.
+    let current = find_locked(&txn, catalog, id).await?;
     let mut stmt = query::Query::delete();
     stmt.from_table(col(catalog.table()))
         .and_where(query::Expr::col(col(ID)).eq(id));
@@ -1475,33 +1453,28 @@ pub(crate) async fn delete(
         return Err(CatalogError::NotFound);
     }
 
-    let change = Change {
-        record_id: id,
-        code: record_key(catalog, current.code(), current.name()),
-        action: ChangeAction::Delete,
-        fields: Vec::new(),
-    };
-    audit(&txn, catalog, user_id, vec![change]).await?;
+    // Todo lo que tenía, `is_active` incluido, con el valor nuevo a `null`, para que la auditoría
+    // conserve lo que se borra.
+    let mut fields: Vec<audit::FieldChange> = diff(catalog, None, &Input::from_record(&current))
+        .iter()
+        .map(|f| audit::FieldChange::new(f.column(), f.after().clone(), Json::Null))
+        .collect();
+    fields.push(audit::FieldChange::new(
+        IS_ACTIVE,
+        current.is_active(),
+        Json::Null,
+    ));
+    let change = record_change(
+        catalog,
+        id,
+        current.code(),
+        current.name(),
+        audit::AuditAction::Delete,
+        fields,
+    );
+    audit::deliver(&txn, user_id, vec![change]).await?;
     txn.commit().await?;
     Ok(())
-}
-
-// Historial del registro, del primer auditor que lo ofrezca.
-pub(crate) async fn history(
-    catalog: &Catalog,
-    id: i32,
-) -> Result<Option<Vec<crate::record::HistoryEntry>>, DbErr> {
-    for auditor in &REGISTRY.auditors {
-        if let Some(entries) = auditor.history(catalog, id).await? {
-            return Ok(Some(entries));
-        }
-    }
-    Ok(None)
-}
-
-// Si hay algún auditor declarado: sin ninguno, no hay historial que mostrar.
-pub(crate) fn has_auditors() -> bool {
-    !REGISTRY.auditors.is_empty()
 }
 
 // **< CSV >****************************************************************************************
@@ -1888,8 +1861,8 @@ pub(crate) async fn plan_import(
             RowOutcome::Invalid(errors)
         } else if let Some(record) = current {
             let mut columns: Vec<String> = diff(catalog, Some(&Input::from_record(record)), &input)
-                .into_iter()
-                .map(|c| c.column)
+                .iter()
+                .map(|c| c.column().to_owned())
                 .collect();
             if active.is_some_and(|a| a != record.is_active()) {
                 columns.push(IS_ACTIVE.to_owned());
@@ -2005,7 +1978,7 @@ pub(crate) async fn import(
         }
         match step {
             ImportStep::Create(input, active, _) => {
-                changes.push(insert_in(&txn, catalog, input, *active, user_id).await?);
+                changes.push(insert_in(&txn, catalog, input, *active, user_id).await?.1);
                 created += 1;
             }
             ImportStep::Update(current, input, active, _) => {
@@ -2019,9 +1992,9 @@ pub(crate) async fn import(
         }
     }
     for change in &mut changes {
-        change.action = ChangeAction::Import;
+        change.alter_action(audit::AuditAction::Import);
     }
-    audit(&txn, catalog, user_id, changes).await?;
+    audit::deliver(&txn, user_id, changes).await?;
     txn.commit().await?;
     Ok((created, updated))
 }

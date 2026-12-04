@@ -6,7 +6,6 @@ use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 
 use crate::catalog::{Catalog, FieldKind};
-use crate::record::CatalogAuditor;
 use crate::schema::{CODE, IS_ACTIVE, NAME, WEIGHT};
 
 // **< DeclareCatalogs >****************************************************************************
@@ -89,12 +88,16 @@ impl DeclareCatalogs {
 
 // **< DeclareDeactivationGuards >******************************************************************
 
-/// Resultado de una salvaguarda: `Some(motivo)` si el registro no se puede desactivar ni borrar.
+/// Resultado de una salvaguarda.
+///
+/// Es `Some(motivo)` si el registro no se puede desactivar ni borrar.
 pub type GuardResult = Result<Option<Lc>, DbErr>;
 
 type GuardFn = Arc<dyn Fn(i32) -> Pin<Box<dyn Future<Output = GuardResult> + Send>> + Send + Sync>;
 
-/// Salvaguarda que impide desactivar o borrar un registro de un catálogo mientras se usa. Ver
+/// Salvaguarda de desactivación.
+///
+/// Impide desactivar o borrar un registro de un catálogo mientras se usa. Ver
 /// [`DeclareDeactivationGuards`].
 pub struct Guard {
     catalog: &'static str,
@@ -132,14 +135,14 @@ impl GuardBag {
     }
 }
 
-/// Acción para declarar salvaguardas de desactivación: reglas como "un color no se puede desactivar
-/// mientras lo use algún producto activo".
+/// Acción para declarar salvaguardas de desactivación.
 ///
-/// Las claves foráneas ya impiden **borrar** un registro que otros usan, pero no **desactivarlo**,
-/// y muchas reglas dependen de datos de extensiones posteriores al catálogo, que el catálogo no
-/// conoce. Con esta acción es la extensión que usa el catálogo la que declara la regla, sin que el
-/// catálogo dependa de ella. Antes de desactivar o borrar un registro se consultan todas las
-/// salvaguardas de su catálogo, y si alguna lo impide, se muestran sus motivos.
+/// Una salvaguarda es una regla como "un color no se puede desactivar mientras lo use algún
+/// producto activo". Las claves foráneas ya impiden **borrar** un registro que otros usan, pero no
+/// **desactivarlo**, y muchas reglas dependen de datos de extensiones posteriores al catálogo, que
+/// el catálogo no conoce. Con esta acción es la extensión que usa el catálogo la que declara la
+/// regla, sin que el catálogo dependa de ella. Antes de desactivar o borrar un registro se
+/// consultan todas las salvaguardas de su catálogo, y si alguna lo impide, se muestran sus motivos.
 ///
 /// # Ejemplo
 ///
@@ -184,75 +187,6 @@ impl DeclareDeactivationGuards {
     }
 }
 
-// **< DeclareCatalogAuditors >*********************************************************************
-
-/// Tipo de función que declara auditores de cambios en un [`AuditorBag`].
-pub type FnDeclareAuditors = fn(bag: &mut AuditorBag);
-
-/// Auditores de cambios declarados por las extensiones. Ver [`DeclareCatalogAuditors`].
-#[derive(AutoDefault)]
-pub struct AuditorBag {
-    auditors: Vec<&'static dyn CatalogAuditor>,
-}
-
-impl AuditorBag {
-    /// Añade un auditor.
-    pub fn add(&mut self, auditor: &'static dyn CatalogAuditor) {
-        self.auditors.push(auditor);
-    }
-}
-
-/// Acción para declarar los auditores de los cambios de los catálogos, normalmente la pista de
-/// auditoría de la aplicación. Ver [`CatalogAuditor`].
-///
-/// # Ejemplo
-///
-/// ```rust,no_run
-/// use pagetop::prelude::*;
-/// use pagetop_catalog::{AuditorBag, CatalogAuditor, ChangeSet, DeclareCatalogAuditors};
-/// use pagetop_seaorm::db::*;
-///
-/// struct AuditLog;
-///
-/// #[async_trait]
-/// impl CatalogAuditor for AuditLog {
-///     async fn audit(&self, txn: &DatabaseTransaction, set: &ChangeSet<'_>) -> Result<(), DbErr> {
-///         // Inserta una fila por cambio en la tabla de auditoría, con `txn`...
-///         Ok(())
-///     }
-/// }
-///
-/// fn declare_auditors(bag: &mut AuditorBag) {
-///     bag.add(&AuditLog);
-/// }
-///
-/// // En Extension::actions():
-/// // actions![DeclareCatalogAuditors::new(declare_auditors)]
-/// ```
-pub struct DeclareCatalogAuditors {
-    f: FnDeclareAuditors,
-    weight: Weight,
-}
-
-impl ActionDispatcher for DeclareCatalogAuditors {
-    fn weight(&self) -> Weight {
-        self.weight
-    }
-}
-
-impl DeclareCatalogAuditors {
-    /// Registra una función que declara auditores de cambios.
-    pub fn new(f: FnDeclareAuditors) -> Self {
-        DeclareCatalogAuditors { f, weight: 0 }
-    }
-
-    /// Opcional. Las acciones de menor peso se aplican antes. Se pueden usar valores negativos.
-    pub fn with_weight(mut self, value: Weight) -> Self {
-        self.weight = value;
-        self
-    }
-}
-
 // **< Registry >***********************************************************************************
 
 // Lo declarado por todas las extensiones, recogido la primera vez que se consulta. Las acciones ya
@@ -261,7 +195,6 @@ impl DeclareCatalogAuditors {
 pub(crate) struct Registry {
     pub(crate) catalogs: Vec<Catalog>,
     pub(crate) guards: Vec<Guard>,
-    pub(crate) auditors: Vec<&'static dyn CatalogAuditor>,
     // Errores de declaración, que impiden arrancar (ver `Catalogs::initialize()`).
     pub(crate) errors: Vec<String>,
 }
@@ -271,8 +204,6 @@ pub(crate) static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     dispatch_actions(|action: &DeclareCatalogs| (action.f)(&mut catalogs));
     let mut guards = GuardBag::default();
     dispatch_actions(|action: &DeclareDeactivationGuards| (action.f)(&mut guards));
-    let mut auditors = AuditorBag::default();
-    dispatch_actions(|action: &DeclareCatalogAuditors| (action.f)(&mut auditors));
 
     let mut catalogs = catalogs.catalogs;
     let errors = check(&catalogs, &guards.guards);
@@ -282,7 +213,6 @@ pub(crate) static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     Registry {
         catalogs,
         guards: guards.guards,
-        auditors: auditors.auditors,
         errors,
     }
 });
