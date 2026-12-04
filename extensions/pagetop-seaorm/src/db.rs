@@ -40,6 +40,8 @@
 //!   [`pagetop::datetime::NaiveDateTime`] (sin ella).
 //! - **Resultados**: [`QueryResult`] (filas sin tipar), [`ExecResult`] (INSERT/UPDATE/DELETE),
 //!   [`Paginated`] (página de resultados).
+//! - **Auditoría**: el módulo [`audit`], que llega con `db::*` y se usa con su prefijo
+//!   (`audit::deliver()`, `audit::Change`).
 //!
 //! # Definir una entidad
 //!
@@ -157,12 +159,23 @@
 //! }
 //! ```
 
+pub mod audit;
+
 pub use sea_orm::prelude::*;
 
 // Sustituye al `DateTime` del prelude de SeaORM (alias de `NaiveDateTime`): al ser el mismo
 // elemento que el del preludio de PageTop, el nombre no es ambiguo al importar ambos con `*`.
 #[doc(no_inline)]
 pub use pagetop::datetime::DateTime;
+
+// Sustituye al `ChronoDateTime` del prelude de SeaORM (reexportación de `NaiveDateTime`) por un
+// alias del mismo tipo, sólo por la documentación: rustdoc copia del preludio los elementos cuyo
+// tipo sigue reexportado aquí, sin mirar el nombre, así que con `NaiveDateTime` reexportado
+// listaría también el `DateTime` de SeaORM, aunque en el código lo tape el de PageTop.
+/// Fecha y hora sin zona horaria.
+///
+/// Alias de [`NaiveDateTime`](pagetop::datetime::NaiveDateTime), con el nombre que le da SeaORM.
+pub type ChronoDateTime = pagetop::datetime::NaiveDateTime;
 
 // Re-exporta el crate `sea_orm` íntegro como puerta de acceso a su API completa.
 //
@@ -180,7 +193,7 @@ pub use sea_orm;
 
 pub use sea_orm::{
     ActiveValue, Condition, DatabaseTransaction, DbBackend, ExecResult, IntoActiveModel, NotSet,
-    Order, QueryOrder, QuerySelect, Set, SqlErr, TransactionError, TransactionTrait, Unchanged,
+    Order, QueryOrder, QuerySelect, Set, TransactionError, TransactionTrait, Unchanged,
 };
 
 /// Re-exporta `sea_query` para construir sentencias SQL en tiempo de ejecución.

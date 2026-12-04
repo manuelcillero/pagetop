@@ -25,6 +25,7 @@ pagetop.workspace = true
 sea-orm.workspace = true
 sea-schema.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 url.workspace = true
