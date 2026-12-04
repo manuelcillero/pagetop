@@ -1,10 +1,13 @@
 // End-to-end tests of the generated administration of a catalog, against an in-memory SQLite
 // database (`config/common.toml`, with 3 records per page).
 //
-// Two catalogs: `families`, and `colors`, whose `family_id` references a family with a foreign key.
-// Permissions come from the `x-role` header: `manager` has every permission, `viewer` only the
-// `view_*` ones, and without it nothing is granted. An auditor keeps the changes in memory and
-// offers the history, and a guard refuses to deactivate or delete the color with code `LOCKED`.
+// Four catalogs: `families`, the simplest; `colors`, with translations, a validator and a
+// `family_id` that references a family with a foreign key; `sizes`, without code and identified by
+// their family and name; and `units`, a tree within each family with multiple choices, a date and a
+// group of fields. Permissions come from the `x-role` header: `manager` has every permission,
+// `viewer` only the `view_*` ones, and without it nothing is granted. An auditor keeps the changes
+// in memory and offers the history, and a guard refuses to deactivate or delete the color whose id
+// is in `LOCKED_ID`.
 //
 // Every scenario shares the same database, so they run one after another in a single test.
 
@@ -973,7 +976,8 @@ async fn a_csv_is_exported_and_imported(client: &Client) {
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
     assert_eq!(
         lines[0],
-        "code,name,weight,is_active,hex,is_dark,shade,finish,family_id,name_i18n:en-GB,name_i18n:es-ES"
+        "code,name,weight,is_active,hex,is_dark,shade,finish,family_id,\
+         name_i18n:en-GB,name_i18n:es-ES"
     );
     // The reference goes by the code of the family.
     let red = lines.iter().position(|l| l.starts_with("RED,")).unwrap();
