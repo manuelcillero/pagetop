@@ -308,4 +308,5 @@ error-user-not-found               = User not found.
 error-unknown-permission           = Unknown permission key.
 error-identity-taken               = Another account is already linked to that identity.
 error-protected-account            = An administrator account cannot be linked to an authentication provider.
+error-administrator-account        = Only an administrator can manage an administrator account.
 error-not-pending-identity         = The account is not waiting to be linked.

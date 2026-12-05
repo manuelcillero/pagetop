@@ -467,8 +467,9 @@ impl ProviderHandle {
     /// enlaces de recuperación, verificación y cambio de email sin usar, y se descarta el cambio de
     /// email pendiente: quien la usara hasta ahora no debe conservar el acceso.
     ///
-    /// Falla con [`AuthError::NotPendingIdentity`] si la cuenta no tiene esa identidad pendiente
-    /// o espera a otra persona, con [`AuthError::ProtectedAccount`] si es de administrador y con
+    /// Falla con [`AuthError::UserNotFound`] si la cuenta no existe, con
+    /// [`AuthError::NotPendingIdentity`] si no tiene esa identidad pendiente o espera a otra
+    /// persona, con [`AuthError::ProtectedAccount`] si es de administrador y con
     /// [`AuthError::IdentityTaken`] si otra cuenta ya está vinculada a esa identidad.
     pub async fn link_identity(
         &self,
@@ -477,37 +478,42 @@ impl ProviderHandle {
         external_id: &str,
         external_key: &str,
     ) -> Result<(), AuthError> {
-        let Some(pending) = user_identity::Entity::find()
-            .filter(user_identity::Column::Provider.eq(self.provider))
-            .filter(user_identity::Column::UserId.eq(user_id))
-            .filter(user_identity::Column::Pending.eq(true))
-            .one(dbconn())
-            .await?
-        else {
-            return Err(AuthError::NotPendingIdentity);
-        };
-        // La marca del administrador es para una persona concreta: un proveedor con un error no
-        // debe poder dar la cuenta a otra.
-        let expected = pending.expected_key.as_deref();
-        if !person
-            .iter()
-            .any(|value| expected == Some(expected_key(value).as_str()))
-        {
-            return Err(AuthError::NotPendingIdentity);
-        }
-        let account = find_user(user_id).await?;
-        if account.is_admin {
-            return Err(AuthError::ProtectedAccount);
-        }
-        if self.find_user(external_key).await?.is_some() {
-            return Err(AuthError::IdentityTaken);
-        }
-
+        let provider = self.provider;
+        let person: Vec<String> = person.iter().map(|value| expected_key(value)).collect();
         let (external_id, external_key) = (external_id.to_owned(), external_key.to_owned());
         dbconn()
             .transaction::<_, _, AuthError>(|txn| {
                 Box::pin(async move {
+                    // Todo se comprueba con la cuenta bloqueada: entretanto, nadie le concede el
+                    // acceso total ni cambia o retira la marca del administrador.
                     let before = UserState::locked(txn, user_id).await?;
+                    let Some(pending) = user_identity::Entity::find()
+                        .filter(user_identity::Column::Provider.eq(provider))
+                        .filter(user_identity::Column::UserId.eq(user_id))
+                        .filter(user_identity::Column::Pending.eq(true))
+                        .one(txn)
+                        .await?
+                    else {
+                        return Err(AuthError::NotPendingIdentity);
+                    };
+                    // La marca del administrador es para una persona concreta: un proveedor con
+                    // un error no debe poder dar la cuenta a otra.
+                    let expected = pending.expected_key.as_deref();
+                    if !person.iter().any(|key| expected == Some(key.as_str())) {
+                        return Err(AuthError::NotPendingIdentity);
+                    }
+                    if before.is_admin() {
+                        return Err(AuthError::ProtectedAccount);
+                    }
+                    let taken = user_identity::Entity::find()
+                        .filter(user_identity::Column::Provider.eq(provider))
+                        .filter(user_identity::Column::ExternalKey.eq(&external_key))
+                        .filter(user_identity::Column::Pending.eq(false))
+                        .count(txn)
+                        .await?;
+                    if taken > 0 {
+                        return Err(AuthError::IdentityTaken);
+                    }
                     let now = Utc::now();
                     user_identity::ActiveModel {
                         id: Set(pending.id),
@@ -1039,16 +1045,16 @@ pub(crate) async fn allow_linking(
     expected: &str,
     acting_user_id: i32,
 ) -> Result<(), AuthError> {
-    let account = find_user(user_id).await?;
-    if account.is_admin {
-        return Err(AuthError::ProtectedAccount);
-    }
     let (provider_id, expected_value) = (provider.to_owned(), expected.to_owned());
     dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
-                // Con la cuenta bloqueada, el proveedor no puede vincularla mientras se marca.
+                // Con la cuenta bloqueada, el proveedor no puede vincularla mientras se marca, ni
+                // nadie concederle entretanto el acceso total.
                 let before = UserState::locked(txn, user_id).await?;
+                if before.is_admin() {
+                    return Err(AuthError::ProtectedAccount);
+                }
                 let existing = user_identity::Entity::find()
                     .filter(user_identity::Column::Provider.eq(&provider_id))
                     .filter(user_identity::Column::UserId.eq(user_id))

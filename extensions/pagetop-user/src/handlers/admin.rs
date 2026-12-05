@@ -114,6 +114,7 @@ pub(crate) fn map_auth_error(err: &AuthError) -> Lc {
         AuthError::PasswordManagedExternally => Lc::t("error-password-managed", &LOCALES_USER),
         AuthError::IdentityTaken => Lc::t("error-identity-taken", &LOCALES_USER),
         AuthError::ProtectedAccount => Lc::t("error-protected-account", &LOCALES_USER),
+        AuthError::AdministratorAccount => Lc::t("error-administrator-account", &LOCALES_USER),
         AuthError::NotPendingIdentity => Lc::t("error-not-pending-identity", &LOCALES_USER),
         // Quien usa la aplicación sólo ve el mensaje genérico; el motivo (también el de un auditor
         // que falla, que deshace el cambio) queda en las trazas para quien la opera.

@@ -367,7 +367,8 @@ pub(crate) struct UserRoles<'a> {
 ///
 /// Los datos, los roles (con `roles`) y lo que descarta un email nuevo se guardan en una sola
 /// transacción, en la que se entrega lo que cambia a los auditores como hecho por `acting_user_id`
-/// (un administrador o el propio usuario): si algo falla, la cuenta queda como estaba.
+/// (un administrador o el propio usuario): si algo falla, la cuenta queda como estaba. La cuenta de
+/// un administrador sólo la cambia otro ([`AuthError::AdministratorAccount`]).
 pub(crate) async fn update_user(
     user_id: i32,
     data: UserUpdateData<'_>,
@@ -445,6 +446,7 @@ pub(crate) async fn update_user(
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
                 let before = UserState::locked(txn, user_id).await?;
+                ensure_manageable(txn, &before, acting_user_id).await?;
                 model.update(txn).await?;
                 if email_changed {
                     crate::auth::cancel_email_change(txn, user_id).await?;
@@ -506,8 +508,10 @@ async fn insert_user_roles(
 // **< set_user_status >****************************************************************************
 
 /// Cambia el estado de la cuenta. Rechaza que un usuario se bloquee a sí mismo o bloquee al último
-/// administrador. Al bloquear, invalida todas las sesiones activas del usuario, en la misma
-/// transacción, en la que se entrega el cambio a los auditores como hecho por `acting_user_id`.
+/// administrador activo (ver `ensure_not_last_administrator()`). Al bloquear, invalida todas las
+/// sesiones activas del usuario, en la misma transacción, en la que se entrega el cambio a los
+/// auditores como hecho por `acting_user_id`. La cuenta de un administrador sólo la cambia otro
+/// ([`AuthError::AdministratorAccount`]).
 pub(crate) async fn set_user_status(
     user_id: i32,
     new_status: UserStatus,
@@ -515,13 +519,8 @@ pub(crate) async fn set_user_status(
 ) -> Result<(), AuthError> {
     find_user(user_id).await?;
 
-    if new_status == UserStatus::Blocked {
-        if user_id == acting_user_id {
-            return Err(AuthError::CannotBlockSelf);
-        }
-        if is_last_administrator(user_id).await? {
-            return Err(AuthError::LastAdministrator);
-        }
+    if new_status == UserStatus::Blocked && user_id == acting_user_id {
+        return Err(AuthError::CannotBlockSelf);
     }
 
     let now = Utc::now();
@@ -529,7 +528,11 @@ pub(crate) async fn set_user_status(
     let before = dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
+                if blocking {
+                    ensure_not_last_administrator(txn, user_id).await?;
+                }
                 let before = UserState::locked(txn, user_id).await?;
+                ensure_manageable(txn, &before, acting_user_id).await?;
                 user::ActiveModel {
                     id: Set(user_id),
                     status: Set(new_status.as_i16()),
@@ -562,10 +565,10 @@ pub(crate) async fn set_user_status(
 /// administrador puede concederlo o revocarlo (el handler comprueba `account.is_admin()`
 /// directamente, sin pasar por `require_permission`).
 ///
-/// Rechaza que un administrador se automodifique el flag. No hace falta proteger aparte al
-/// "último administrador": para llegar aquí quien actúa ya tiene que ser administrador, así que si
-/// sólo queda uno, sólo él podría revocarse a sí mismo, y eso ya lo bloquea la comprobación
-/// anterior.
+/// Rechaza que un administrador se automodifique el flag, y revocárselo al último administrador
+/// activo (ver `ensure_not_last_administrator()`): uno a uno no puede ocurrir, porque sólo un
+/// administrador lo revoca y nunca a sí mismo, pero sí con dos que se lo revocan a la vez el uno al
+/// otro.
 ///
 /// Tampoco concede el acceso total a una cuenta vinculada a un proveedor de autenticación
 /// ([`AuthError::ProtectedAccount`]): quien controlara la persona en el proveedor lo tendría. Hay
@@ -582,15 +585,19 @@ pub(crate) async fn set_user_admin(
     if user_id == acting_user_id {
         return Err(AuthError::CannotModifyOwnAdminFlag);
     }
-    if is_admin && !crate::provider::linked_providers(user_id).await?.is_empty() {
-        return Err(AuthError::ProtectedAccount);
-    }
 
     let now = Utc::now();
     dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
+                if !is_admin {
+                    ensure_not_last_administrator(txn, user_id).await?;
+                }
+                // Con la cuenta bloqueada, ningún proveedor la vincula entretanto.
                 let before = UserState::locked(txn, user_id).await?;
+                if is_admin && before.is_linked() {
+                    return Err(AuthError::ProtectedAccount);
+                }
                 user::ActiveModel {
                     id: Set(user_id),
                     is_admin: Set(is_admin),
@@ -616,7 +623,9 @@ pub(crate) async fn set_user_admin(
 /// tuviera pendiente (ver `auth::cancel_email_change()`) y anula los enlaces de recuperación que
 /// tuviera sin usar. Todo en una sola transacción, en la que se entrega el cambio a los auditores
 /// como hecho por `acting_user_id`: si algo falla, la contraseña no cambia y las sesiones siguen
-/// como estaban. Devuelve la cuenta, para avisar del cambio a su dirección.
+/// como estaban. La de un administrador sólo la restablece otro
+/// ([`AuthError::AdministratorAccount`]). Devuelve la cuenta, para avisar del cambio a su
+/// dirección.
 pub(crate) async fn admin_reset_password(
     user_id: i32,
     new_password: &str,
@@ -631,6 +640,7 @@ pub(crate) async fn admin_reset_password(
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
                 let before = UserState::locked(txn, user_id).await?;
+                ensure_manageable(txn, &before, acting_user_id).await?;
                 user::ActiveModel {
                     id: Set(user_id),
                     password_hash: Set(hash),
@@ -776,15 +786,48 @@ pub(crate) async fn taken_on_conflict(
     }
 }
 
-// Comprueba si `user_id` es actualmente el único usuario con `is_admin = true`.
-async fn is_last_administrator(user_id: i32) -> Result<bool, AuthError> {
-    let user = find_user(user_id).await?;
-    if !user.is_admin {
-        return Ok(false);
-    }
-    let admin_count = user::Entity::find()
+// Que la cuenta `user_id` no sea el único administrador activo, antes de bloquearla o de revocarle
+// el acceso total: la aplicación se quedaría sin ninguno. Bloquea antes, en orden y antes que la
+// propia cuenta, las filas de los administradores activos, así que dos administradores que se
+// bloquean a la vez el uno al otro se suceden, y el segundo ya no cuenta al primero.
+async fn ensure_not_last_administrator(
+    txn: &DatabaseTransaction,
+    user_id: i32,
+) -> Result<(), AuthError> {
+    let active: Vec<i32> = user::Entity::find()
+        .select_only()
+        .column(user::Column::Id)
         .filter(user::Column::IsAdmin.eq(true))
-        .count(dbconn())
+        .filter(user::Column::Status.eq(UserStatus::Active.as_i16()))
+        .order_by(user::Column::Id, query::Order::Asc)
+        .lock(trail::modify_lock(txn.get_database_backend()))
+        .into_tuple()
+        .all(txn)
         .await?;
-    Ok(admin_count <= 1)
+    if active == [user_id] {
+        return Err(AuthError::LastAdministrator);
+    }
+    Ok(())
+}
+
+// La cuenta de un administrador sólo la gestiona otro administrador (o ella misma). Lo comprueba
+// también el handler (`require_manageable()`), pero antes de abrir la transacción: aquí se repite
+// con la cuenta ya bloqueada, por si ha recibido el acceso total entretanto.
+async fn ensure_manageable(
+    txn: &DatabaseTransaction,
+    account: &UserState,
+    acting_user_id: i32,
+) -> Result<(), AuthError> {
+    if !account.is_admin() {
+        return Ok(());
+    }
+    let acting_is_admin = user::Entity::find_by_id(acting_user_id)
+        .one(txn)
+        .await?
+        .is_some_and(|acting| acting.is_admin);
+    if acting_is_admin {
+        Ok(())
+    } else {
+        Err(AuthError::AdministratorAccount)
+    }
 }

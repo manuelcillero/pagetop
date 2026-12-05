@@ -298,13 +298,14 @@ pub(crate) async fn update_role(
 /// Elimina un rol que no sea de sistema ni tenga usuarios, y entrega a los auditores, como hecho
 /// por `acting_user_id` en su misma transacción, el borrado con lo que tenía el rol.
 ///
-/// El rol se bloquea antes de contar sus usuarios: una asignación simultánea (que comprueba la
-/// clave ajena del rol) espera a que termine el borrado y después falla, en lugar de perderse.
+/// El rol se bloquea antes de contar sus usuarios, y también frente a las claves ajenas que lo
+/// referencian: una asignación simultánea termina antes y el rol ya no se borra, o espera a que
+/// termine el borrado y después falla, en lugar de perderse.
 pub(crate) async fn delete_role(role_id: i32, acting_user_id: i32) -> Result<(), AuthError> {
     dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
-                let before = RoleState::locked(txn, role_id).await?;
+                let before = RoleState::locked_for_delete(txn, role_id).await?;
                 if before.model().locked {
                     return Err(AuthError::RoleLocked);
                 }

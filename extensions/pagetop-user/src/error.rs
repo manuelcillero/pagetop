@@ -136,7 +136,7 @@ pub enum AuthError {
     #[error("role has users assigned and cannot be deleted")]
     RoleInUse,
 
-    /// Es la única cuenta de administrador, y no se puede bloquear.
+    /// Es el único administrador activo: no se le puede bloquear ni retirar el acceso total.
     #[error("cannot remove the last administrator")]
     LastAdministrator,
 
@@ -181,6 +181,10 @@ pub enum AuthError {
     /// La operación haría que un proveedor gestionara una cuenta de administrador.
     #[error("administrator accounts cannot be managed by an authentication provider")]
     ProtectedAccount,
+
+    /// La cuenta es de administrador y quien actúa no lo es: sólo otro administrador la gestiona.
+    #[error("only an administrator can manage an administrator account")]
+    AdministratorAccount,
 
     /// Un proveedor sólo puede crear cuentas activas o pendientes de aprobación.
     #[error(

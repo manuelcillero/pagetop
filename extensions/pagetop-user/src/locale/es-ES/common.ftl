@@ -309,4 +309,5 @@ error-user-not-found               = Usuario no encontrado.
 error-unknown-permission           = Clave de permiso desconocida.
 error-identity-taken               = Otra cuenta ya está vinculada a esa identidad.
 error-protected-account            = Una cuenta de administrador no puede estar vinculada a un proveedor de autenticación.
+error-administrator-account        = Sólo un administrador puede gestionar la cuenta de un administrador.
 error-not-pending-identity         = La cuenta no está a la espera de vincularse.

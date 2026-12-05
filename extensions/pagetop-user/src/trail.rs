@@ -5,7 +5,14 @@
 //! cuenta o del rol (así dos operaciones simultáneas sobre la misma cuenta se suceden, y cada una
 //! entrega lo que de verdad cambió), y lo que queda tras escribir, y entrega las diferencias antes
 //! de confirmar. Las cuentas bloquean siempre primero su fila, antes que sus enlaces, sesiones o
-//! identidades, para que todas las operaciones sigan el mismo orden.
+//! identidades, para que todas las operaciones sigan el mismo orden; sólo bloquear una cuenta o
+//! revocarle el acceso total bloquea antes, en orden, las filas de todos los administradores
+//! activos, para contarlos (ver `user_admin::ensure_not_last_administrator()`). Lo que decide si
+//! se puede hacer una operación con la cuenta (si es de administrador, si está vinculada a un
+//! proveedor) se comprueba tras bloquearla, para que no cambie entretanto.
+//!
+//! Para modificar una fila, el bloqueo no espera por las claves ajenas que la referencian (en
+//! PostgreSQL, ver `modify_lock()`); para borrar un rol, sí (ver `RoleState::locked_for_delete()`).
 //!
 //! De una cuenta se auditan sus datos, su estado, `is_admin`, sus roles (por su nombre técnico) y
 //! sus vínculos con proveedores; de su contraseña, sólo si la tiene y si cambia, nunca su *hash*.
@@ -35,6 +42,20 @@ pub(crate) async fn deliver(
     change: Option<audit::Change>,
 ) -> Result<(), DbErr> {
     audit::deliver(txn, user_id, change.into_iter().collect()).await
+}
+
+/// Bloqueo de la fila de una cuenta o de un rol antes de modificarla. En PostgreSQL, `FOR NO KEY
+/// UPDATE`, el que toma el propio `UPDATE` de una fila cuya clave no cambia: dos operaciones sobre
+/// la misma fila se siguen sucediendo, pero no esperan por las claves ajenas que la referencian
+/// (`FOR KEY SHARE`). Con `FOR UPDATE`, una pista de auditoría con clave ajena hacia quien actúa
+/// interbloquea a dos administradores que se modifican a la vez el uno al otro. Sólo un cambio del
+/// nombre o del email (columnas con índice único) vuelve a tomar `FOR UPDATE`, en el propio
+/// `UPDATE`. MySQL no tiene nada equivalente, y SQLite no bloquea filas.
+pub(crate) fn modify_lock(backend: DbBackend) -> query::LockType {
+    match backend {
+        DbBackend::Postgres => query::LockType::NoKeyUpdate,
+        _ => query::LockType::Update,
+    }
 }
 
 // Un cambio de la columna `column`, si sus valores difieren.
@@ -70,14 +91,14 @@ pub(crate) struct UserState {
 }
 
 impl UserState {
-    /// Estado de la cuenta `user_id`, tras bloquear su fila hasta el final de la transacción.
-    /// Falla con [`AuthError::UserNotFound`] si no existe.
+    /// Estado de la cuenta `user_id`, tras bloquear su fila para modificarla hasta el final de la
+    /// transacción. Falla con [`AuthError::UserNotFound`] si no existe.
     pub(crate) async fn locked(
         txn: &DatabaseTransaction,
         user_id: i32,
     ) -> Result<UserState, AuthError> {
         let model = user::Entity::find_by_id(user_id)
-            .lock_exclusive()
+            .lock(modify_lock(txn.get_database_backend()))
             .one(txn)
             .await?
             .ok_or(AuthError::UserNotFound)?;
@@ -133,6 +154,18 @@ impl UserState {
     /// Estado de la cuenta.
     pub(crate) fn status(&self) -> UserStatus {
         UserStatus::from_i16(self.model.status)
+    }
+
+    /// Si la cuenta es de administrador.
+    pub(crate) fn is_admin(&self) -> bool {
+        self.model.is_admin
+    }
+
+    /// Si la cuenta está vinculada a algún proveedor (no basta con que pueda vincularse).
+    pub(crate) fn is_linked(&self) -> bool {
+        self.identities
+            .values()
+            .any(|state| state.get("linked").is_some())
     }
 
     /// Si la cuenta tiene contraseña local.
@@ -274,14 +307,33 @@ pub(crate) struct RoleState {
 }
 
 impl RoleState {
-    /// Estado del rol `role_id`, tras bloquear su fila hasta el final de la transacción. Falla con
-    /// [`AuthError::RoleNotFound`] si no existe.
+    /// Estado del rol `role_id`, tras bloquear su fila para modificarla hasta el final de la
+    /// transacción. Falla con [`AuthError::RoleNotFound`] si no existe.
     pub(crate) async fn locked(
         txn: &DatabaseTransaction,
         role_id: i32,
     ) -> Result<RoleState, AuthError> {
+        let lock = modify_lock(txn.get_database_backend());
+        Self::locked_with(txn, role_id, lock).await
+    }
+
+    /// Como [`locked()`](Self::locked), pero para borrar el rol: el bloqueo espera también por las
+    /// claves ajenas que lo referencian, así que una asignación simultánea del rol termina antes
+    /// de que se cuenten sus usuarios, o espera al borrado y después falla.
+    pub(crate) async fn locked_for_delete(
+        txn: &DatabaseTransaction,
+        role_id: i32,
+    ) -> Result<RoleState, AuthError> {
+        Self::locked_with(txn, role_id, query::LockType::Update).await
+    }
+
+    async fn locked_with(
+        txn: &DatabaseTransaction,
+        role_id: i32,
+        lock: query::LockType,
+    ) -> Result<RoleState, AuthError> {
         let model = role::Entity::find_by_id(role_id)
-            .lock_exclusive()
+            .lock(lock)
             .one(txn)
             .await?
             .ok_or(AuthError::RoleNotFound)?;
@@ -380,4 +432,23 @@ pub(crate) fn role_change(
             .with_code(current.model.machine_name.clone())
             .with_fields(fields),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The SQL that locks a row of `users` to modify it, for `backend`.
+    fn modify_lock_sql(backend: DbBackend) -> String {
+        let select = user::Entity::find_by_id(1).lock(modify_lock(backend));
+        sea_orm::QueryTrait::build(&select, backend).to_string()
+    }
+
+    #[test]
+    fn modifications_do_not_wait_for_foreign_keys_in_postgresql() {
+        assert!(modify_lock_sql(DbBackend::Postgres).ends_with("FOR NO KEY UPDATE"));
+        // MySQL has no such lock: the clause would be a syntax error there.
+        assert!(modify_lock_sql(DbBackend::MySql).ends_with("FOR UPDATE"));
+        assert!(!modify_lock_sql(DbBackend::MySql).contains("KEY"));
+    }
 }
