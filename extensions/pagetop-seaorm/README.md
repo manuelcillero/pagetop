@@ -171,11 +171,11 @@ async fn example() -> Result<(), DbErr> {
 ```
 
 **Audita los cambios** con el módulo `db::audit`: las extensiones que escriben datos (los registros
-de `pagetop-catalog`, los ajustes de `pagetop-admin`) entregan cada cambio, dentro de su
-transacción, a los auditores que declara la aplicación, que deciden dónde guardar quién cambió qué,
-cuándo y de qué valor a cuál. Si un auditor falla, el cambio se deshace; sin auditores, no se
-entrega nada. El módulo llega con `use pagetop_seaorm::db::*;` y se usa con su prefijo
-(`audit::Change`, `audit::deliver()`).
+de `pagetop-catalog`, los ajustes de `pagetop-admin`, las cuentas y los roles de `pagetop-user`)
+entregan cada cambio, dentro de su transacción, a los auditores que declara la aplicación, que
+deciden dónde guardar quién cambió qué, cuándo y de qué valor a cuál. Si un auditor falla, el
+cambio se deshace; sin auditores, no se entrega nada. El módulo llega con
+`use pagetop_seaorm::db::*;` y se usa con su prefijo (`audit::Change`, `audit::deliver()`).
 
 ## Créditos
 

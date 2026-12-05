@@ -5,11 +5,13 @@
 //! de encuentro entre quien cambia los datos y quien guarda constancia de ello:
 //!
 //! - **Las extensiones que escriben datos** (los registros de `pagetop-catalog`, los ajustes de
-//!   `pagetop-admin`) saben qué cambió y cómo era antes, y lo entregan con [`deliver()`].
+//!   `pagetop-admin`, las cuentas y los roles de `pagetop-user`) saben qué cambió y cómo era antes,
+//!   y lo entregan con [`deliver()`].
 //! - **La aplicación** decide dónde y cómo se guarda: implementa [`Auditor`] y lo declara con
 //!   [`DeclareAuditors`]. PageTop no tiene una tabla de auditoría propia.
 //! - **Quien consulta la historia de un dato** la ve en el panel (el botón «Historial» de un
-//!   catálogo) si la aplicación declara además una fuente del historial ([`HistorySource`]).
+//!   catálogo, de una cuenta o de un rol) si la aplicación declara además una fuente del historial
+//!   ([`HistorySource`]).
 //!
 //! Cada cambio llega a los auditores **dentro de la transacción que lo escribe**: si un auditor
 //! falla, el cambio se deshace, así que ninguno queda sin registrar. Sin auditores declarados no se
@@ -33,6 +35,11 @@
 //! Por ejemplo, si alguien cambia el nombre del registro 7 de la tabla `plots` de «Huerto norte» a
 //! «Huerto del río», el auditor recibe el usuario, la entidad `plots`, la clave `"7"`, la acción
 //! `update` y la columna `name` con los valores `"Huerto norte"` y `"Huerto del río"`.
+//!
+//! Lo que se guarda en otra tabla pero forma parte del registro, como los roles de una cuenta, se
+//! entrega como una columna más del registro, con el conjunto entero antes y después. De un
+//! secreto, como una contraseña, nunca se entrega el valor: sólo si lo había y si lo hay
+//! ([`FieldChange::redacted()`]).
 //!
 //! # Auditar los cambios
 //!
@@ -93,7 +100,7 @@
 //! Quien guarda los cambios no tiene por qué saber leerlos (puede, por ejemplo, enviarlos a otro
 //! sistema), así que el historial se declara aparte: la aplicación implementa [`HistorySource`] y
 //! lo declara con [`DeclareHistorySources`]. Sólo entonces ofrecen las extensiones el historial de
-//! un registro.
+//! un registro, que pintan con [`HistoryTable`].
 
 use pagetop::prelude::*;
 
@@ -101,7 +108,14 @@ use serde_json::Value as Json;
 
 use std::sync::LazyLock;
 
+use crate::LOCALES_SEAORM;
 use crate::db::*;
+
+mod history_table;
+pub use history_table::HistoryTable;
+
+// Valor que sustituye al de un secreto en los cambios (ver `FieldChange::redacted()`).
+const REDACTED: &str = "[redacted]";
 
 // **< Cambios >************************************************************************************
 
@@ -150,6 +164,11 @@ impl AuditAction {
     pub fn parse(value: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|a| a.as_str() == value)
     }
+
+    /// Nombre visible de la acción («Alta», «Modificación»...), para mostrarla en un historial.
+    pub fn label(&self) -> Lc {
+        Lc::t(util::join!("action-", self.as_str()), &LOCALES_SEAORM)
+    }
 }
 
 /// Una columna que cambia: su nombre y sus valores antes y después del cambio.
@@ -173,6 +192,35 @@ impl FieldChange {
             before: before.into(),
             after: after.into(),
         }
+    }
+
+    /// Cambio de la columna `column` de un secreto (una contraseña), sin sus valores: dice sólo si
+    /// lo había antes (`before`) y si lo hay después (`after`).
+    ///
+    /// El valor de un secreto que existe se sustituye por `"[redacted]"`, y uno que no existe es
+    /// `null`, como el de cualquier otra columna. Así la auditoría distingue cuándo se cambia
+    /// (`"[redacted]"` -> `"[redacted]"`), cuándo se establece y cuándo se quita, sin guardar nunca
+    /// el secreto, ni cifrado ni su *hash*.
+    ///
+    /// # Ejemplo
+    ///
+    /// ```rust
+    /// # use pagetop::prelude::*;
+    /// # use pagetop_seaorm::db::*;
+    /// let change = audit::FieldChange::redacted("password", true, false);
+    ///
+    /// assert_eq!(change.before(), "[redacted]");
+    /// assert!(change.after().is_null());
+    /// ```
+    pub fn redacted(column: impl Into<String>, before: bool, after: bool) -> Self {
+        let value = |present: bool| {
+            if present {
+                Json::from(REDACTED)
+            } else {
+                Json::Null
+            }
+        };
+        FieldChange::new(column, value(before), value(after))
     }
 }
 
@@ -206,7 +254,8 @@ pub struct Change {
     action: AuditAction,
     /// Devuelve las columnas que cambian, con sus valores antes y después. En un alta,
     /// normalmente las que tienen valor, con el anterior a `null`; en un borrado, las que lo
-    /// tenían, con el nuevo a `null`, para que la auditoría conserve lo que se borra.
+    /// tenían, con el nuevo a `null`, para que la auditoría conserve lo que se borra. Pueden ser
+    /// también datos del registro guardados en otra tabla, como los roles de una cuenta.
     fields: Vec<FieldChange>,
 }
 
