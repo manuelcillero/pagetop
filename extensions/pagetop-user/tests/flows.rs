@@ -364,6 +364,7 @@ async fn account_flows() {
     changes_through_links_are_audited_as_the_account(&client).await;
     a_failing_auditor_undoes_every_write(&client).await;
     accounts_and_roles_show_their_history(&client).await;
+    records_offer_editing_only_what_can_be_managed(&client).await;
 }
 
 async fn registration_requires_confirming_the_address(client: &Client) {
@@ -1823,6 +1824,14 @@ async fn a_failing_auditor_undoes_every_write(client: &Client) {
     assert_eq!(reply.status, Status::SEE_OTHER);
 }
 
+// The buttons that follow the link to `href` in its row, or nothing if there is no such link.
+fn button_row_after<'a>(body: &'a str, href: &str) -> &'a str {
+    body.split(&format!("href=\"{href}\""))
+        .nth(1)
+        .and_then(|rest| rest.split("</div>").next())
+        .unwrap_or_default()
+}
+
 async fn accounts_and_roles_show_their_history(client: &Client) {
     let admin = client.login("admin", "admin-password").await.unwrap();
     let quim = query_i64("SELECT id FROM users WHERE username_key = 'quim'", "id")
@@ -1833,12 +1842,14 @@ async fn accounts_and_roles_show_their_history(client: &Client) {
         .unwrap();
 
     // The record links to its history, which shows each change in the language of the reader.
+    // "Edit", "History" and "Back" go in that order in the same row of buttons.
     let history = format!("/admin/user/users/{quim}/history");
     let view = client
         .get(&format!("/admin/user/users/{quim}/view"), Some(&admin))
         .await;
+    let row = button_row_after(&view.body, &format!("/admin/user/users/{quim}/edit"));
     assert!(
-        view.body.contains(&format!("href=\"{history}\"")),
+        button_row_after(row, &history).contains("href=\"/admin/user/users\""),
         "{}",
         view.body
     );
@@ -1899,8 +1910,24 @@ async fn accounts_and_roles_show_their_history(client: &Client) {
     let view = client
         .get(&format!("/admin/user/roles/{scribes}/view"), Some(&admin))
         .await;
+    let row = button_row_after(&view.body, &format!("/admin/user/roles/{scribes}/edit"));
     assert!(
-        view.body.contains(&format!("href=\"{history}\"")),
+        button_row_after(row, &history).contains("href=\"/admin/user/roles\""),
+        "{}",
+        view.body
+    );
+    // A role of the system is not edited.
+    let system = query_i64("SELECT MIN(id) AS id FROM roles WHERE locked", "id")
+        .await
+        .unwrap();
+    let view = client
+        .get(&format!("/admin/user/roles/{system}/view"), Some(&admin))
+        .await;
+    assert_eq!(view.status, Status::OK);
+    assert!(
+        !view
+            .body
+            .contains(&format!("/admin/user/roles/{system}/edit")),
         "{}",
         view.body
     );
@@ -1920,4 +1947,61 @@ async fn accounts_and_roles_show_their_history(client: &Client) {
     assert_eq!(reply.status, Status::FORBIDDEN);
     let reply = client.get(&history, Some(&session)).await;
     assert_eq!(reply.status, Status::FORBIDDEN);
+}
+
+// Who manages the accounts without being an administrator is not offered to edit the account of an
+// administrator, whose edit page would deny it.
+async fn records_offer_editing_only_what_can_be_managed(client: &Client) {
+    let admin = client.login("admin", "admin-password").await.unwrap();
+    let fields = form(&[("machine_name", "keepers"), ("label", "Keepers")]);
+    let reply = client
+        .post("/admin/user/roles/new", &fields, Some(&admin))
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let keepers = query_i64("SELECT id FROM roles WHERE machine_name = 'keepers'", "id")
+        .await
+        .unwrap()
+        .to_string();
+    let uri = format!("/admin/user/roles/{keepers}/permissions");
+    let permissions = form(&[("permission_keys", "user:admin_users")]);
+    let reply = client.post(&uri, &permissions, Some(&admin)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let kai = verified_account(client, "kai", "kai@example.com", "kai-password").await;
+    let edit = form(&[
+        ("username", "kai"),
+        ("email", "kai@example.com"),
+        ("role_ids", &keepers),
+    ]);
+    let reply = client
+        .post(
+            &format!("/admin/user/users/{kai}/edit"),
+            &edit,
+            Some(&admin),
+        )
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+
+    let session = client.login("kai", "kai-password").await.unwrap();
+    let own = format!("/admin/user/users/{kai}/edit");
+    let view = client
+        .get(&format!("/admin/user/users/{kai}/view"), Some(&session))
+        .await;
+    assert!(
+        view.body.contains(&format!("href=\"{own}\"")),
+        "{}",
+        view.body
+    );
+    let root = query_i64("SELECT id FROM users WHERE username_key = 'admin'", "id")
+        .await
+        .unwrap();
+    let view = client
+        .get(&format!("/admin/user/users/{root}/view"), Some(&session))
+        .await;
+    assert_eq!(view.status, Status::OK);
+    let edit = format!("/admin/user/users/{root}/edit");
+    assert!(!view.body.contains(&edit), "{}", view.body);
+    assert_eq!(
+        client.get(&edit, Some(&session)).await.status,
+        Status::FORBIDDEN
+    );
 }

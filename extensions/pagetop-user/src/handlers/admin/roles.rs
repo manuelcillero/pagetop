@@ -260,12 +260,17 @@ pub(crate) async fn view_get(
     for group_block in role_view_permissions(&groups) {
         page = page.with_child(group_block);
     }
+    let mut buttons = Flex::buttons();
+    // Un rol del sistema no se edita (sí sus permisos, en su propia pantalla).
+    if !role.locked {
+        buttons = buttons.with_child(Button::edit(role_path(id, "edit")));
+    }
     if let Some(history) = history_button(role_path(id, "history")) {
-        page = page.with_child(Flex::buttons().with_child(history));
+        buttons = buttons.with_child(history);
     }
 
     Ok(page
-        .with_child(Button::back(back_href))
+        .with_child(buttons.with_child(Button::back(back_href)))
         .render()
         .await
         .into_response())

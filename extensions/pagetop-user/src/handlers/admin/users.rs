@@ -671,19 +671,28 @@ pub(crate) async fn view_get(
         Err(_) => return Err(ErrorPage::InternalError(request)),
     };
 
+    // Como en el listado: la cuenta de un administrador sólo la edita otro (ver
+    // `require_manageable()`).
+    let can_edit = !user.is_admin || request.extension::<Account>().is_some_and(|a| a.is_admin());
     let mut page = Page::admin(request);
     let back_href = page.route(ADMIN_USERS_PATH.as_str());
     let details_block = user_details(&user, page.context_mut()).await;
     let roles_block = user_view_roles(&roles, user.is_admin, page.context_mut()).await;
 
     // Lo que aporten otras extensiones a la ficha: su contenido tras los roles y sus botones en la
-    // fila del botón «Historial», tras él; la fila no se pinta si no hay ningún botón.
+    // fila de botones, tras «Historial» y antes de «Volver».
     let (extra_content, extra_actions) =
         action::record::RecordParts::collect(&UserRecord::new(id)).into_parts();
     let mut buttons = Flex::buttons();
+    if can_edit {
+        buttons = buttons.with_child(Button::edit(user_path(id, "edit")));
+    }
     if let Some(history) = history_button(user_path(id, "history")) {
         buttons = buttons.with_child(history);
     }
+    let buttons = buttons
+        .with_child(ChildOp::AddMany(extra_actions))
+        .with_child(Button::back(back_href));
 
     let title = Lc::t("title-admin-user-view", &LOCALES_USER);
     Ok(page
@@ -691,8 +700,7 @@ pub(crate) async fn view_get(
         .with_child(details_block)
         .with_child(roles_block)
         .with_child(ChildOp::AddMany(extra_content))
-        .with_child(buttons.with_child(ChildOp::AddMany(extra_actions)))
-        .with_child(Button::back(back_href))
+        .with_child(buttons)
         .render()
         .await
         .into_response())
