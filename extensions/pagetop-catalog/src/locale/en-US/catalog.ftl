@@ -88,20 +88,6 @@ error-has-children = { $count ->
    *[other] { $count } active records depend on this one: deactivate them or move them under another one first.
 }
 
-# **< History >*************************************************************************************
-col-when = When
-col-who = Who
-col-action = Action
-col-changes = Changes
-empty-history = There are no recorded changes.
-
-action-create = Created
-action-update = Modified
-action-deactivate = Deactivated
-action-reactivate = Reactivated
-action-delete = Deleted
-action-import = Imported
-
 # **< CSV >*****************************************************************************************
 btn-export = Export CSV
 btn-import = Import CSV

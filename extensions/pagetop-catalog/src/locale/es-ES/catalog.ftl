@@ -88,20 +88,6 @@ error-has-children = { $count ->
    *[other] Hay { $count } registros activos que dependen de éste: desactívelos o cámbielos de superior antes.
 }
 
-# **< Historial >***********************************************************************************
-col-when = Cuándo
-col-who = Quién
-col-action = Acción
-col-changes = Cambios
-empty-history = No hay cambios registrados.
-
-action-create = Alta
-action-update = Modificación
-action-deactivate = Desactivación
-action-reactivate = Reactivación
-action-delete = Borrado
-action-import = Importación
-
 # **< CSV >*****************************************************************************************
 btn-export = Exportar CSV
 btn-import = Importar CSV

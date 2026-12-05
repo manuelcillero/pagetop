@@ -1076,44 +1076,23 @@ pub(crate) async fn edit_post(
 
 // **< Historial >**********************************************************************************
 
-// Etiqueta de la acción de una entrada del historial.
-fn action_label(action: audit::AuditAction) -> Lc {
-    Lc::t(util::join!("action-", action.as_str()), &LOCALES_CATALOG)
-}
-
-// Valor de una columna en el historial, que se traduce al idioma de quien lo consulta.
-fn history_value(catalog: &Catalog, column: &str, value: &Json, cx: &Context) -> Lc {
-    let kind = catalog.field(column).map(Field::kind);
-    match value {
-        Json::Null => Lc::n("-"),
-        Json::Array(items) => {
+// Valor de una columna en el historial que depende de su tipo (opciones y fechas), en el idioma de
+// quien lo consulta; `None` para mostrarlo como el de cualquier otra columna.
+fn history_value(catalog: &Catalog, column: &str, value: &Json, cx: &Context) -> Option<Lc> {
+    match (catalog.field(column).map(Field::kind)?, value) {
+        (FieldKind::Choices(options), Json::Array(items)) => {
             let items: Vec<&str> = items.iter().filter_map(Json::as_str).collect();
-            match kind {
-                Some(FieldKind::Choices(options)) => Lc::n(choice_labels(options, &items, cx)),
-                _ => Lc::n(items.join(", ")),
-            }
+            Some(Lc::n(choice_labels(options, &items, cx)))
         }
-        Json::String(s) if matches!(kind, Some(FieldKind::Date)) => {
-            s.parse::<NaiveDate>().map_or_else(
-                |_| Lc::n(s.clone()),
-                |d| Lc::n(cx.format_date(d, DateFormat::Medium)),
-            )
-        }
-        Json::Bool(b) => t(if *b { "value-yes" } else { "value-no" }),
-        Json::String(s) => match kind {
-            Some(FieldKind::Choice(options)) => options
-                .iter()
-                .find(|(v, _)| v == s)
-                .map_or_else(|| Lc::n(s.clone()), |(_, label)| label.clone()),
-            _ => Lc::n(s.clone()),
-        },
-        Json::Object(map) => Lc::n(
-            map.iter()
-                .map(|(k, v)| util::join!(k, ": ", v.as_str().unwrap_or_default()))
-                .collect::<Vec<_>>()
-                .join("; "),
-        ),
-        other => Lc::n(other.to_string()),
+        (FieldKind::Choice(options), Json::String(s)) => options
+            .iter()
+            .find(|(v, _)| v == s)
+            .map(|(_, label)| label.clone()),
+        (FieldKind::Date, Json::String(s)) => s
+            .parse::<NaiveDate>()
+            .ok()
+            .map(|d| Lc::n(cx.format_date(d, DateFormat::Medium))),
+        _ => None,
     }
 }
 
@@ -1138,49 +1117,10 @@ pub(crate) async fn history_get(
         .map_err(|e| internal_error(&request, e))?;
 
     let page = Page::admin(request);
-    let mut table = Table::new()
-        .with_prop(PropsOp::add_classes("catalog-history"))
-        .with_column(t("col-when"))
-        .with_column(t("col-who"))
-        .with_column(t("col-action"))
-        .with_column(t("col-changes"))
-        .with_empty(t("empty-history"));
-    for entry in &entries {
-        let when = page.format_datetime(entry.at(), DateFormat::Medium, TimeFormat::Short);
-        let changes: Vec<(Lc, Lc, Lc)> = entry
-            .fields()
-            .iter()
-            .map(|c| {
-                (
-                    column_label(catalog, c.column()),
-                    history_value(catalog, c.column(), c.before(), page.context()),
-                    history_value(catalog, c.column(), c.after(), page.context()),
-                )
-            })
-            .collect();
-        let comment = entry.comment().map(str::to_owned);
-        let changes = Html::with(move |cx| {
-            html! {
-                @if !changes.is_empty() {
-                    ul class="catalog-history-changes" {
-                        @for (label, old, new) in &changes {
-                            li { (label.using(cx)) ": " (old.using(cx)) " -> " (new.using(cx)) }
-                        }
-                    }
-                }
-                @if let Some(comment) = &comment {
-                    p class="catalog-history-comment" { (comment) }
-                }
-            }
-        });
-        table = table.with_row(
-            table::Row::new()
-                .with_cell(when)
-                .with_cell(entry.user().unwrap_or("-").to_owned())
-                .with_cell(action_label(entry.action()))
-                .with_cell(table::Cell::new(changes)),
-        );
-    }
+    let table = audit::HistoryTable::new()
+        .with_entries(entries)
+        .with_column_label(move |column| column_label(catalog, column))
+        .with_value(move |column, value, cx| history_value(catalog, column, value, cx));
     let back = record_path(catalog, id, "edit");
     let qualifiers = match qualifier_names(catalog, page.context()).await {
         Ok(qualifiers) => qualifiers,

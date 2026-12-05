@@ -946,6 +946,11 @@ async fn the_history_lists_the_changes(client: &Client) {
         )
         .await;
     assert!(reply.body.contains("Dark: - -&gt; Sí"), "{}", reply.body);
+    assert!(
+        reply.body.contains("Finish: - -&gt; Gloss"),
+        "{}",
+        reply.body
+    );
 }
 
 async fn a_csv_is_exported_and_imported(client: &Client) {
@@ -1340,6 +1345,20 @@ async fn choices_dates_and_groups_are_stored(client: &Client) {
     let reply = client.get(&format!("{units}?q=U1"), "manager").await;
     assert!(reply.body.contains("Green"), "{}", reply.body);
     assert!(!reply.body.contains("Red, Blue"), "{}", reply.body);
+
+    // The history shows the options with their labels and the dates in the format of the language.
+    let id = id_of(client, units, "U1").await;
+    let reply = client.get(&format!("{units}/{id}/history"), "viewer").await;
+    assert!(
+        reply.body.contains("Tags: Red, Blue -&gt; Green"),
+        "{}",
+        reply.body
+    );
+    assert!(
+        reply.body.contains("Valid to: 06/30/2030 -&gt; 01/15/2031"),
+        "{}",
+        reply.body
+    );
 
     // No option chosen is `NULL`, like any empty field, not the JSON value `null`.
     let reply = client
