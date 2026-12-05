@@ -440,6 +440,10 @@ pub async fn verify_email_post(
             MessageLevel::Info,
             Lc::t("msg-email-verified", &LOCALES_USER),
         ),
+        Err(AuthError::Database(err)) => {
+            trace::error!("Cannot verify the email of user {uid}: {err}");
+            ErrorPage::InternalError(request).into_response()
+        }
         Err(_) => ErrorPage::NotFound(request).into_response(),
     }
 }

@@ -36,6 +36,28 @@ impl UserStatus {
         }
     }
 
+    // Estado con el nombre `name` de la auditoría de la cuenta, si es uno de ellos.
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        [
+            UserStatus::Active,
+            UserStatus::Blocked,
+            UserStatus::Pending,
+            UserStatus::AwaitingApproval,
+        ]
+        .into_iter()
+        .find(|status| status.as_str() == name)
+    }
+
+    // Nombre del estado en la auditoría de la cuenta (ver `trail.rs`).
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            UserStatus::Active => "active",
+            UserStatus::Blocked => "blocked",
+            UserStatus::Pending => "pending",
+            UserStatus::AwaitingApproval => "awaiting_approval",
+        }
+    }
+
     /// Valor que se guarda en la base de datos.
     pub fn as_i16(self) -> i16 {
         match self {

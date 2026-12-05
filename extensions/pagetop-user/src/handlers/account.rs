@@ -416,6 +416,7 @@ pub(crate) async fn profile_edit_post(
             theme: field(UserField::Theme, &form.theme),
             roles: None,
         },
+        id,
     )
     .await;
 
@@ -637,6 +638,10 @@ pub(crate) async fn email_confirm_post(
             no_referrer(
                 message_page(request, title, Lc::t("error-email-taken", &LOCALES_USER)).await,
             )
+        }
+        Err(AuthError::Database(err)) => {
+            trace::error!("Cannot apply the new email of user {uid}: {err}");
+            ErrorPage::InternalError(request).into_response()
         }
         Err(_) => ErrorPage::NotFound(request).into_response(),
     }

@@ -8,6 +8,7 @@ use pagetop_seaorm::db::*;
 use crate::entity::{role, role_permission, user_role};
 use crate::error::AuthError;
 use crate::session;
+use crate::trail::{self, RoleState};
 
 // **< listado >************************************************************************************
 
@@ -190,7 +191,12 @@ fn validate_label(label: &str) -> Result<&str, AuthError> {
     Ok(label)
 }
 
-pub(crate) async fn create_role(data: NewRoleData<'_>) -> Result<i32, AuthError> {
+/// Crea un rol, y entrega el alta a los auditores como hecha por `acting_user_id` en su misma
+/// transacción.
+pub(crate) async fn create_role(
+    data: NewRoleData<'_>,
+    acting_user_id: i32,
+) -> Result<i32, AuthError> {
     if !is_valid_machine_name(data.machine_name) {
         return Err(AuthError::InvalidMachineName);
     }
@@ -216,8 +222,28 @@ pub(crate) async fn create_role(data: NewRoleData<'_>) -> Result<i32, AuthError>
         created_at: Set(now),
         updated_at: Set(now),
     };
-    let result = role::Entity::insert(new_role).exec(dbconn()).await?;
-    Ok(result.last_insert_id)
+    let result = dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                let role_id = role::Entity::insert(new_role)
+                    .exec(txn)
+                    .await?
+                    .last_insert_id;
+                let after = RoleState::read(txn, role_id).await?;
+                let change = trail::role_change(None, Some(&after));
+                trail::deliver(txn, Some(acting_user_id), change).await?;
+                Ok(role_id)
+            })
+        })
+        .await
+        .map_err(flatten_txn_err);
+    // Si otra petición ha ocupado el nombre técnico entretanto, lo detecta su índice único.
+    match result {
+        Err(AuthError::Database(err)) if err.is_unique_violation() => {
+            Err(AuthError::RoleMachineNameTaken)
+        }
+        result => result,
+    }
 }
 
 // **< update_role >********************************************************************************
@@ -228,57 +254,90 @@ pub(crate) struct RoleUpdateData<'a> {
     pub weight: i32,
 }
 
-pub(crate) async fn update_role(role_id: i32, data: RoleUpdateData<'_>) -> Result<(), AuthError> {
-    let role = find_role(role_id).await?;
-    if role.locked {
-        return Err(AuthError::RoleLocked);
-    }
-    let label = validate_label(data.label)?;
+/// Modifica un rol que no sea de sistema, y entrega lo que cambia a los auditores como hecho por
+/// `acting_user_id` en su misma transacción.
+pub(crate) async fn update_role(
+    role_id: i32,
+    data: RoleUpdateData<'_>,
+    acting_user_id: i32,
+) -> Result<(), AuthError> {
+    let label = validate_label(data.label)?.to_owned();
+    let description = data.description.map(str::to_owned);
+    let weight = data.weight;
 
     let now = Utc::now();
-    role::ActiveModel {
-        id: Set(role_id),
-        label: Set(label.to_owned()),
-        description: Set(data.description.map(str::to_owned)),
-        weight: Set(data.weight),
-        updated_at: Set(now),
-        ..Default::default()
-    }
-    .update(dbconn())
-    .await?;
-    Ok(())
+    dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                let before = RoleState::locked(txn, role_id).await?;
+                if before.model().locked {
+                    return Err(AuthError::RoleLocked);
+                }
+                role::ActiveModel {
+                    id: Set(role_id),
+                    label: Set(label),
+                    description: Set(description),
+                    weight: Set(weight),
+                    updated_at: Set(now),
+                    ..Default::default()
+                }
+                .update(txn)
+                .await?;
+                let after = RoleState::read(txn, role_id).await?;
+                let change = trail::role_change(Some(&before), Some(&after));
+                trail::deliver(txn, Some(acting_user_id), change).await?;
+                Ok(())
+            })
+        })
+        .await
+        .map_err(flatten_txn_err)
 }
 
 // **< delete_role >********************************************************************************
 
-pub(crate) async fn delete_role(role_id: i32) -> Result<(), AuthError> {
-    let role = find_role(role_id).await?;
-    if role.locked {
-        return Err(AuthError::RoleLocked);
-    }
-
-    let user_count = user_role::Entity::find()
-        .filter(user_role::Column::RoleId.eq(role_id))
-        .count(dbconn())
-        .await?;
-    if user_count > 0 {
-        return Err(AuthError::RoleInUse);
-    }
-
-    role::Entity::delete_by_id(role_id).exec(dbconn()).await?;
-    Ok(())
+/// Elimina un rol que no sea de sistema ni tenga usuarios, y entrega a los auditores, como hecho
+/// por `acting_user_id` en su misma transacción, el borrado con lo que tenía el rol.
+///
+/// El rol se bloquea antes de contar sus usuarios: una asignación simultánea (que comprueba la
+/// clave ajena del rol) espera a que termine el borrado y después falla, en lugar de perderse.
+pub(crate) async fn delete_role(role_id: i32, acting_user_id: i32) -> Result<(), AuthError> {
+    dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                let before = RoleState::locked(txn, role_id).await?;
+                if before.model().locked {
+                    return Err(AuthError::RoleLocked);
+                }
+                let user_count = user_role::Entity::find()
+                    .filter(user_role::Column::RoleId.eq(role_id))
+                    .count(txn)
+                    .await?;
+                if user_count > 0 {
+                    return Err(AuthError::RoleInUse);
+                }
+                role::Entity::delete_by_id(role_id).exec(txn).await?;
+                let change = trail::role_change(Some(&before), None);
+                trail::deliver(txn, Some(acting_user_id), change).await?;
+                Ok(())
+            })
+        })
+        .await
+        .map_err(flatten_txn_err)
 }
 
 // **< set_role_permissions >***********************************************************************
 
 /// Reemplaza por completo el conjunto de permisos concedidos a un rol. Permitido aunque el rol
 /// esté bloqueado (`locked`): los roles de sistema también necesitan permisos gestionables.
+///
+/// Sólo retira los permisos que ya no están y concede los nuevos, así que los que se conservan
+/// mantienen su `granted_at`. Lo que cambia se entrega a los auditores, como hecho por
+/// `acting_user_id`, en la misma transacción.
 pub(crate) async fn set_role_permissions(
     role_id: i32,
     permission_keys: &[String],
+    acting_user_id: i32,
 ) -> Result<(), AuthError> {
-    find_role(role_id).await?;
-
     let registry = PermissionRegistry::global();
     for key in permission_keys {
         if !registry.has_key(key) {
@@ -291,26 +350,40 @@ pub(crate) async fn set_role_permissions(
     let mut keys = permission_keys.to_vec();
     keys.sort_unstable();
     keys.dedup();
-    let rows: Vec<_> = keys
-        .into_iter()
-        .map(|key| role_permission::ActiveModel {
-            role_id: Set(role_id),
-            permission_key: Set(key),
-            granted_at: Set(now),
-        })
-        .collect();
     dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
-                role_permission::Entity::delete_many()
-                    .filter(role_permission::Column::RoleId.eq(role_id))
-                    .exec(txn)
-                    .await?;
-                if !rows.is_empty() {
-                    role_permission::Entity::insert_many(rows)
+                let before = RoleState::locked(txn, role_id).await?;
+                let removed: Vec<String> = before
+                    .permissions()
+                    .iter()
+                    .filter(|key| !keys.contains(key))
+                    .cloned()
+                    .collect();
+                if !removed.is_empty() {
+                    role_permission::Entity::delete_many()
+                        .filter(role_permission::Column::RoleId.eq(role_id))
+                        .filter(role_permission::Column::PermissionKey.is_in(removed))
+                        .exec(txn)
+                        .await?;
+                }
+                let added: Vec<_> = keys
+                    .into_iter()
+                    .filter(|key| !before.permissions().contains(key))
+                    .map(|key| role_permission::ActiveModel {
+                        role_id: Set(role_id),
+                        permission_key: Set(key),
+                        granted_at: Set(now),
+                    })
+                    .collect();
+                if !added.is_empty() {
+                    role_permission::Entity::insert_many(added)
                         .exec_without_returning(txn)
                         .await?;
                 }
+                let after = RoleState::read(txn, role_id).await?;
+                let change = trail::role_change(Some(&before), Some(&after));
+                trail::deliver(txn, Some(acting_user_id), change).await?;
                 Ok(())
             })
         })

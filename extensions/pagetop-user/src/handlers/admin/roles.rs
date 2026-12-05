@@ -12,9 +12,11 @@ use crate::component::admin::{
 };
 use crate::config;
 use crate::entity::role;
-use crate::handlers::admin::map_auth_error;
+use crate::handlers::admin::{acting_user_id, history_button, history_page, map_auth_error};
 use crate::permission::UserPermission;
+use crate::role_path;
 use crate::service::role_admin::{self, RolePageParams, RoleSortField};
+use crate::trail;
 
 #[derive(Deserialize)]
 pub(crate) struct RolesQuery {
@@ -97,14 +99,18 @@ pub(crate) async fn new_post(
     request: HttpRequest,
     web::Form(form): web::Form<NewRoleFormData>,
 ) -> Result<Response, ErrorPage> {
+    let acting = acting_user_id(&request)?;
     let weight: i32 = form.weight.trim().parse().unwrap_or(0);
 
-    let result = role_admin::create_role(role_admin::NewRoleData {
-        machine_name: form.machine_name.trim(),
-        label: &form.label,
-        description: util::non_blank(&form.description),
-        weight,
-    })
+    let result = role_admin::create_role(
+        role_admin::NewRoleData {
+            machine_name: form.machine_name.trim(),
+            label: &form.label,
+            description: util::non_blank(&form.description),
+            weight,
+        },
+        acting,
+    )
     .await;
 
     match result {
@@ -182,6 +188,7 @@ pub(crate) async fn edit_post(
     web::Path(id): web::Path<i32>,
     web::Form(form): web::Form<EditRoleFormData>,
 ) -> Result<Response, ErrorPage> {
+    let acting = acting_user_id(&request)?;
     let weight: i32 = form.weight.trim().parse().unwrap_or(0);
 
     let result = role_admin::update_role(
@@ -191,6 +198,7 @@ pub(crate) async fn edit_post(
             description: util::non_blank(&form.description),
             weight,
         },
+        acting,
     )
     .await;
 
@@ -251,6 +259,9 @@ pub(crate) async fn view_get(
     let mut page = page.with_title(title).with_child(details_block);
     for group_block in role_view_permissions(&groups) {
         page = page.with_child(group_block);
+    }
+    if let Some(history) = history_button(role_path(id, "history")) {
+        page = page.with_child(Flex::buttons().with_child(history));
     }
 
     Ok(page
@@ -330,6 +341,43 @@ fn role_view_permissions(groups: &PermissionGroups) -> Vec<Block> {
     blocks
 }
 
+// **< history_get >********************************************************************************
+
+/// GET /admin/user/roles/{id}/history - Historial de los cambios del rol, si la aplicación declara
+/// una fuente del historial (ver `pagetop_seaorm::db::audit`).
+pub(crate) async fn history_get(
+    request: HttpRequest,
+    web::Path(id): web::Path<i32>,
+) -> Result<Response, ErrorPage> {
+    let Ok(role) = role_admin::find_role(id).await else {
+        return Err(ErrorPage::NotFound(request));
+    };
+    let title = Lc::t("title-admin-role-history", &LOCALES_USER)
+        .with_lc("name", crate::role_label(id, &role.label));
+    history_page(
+        request,
+        title,
+        trail::ROLES,
+        id,
+        role_path(id, "view"),
+        |table| table.with_column_label(history_column_label),
+    )
+    .await
+}
+
+// Nombre visible de una columna del historial de un rol.
+fn history_column_label(column: &str) -> Lc {
+    let key = match column {
+        "machine_name" => "field-machine-name",
+        "label" => "field-label",
+        "description" => "field-description",
+        "weight" => "field-weight",
+        "permissions" => "field-permissions",
+        _ => return Lc::n(column.to_owned()),
+    };
+    Lc::t(key, &LOCALES_USER)
+}
+
 // **< delete_post >********************************************************************************
 
 /// POST /admin/user/roles/{id}/delete - Elimina un rol (rechazado si está bloqueado o en uso).
@@ -342,7 +390,8 @@ pub(crate) async fn delete_post(
     web::Path(id): web::Path<i32>,
     web::Query(query): web::Query<RolesQuery>,
 ) -> Result<Response, ErrorPage> {
-    let result = role_admin::delete_role(id).await;
+    let acting = acting_user_id(&request)?;
+    let result = role_admin::delete_role(id, acting).await;
 
     if request.is_htmx() {
         let params = RolePageParams {
@@ -459,7 +508,8 @@ pub(crate) async fn permissions_post(
         return Err(ErrorPage::BadRequest(request));
     };
 
-    match role_admin::set_role_permissions(id, &form.permission_keys).await {
+    let acting = acting_user_id(&request)?;
+    match role_admin::set_role_permissions(id, &form.permission_keys, acting).await {
         Ok(()) => {
             let cx = Context::admin(request);
             let target = cx.route(ADMIN_ROLES_PATH.as_str());

@@ -12,6 +12,7 @@ use crate::error::AuthError;
 use crate::identity::{self, Email, Username};
 use crate::password;
 use crate::session;
+use crate::trail::{self, UserState};
 
 // **< listado >************************************************************************************
 
@@ -205,9 +206,13 @@ pub(crate) struct NewUserData<'a> {
 /// asignar roles iniciales (los de sistema se descartan, ver [`UserRoles`]).
 ///
 /// El usuario, sus roles y, con `link_provider`, la marca de vinculación se crean en una sola
-/// transacción: si falla cualquier inserción (p. ej. porque se ha eliminado uno de los roles
-/// mientras tanto), no se crea nada.
-pub(crate) async fn create_user(data: NewUserData<'_>) -> Result<i32, AuthError> {
+/// transacción, en la que se entrega el alta a los auditores como hecha por `acting_user_id`: si
+/// falla cualquier inserción (p. ej. porque se ha eliminado uno de los roles mientras tanto) o un
+/// auditor, no se crea nada.
+pub(crate) async fn create_user(
+    data: NewUserData<'_>,
+    acting_user_id: i32,
+) -> Result<i32, AuthError> {
     if data.link_provider.is_some() && data.is_admin {
         return Err(AuthError::ProtectedAccount);
     }
@@ -284,6 +289,9 @@ pub(crate) async fn create_user(data: NewUserData<'_>) -> Result<i32, AuthError>
                         .exec(txn)
                         .await?;
                 }
+                let after = UserState::read(txn, user_id).await?;
+                let change = trail::user_change(None, &after);
+                trail::deliver(txn, Some(acting_user_id), change).await?;
                 Ok(user_id)
             })
         })
@@ -358,8 +366,13 @@ pub(crate) struct UserRoles<'a> {
 /// enviados a la dirección anterior (ver `auth::revoke_address_tokens()`).
 ///
 /// Los datos, los roles (con `roles`) y lo que descarta un email nuevo se guardan en una sola
-/// transacción: si algo falla, la cuenta queda como estaba.
-pub(crate) async fn update_user(user_id: i32, data: UserUpdateData<'_>) -> Result<(), AuthError> {
+/// transacción, en la que se entrega lo que cambia a los auditores como hecho por `acting_user_id`
+/// (un administrador o el propio usuario): si algo falla, la cuenta queda como estaba.
+pub(crate) async fn update_user(
+    user_id: i32,
+    data: UserUpdateData<'_>,
+    acting_user_id: i32,
+) -> Result<(), AuthError> {
     // Un nombre que no cambia no se valida de nuevo con la política (ver `identity::username()`).
     let current = find_user(user_id).await?;
     let username = identity::username(
@@ -431,6 +444,7 @@ pub(crate) async fn update_user(user_id: i32, data: UserUpdateData<'_>) -> Resul
     let result = dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
+                let before = UserState::locked(txn, user_id).await?;
                 model.update(txn).await?;
                 if email_changed {
                     crate::auth::cancel_email_change(txn, user_id).await?;
@@ -445,6 +459,9 @@ pub(crate) async fn update_user(user_id: i32, data: UserUpdateData<'_>) -> Resul
                     stale.exec(txn).await?;
                     insert_user_roles(txn, user_id, role_ids).await?;
                 }
+                let after = UserState::read(txn, user_id).await?;
+                let change = trail::user_change(Some(&before), &after);
+                trail::deliver(txn, Some(acting_user_id), change).await?;
                 Ok(())
             })
         })
@@ -490,13 +507,13 @@ async fn insert_user_roles(
 
 /// Cambia el estado de la cuenta. Rechaza que un usuario se bloquee a sí mismo o bloquee al último
 /// administrador. Al bloquear, invalida todas las sesiones activas del usuario, en la misma
-/// transacción.
+/// transacción, en la que se entrega el cambio a los auditores como hecho por `acting_user_id`.
 pub(crate) async fn set_user_status(
     user_id: i32,
     new_status: UserStatus,
     acting_user_id: i32,
 ) -> Result<(), AuthError> {
-    let before = UserStatus::from_i16(find_user(user_id).await?.status);
+    find_user(user_id).await?;
 
     if new_status == UserStatus::Blocked {
         if user_id == acting_user_id {
@@ -509,9 +526,10 @@ pub(crate) async fn set_user_status(
 
     let now = Utc::now();
     let blocking = new_status == UserStatus::Blocked;
-    dbconn()
+    let before = dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
+                let before = UserState::locked(txn, user_id).await?;
                 user::ActiveModel {
                     id: Set(user_id),
                     status: Set(new_status.as_i16()),
@@ -523,7 +541,10 @@ pub(crate) async fn set_user_status(
                 if blocking {
                     session::destroy_user_sessions(txn, user_id).await?;
                 }
-                Ok(())
+                let after = UserState::read(txn, user_id).await?;
+                let change = trail::user_change(Some(&before), &after);
+                trail::deliver(txn, Some(acting_user_id), change).await?;
+                Ok(before.status())
             })
         })
         .await
@@ -549,6 +570,8 @@ pub(crate) async fn set_user_status(
 /// Tampoco concede el acceso total a una cuenta vinculada a un proveedor de autenticación
 /// ([`AuthError::ProtectedAccount`]): quien controlara la persona en el proveedor lo tendría. Hay
 /// que desvincularla antes, igual que un proveedor nunca vincula una cuenta de administrador.
+///
+/// El cambio se entrega a los auditores, como hecho por `acting_user_id`, en su transacción.
 pub(crate) async fn set_user_admin(
     user_id: i32,
     is_admin: bool,
@@ -564,15 +587,26 @@ pub(crate) async fn set_user_admin(
     }
 
     let now = Utc::now();
-    user::ActiveModel {
-        id: Set(user_id),
-        is_admin: Set(is_admin),
-        updated_at: Set(now),
-        ..Default::default()
-    }
-    .update(dbconn())
-    .await?;
-    Ok(())
+    dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                let before = UserState::locked(txn, user_id).await?;
+                user::ActiveModel {
+                    id: Set(user_id),
+                    is_admin: Set(is_admin),
+                    updated_at: Set(now),
+                    ..Default::default()
+                }
+                .update(txn)
+                .await?;
+                let after = UserState::read(txn, user_id).await?;
+                let change = trail::user_change(Some(&before), &after);
+                trail::deliver(txn, Some(acting_user_id), change).await?;
+                Ok(())
+            })
+        })
+        .await
+        .map_err(flatten_txn_err)
 }
 
 // **< admin_reset_password >***********************************************************************
@@ -580,11 +614,13 @@ pub(crate) async fn set_user_admin(
 /// Restablece la contraseña de un usuario como acción administrativa, invalida sus sesiones
 /// activas, levanta el bloqueo temporal por intentos fallidos, descarta el cambio de email que
 /// tuviera pendiente (ver `auth::cancel_email_change()`) y anula los enlaces de recuperación que
-/// tuviera sin usar. Todo en una sola transacción: si algo falla, la contraseña no cambia y las
-/// sesiones siguen como estaban. Devuelve la cuenta, para avisar del cambio a su dirección.
+/// tuviera sin usar. Todo en una sola transacción, en la que se entrega el cambio a los auditores
+/// como hecho por `acting_user_id`: si algo falla, la contraseña no cambia y las sesiones siguen
+/// como estaban. Devuelve la cuenta, para avisar del cambio a su dirección.
 pub(crate) async fn admin_reset_password(
     user_id: i32,
     new_password: &str,
+    acting_user_id: i32,
 ) -> Result<user::Model, AuthError> {
     let user_model = find_user(user_id).await?;
     password::validate_strength(new_password)?;
@@ -594,6 +630,7 @@ pub(crate) async fn admin_reset_password(
     dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
+                let before = UserState::locked(txn, user_id).await?;
                 user::ActiveModel {
                     id: Set(user_id),
                     password_hash: Set(hash),
@@ -609,7 +646,11 @@ pub(crate) async fn admin_reset_password(
                 crate::auth::cancel_email_change(txn, user_id).await?;
                 // Un enlace de recuperación pedido antes no debe deshacer el cambio.
                 crate::token::revoke_tokens(txn, user_id, crate::token::TokenKind::PasswordReset)
-                    .await
+                    .await?;
+                let after = UserState::read(txn, user_id).await?;
+                let change = trail::user_change(Some(&before), &after);
+                trail::deliver(txn, Some(acting_user_id), change).await?;
+                Ok(())
             })
         })
         .await

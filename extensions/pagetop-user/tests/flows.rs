@@ -6,13 +6,16 @@
 //
 // Every scenario shares the same database, so they run one after another in a single test (and a
 // single runtime, which also keeps the database connection alive). Each one uses its own accounts
-// and addresses, and emails are sent in the background, so `mail_to()` waits for them.
+// and addresses, and emails are sent in the background, so `mail_to()` waits for them. An auditor
+// keeps in memory the changes that reach it, to check what is audited.
 
 use pagetop::prelude::*;
 use pagetop_mail::outbox::{self, SentEmail};
 use pagetop_seaorm::db::*;
 
 use std::net::SocketAddr;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 struct TestApp;
 
@@ -21,6 +24,124 @@ impl Extension for TestApp {
     fn dependencies(&self) -> Vec<ExtensionRef> {
         vec![&pagetop_user::User]
     }
+
+    fn actions(&self) -> Vec<ActionBox> {
+        actions![
+            audit::DeclareAuditors::new(declare_auditors),
+            audit::DeclareHistorySources::new(declare_history_sources),
+        ]
+    }
+}
+
+// **< The auditor >********************************************************************************
+
+// Changes received, one line per record: "<user> <entity> <id> <code> <action>", and then
+// " <column>=<before>-><after>" for each column, with the values in JSON.
+static CHANGES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+// Makes the auditor fail, as an unavailable audit trail would.
+static FAIL: AtomicBool = AtomicBool::new(false);
+// The same changes as entries of the history of each record (entity and key), oldest first.
+static HISTORY: Mutex<Vec<(String, String, audit::HistoryEntry)>> = Mutex::new(Vec::new());
+
+struct MemoryAuditor;
+
+#[async_trait]
+impl audit::Auditor for MemoryAuditor {
+    async fn audit(&self, _txn: &DatabaseTransaction, set: &audit::ChangeSet) -> Result<(), DbErr> {
+        if FAIL.load(Ordering::SeqCst) {
+            return Err(DbErr::Custom("audit trail unavailable".to_owned()));
+        }
+        let user = set
+            .user_id()
+            .map_or_else(|| "-".to_owned(), |id| id.to_string());
+        for change in set.changes() {
+            let mut line = format!(
+                "{user} {} {} {} {}",
+                change.entity(),
+                change.id(),
+                change.code().unwrap_or("-"),
+                change.action().as_str()
+            );
+            for field in change.fields() {
+                line.push_str(&format!(
+                    " {}={}->{}",
+                    field.column(),
+                    field.before(),
+                    field.after()
+                ));
+            }
+            CHANGES.lock().unwrap().push(line);
+            let entry = audit::HistoryEntry::new(Utc::now(), change.action())
+                .with_user(user.clone())
+                .with_fields(change.fields().to_vec());
+            HISTORY.lock().unwrap().push((
+                change.entity().to_owned(),
+                change.id().to_owned(),
+                entry,
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl audit::HistorySource for MemoryAuditor {
+    async fn history(&self, entity: &str, id: &str) -> Result<Vec<audit::HistoryEntry>, DbErr> {
+        Ok(HISTORY
+            .lock()
+            .unwrap()
+            .iter()
+            .rev()
+            .filter(|(e, i, _)| e == entity && i == id)
+            .map(|(_, _, entry)| entry.clone())
+            .collect())
+    }
+}
+
+fn declare_auditors(bag: &mut audit::AuditorBag) {
+    bag.add(&MemoryAuditor);
+}
+
+fn declare_history_sources(bag: &mut audit::HistorySourceBag) {
+    bag.add(&MemoryAuditor);
+}
+
+// The changes received since the last call, with every instant replaced by "<at>". No change ever
+// carries the hash of a password.
+fn changes() -> Vec<String> {
+    let lines = std::mem::take(&mut *CHANGES.lock().unwrap());
+    assert!(
+        !lines.iter().any(|line| line.contains("$argon2")),
+        "a password hash reached the auditor: {lines:?}"
+    );
+    lines.iter().map(|line| without_instants(line)).collect()
+}
+
+// The line with every instant ("2026-12-04T10:00:00.123456Z") replaced by "<at>".
+fn without_instants(line: &str) -> String {
+    let is_instant = |bytes: &[u8]| {
+        bytes.len() == 27
+            && bytes.iter().enumerate().all(|(i, b)| match i {
+                4 | 7 => *b == b'-',
+                10 => *b == b'T',
+                13 | 16 => *b == b':',
+                19 => *b == b'.',
+                26 => *b == b'Z',
+                _ => b.is_ascii_digit(),
+            })
+    };
+    let mut text = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(c) = rest.chars().next() {
+        if rest.len() >= 27 && is_instant(&rest.as_bytes()[..27]) {
+            text.push_str("<at>");
+            rest = &rest[27..];
+        } else {
+            text.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    text
 }
 
 type Status = web::http::StatusCode;
@@ -213,6 +334,9 @@ async fn account_flows() {
     let client = Client {
         app: Application::prepare(&TestApp).await.test(),
     };
+    // The administrator of the seed is not audited: when it is created, the audit trail of the
+    // application may not exist yet.
+    assert_eq!(changes(), Vec::<String>::new());
     registration_requires_confirming_the_address(&client).await;
     password_reset_links_are_single_use(&client).await;
     failed_logins_lock_the_account(&client).await;
@@ -236,6 +360,10 @@ async fn account_flows() {
     blocking_and_unrestricted_access_are_confirmed_naming_the_account(&client).await;
     admin_forms_group_their_fields_and_new_roles_suggest_a_name(&client).await;
     interrupted_changes_leave_nothing_half_done(&client).await;
+    account_changes_are_audited(&client).await;
+    changes_through_links_are_audited_as_the_account(&client).await;
+    a_failing_auditor_undoes_every_write(&client).await;
+    accounts_and_roles_show_their_history(&client).await;
 }
 
 async fn registration_requires_confirming_the_address(client: &Client) {
@@ -1307,4 +1435,489 @@ async fn interrupted_changes_leave_nothing_half_done(client: &Client) {
     let reply = client.post(path(&verify), "", None).await;
     assert_eq!(reply.status, Status::SEE_OTHER);
     assert!(client.login("pablo", "pablo-password").await.is_some());
+}
+
+async fn account_changes_are_audited(client: &Client) {
+    let admin = client.login("admin", "admin-password").await.unwrap();
+    let by = query_i64("SELECT id FROM users WHERE username_key = 'admin'", "id")
+        .await
+        .unwrap();
+    changes();
+
+    // A role and its permissions.
+    let fields = form(&[
+        ("machine_name", "scribes"),
+        ("label", "Scribes"),
+        ("weight", "3"),
+    ]);
+    let reply = client
+        .post("/admin/user/roles/new", &fields, Some(&admin))
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let role = query_i64("SELECT id FROM roles WHERE machine_name = 'scribes'", "id")
+        .await
+        .unwrap();
+    let permissions = form(&[
+        ("permission_keys", "user:view_profiles"),
+        ("permission_keys", "user:edit_own_profile"),
+    ]);
+    let uri = format!("/admin/user/roles/{role}/permissions");
+    let reply = client.post(&uri, &permissions, Some(&admin)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    // Saving the same permissions changes nothing.
+    client.post(&uri, &permissions, Some(&admin)).await;
+    assert_eq!(
+        changes(),
+        [
+            format!(
+                "{by} roles {role} scribes create machine_name=null->\"scribes\" \
+                 label=null->\"Scribes\" weight=null->3"
+            ),
+            format!(
+                "{by} roles {role} scribes update \
+                 permissions=null->[\"user:edit_own_profile\",\"user:view_profiles\"]"
+            ),
+        ]
+    );
+    // Adding one keeps when the others were granted.
+    let granted_at = || async move {
+        let sql = format!(
+            "SELECT granted_at FROM role_permissions \
+             WHERE role_id = {role} AND permission_key = 'user:view_profiles'"
+        );
+        let row = dbconn()
+            .query_one(sea_orm::Statement::from_string(DbBackend::Sqlite, sql))
+            .await
+            .unwrap()
+            .unwrap();
+        row.try_get::<String>("", "granted_at").unwrap()
+    };
+    let before = granted_at().await;
+    let more = form(&[
+        ("permission_keys", "user:view_profiles"),
+        ("permission_keys", "user:edit_own_profile"),
+        ("permission_keys", "user:change_own_password"),
+    ]);
+    client.post(&uri, &more, Some(&admin)).await;
+    assert_eq!(granted_at().await, before);
+    client.post(&uri, &permissions, Some(&admin)).await;
+    assert_eq!(
+        changes(),
+        [
+            format!(
+                "{by} roles {role} scribes update \
+                 permissions=[\"user:edit_own_profile\",\"user:view_profiles\"]->\
+                 [\"user:change_own_password\",\"user:edit_own_profile\",\"user:view_profiles\"]"
+            ),
+            format!(
+                "{by} roles {role} scribes update \
+                 permissions=[\"user:change_own_password\",\"user:edit_own_profile\",\
+                 \"user:view_profiles\"]->[\"user:edit_own_profile\",\"user:view_profiles\"]"
+            ),
+        ]
+    );
+
+    // An account created by the administrator, with a password and the role.
+    let fields = form(&[
+        ("username", "quim"),
+        ("email", "quim@example.com"),
+        ("password", "quim-password"),
+        ("confirm_password", "quim-password"),
+        ("role_ids", &role.to_string()),
+    ]);
+    let reply = client
+        .post("/admin/user/users/new", &fields, Some(&admin))
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let quim = query_i64("SELECT id FROM users WHERE username_key = 'quim'", "id")
+        .await
+        .unwrap();
+    assert_eq!(
+        changes(),
+        [format!(
+            "{by} users {quim} quim create username=null->\"quim\" \
+             email=null->\"quim@example.com\" email_verified_at=null->\"<at>\" \
+             status=null->\"active\" password=null->\"[redacted]\" roles=null->[\"scribes\"]"
+        )]
+    );
+
+    // Only what changes, once: saving the same data again delivers nothing.
+    let edit = format!("/admin/user/users/{quim}/edit");
+    let fields = form(&[
+        ("username", "quim"),
+        ("email", "quim@example.com"),
+        ("display_name", "Quim"),
+    ]);
+    let reply = client.post(&edit, &fields, Some(&admin)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    client.post(&edit, &fields, Some(&admin)).await;
+    assert_eq!(
+        changes(),
+        [format!(
+            "{by} users {quim} quim update display_name=null->\"Quim\" \
+             roles=[\"scribes\"]->null"
+        )]
+    );
+
+    // Blocking deactivates the account and activating it reactivates it.
+    let status = format!("/admin/user/users/{quim}/status");
+    client.post(&status, "status=blocked", Some(&admin)).await;
+    client.post(&status, "status=active", Some(&admin)).await;
+    let flag = format!("/admin/user/users/{quim}/admin");
+    client.post(&flag, "is_admin=true", Some(&admin)).await;
+    client.post(&flag, "is_admin=false", Some(&admin)).await;
+    assert_eq!(
+        changes(),
+        [
+            format!("{by} users {quim} quim deactivate status=\"active\"->\"blocked\""),
+            format!("{by} users {quim} quim reactivate status=\"blocked\"->\"active\""),
+            format!("{by} users {quim} quim update is_admin=false->true"),
+            format!("{by} users {quim} quim update is_admin=true->false"),
+        ]
+    );
+
+    // Of the password, only that it changed.
+    let fields = form(&[
+        ("password", "quim-new-password"),
+        ("confirm_password", "quim-new-password"),
+    ]);
+    let password = format!("/admin/user/users/{quim}/password");
+    client.post(&password, &fields, Some(&admin)).await;
+    mail_to("quim@example.com").await;
+    assert_eq!(
+        changes(),
+        [format!(
+            "{by} users {quim} quim update password=\"[redacted]\"->\"[redacted]\""
+        )]
+    );
+
+    // Self-service changes are the account's own; signing in and out is not audited.
+    let session = client.login("quim", "quim-new-password").await.unwrap();
+    let fields = form(&[("username", "quim"), ("display_name", "Joaquim")]);
+    let reply = client.post("/user/edit", &fields, Some(&session)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let fields = form(&[
+        ("current_password", "quim-new-password"),
+        ("password", "quim-own-password"),
+        ("confirm_password", "quim-own-password"),
+    ]);
+    let reply = client.post("/user/password", &fields, Some(&session)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    mail_to("quim@example.com").await;
+    client.post("/user/logout", "", Some(&session)).await;
+    assert_eq!(client.login("quim", "wrong-password").await, None);
+    assert_eq!(
+        changes(),
+        [
+            format!("{quim} users {quim} quim update display_name=\"Quim\"->\"Joaquim\""),
+            format!("{quim} users {quim} quim update password=\"[redacted]\"->\"[redacted]\""),
+        ]
+    );
+
+    // A deleted role keeps in the audit what it had.
+    let fields = form(&[("machine_name", "temps"), ("label", "Temps")]);
+    client
+        .post("/admin/user/roles/new", &fields, Some(&admin))
+        .await;
+    let temps = query_i64("SELECT id FROM roles WHERE machine_name = 'temps'", "id")
+        .await
+        .unwrap();
+    let permissions = form(&[("permission_keys", "user:view_profiles")]);
+    let uri = format!("/admin/user/roles/{temps}/permissions");
+    client.post(&uri, &permissions, Some(&admin)).await;
+    let uri = format!("/admin/user/roles/{temps}/delete");
+    client.post(&uri, "", Some(&admin)).await;
+    assert_eq!(
+        changes(),
+        [
+            format!(
+                "{by} roles {temps} temps create machine_name=null->\"temps\" \
+                 label=null->\"Temps\" weight=null->0"
+            ),
+            format!("{by} roles {temps} temps update permissions=null->[\"user:view_profiles\"]"),
+            format!(
+                "{by} roles {temps} temps delete machine_name=\"temps\"->null \
+                 label=\"Temps\"->null weight=0->null permissions=[\"user:view_profiles\"]->null"
+            ),
+        ]
+    );
+}
+
+async fn changes_through_links_are_audited_as_the_account(client: &Client) {
+    changes();
+    let fields = form(&[
+        ("username", "rosa"),
+        ("email", "rosa@example.com"),
+        ("password", "rosa-password"),
+        ("confirm_password", "rosa-password"),
+    ]);
+    client.post("/user/register", &fields, None).await;
+    let verify = link(&mail_to("rosa@example.com").await, "/user/verify/");
+    let rosa = uid(path(&verify)).to_owned();
+    client.post(path(&verify), "", None).await;
+    assert_eq!(
+        changes(),
+        [
+            format!(
+                "{rosa} users {rosa} rosa create username=null->\"rosa\" \
+                 email=null->\"rosa@example.com\" status=null->\"pending\" \
+                 password=null->\"[redacted]\""
+            ),
+            format!(
+                "{rosa} users {rosa} rosa update email_verified_at=null->\"<at>\" \
+                 status=\"pending\"->\"active\""
+            ),
+        ]
+    );
+
+    // A new password from the recovery link.
+    client
+        .post("/user/password/reset", "email=rosa%40example.com", None)
+        .await;
+    let reset = link(&mail_to("rosa@example.com").await, "/user/password/reset/");
+    let fields = form(&[
+        ("password", "rosa-new-password"),
+        ("confirm_password", "rosa-new-password"),
+    ]);
+    let reply = client.post(path(&reset), &fields, None).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+
+    // Asking for a new address changes nothing; confirming it does.
+    let session = client.login("rosa", "rosa-new-password").await.unwrap();
+    let request = form(&[
+        ("email", "rosa.new@example.com"),
+        ("current_password", "rosa-new-password"),
+    ]);
+    client.post("/user/email", &request, Some(&session)).await;
+    let confirm = link(&mail_to("rosa.new@example.com").await, "/user/email/");
+    mail_to("rosa@example.com").await;
+    let reply = client.post(path(&confirm), "", None).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    assert_eq!(
+        changes(),
+        [
+            format!("{rosa} users {rosa} rosa update password=\"[redacted]\"->\"[redacted]\""),
+            format!(
+                "{rosa} users {rosa} rosa update \
+                 email=\"rosa@example.com\"->\"rosa.new@example.com\" \
+                 email_verified_at=\"<at>\"->\"<at>\""
+            ),
+        ]
+    );
+}
+
+async fn a_failing_auditor_undoes_every_write(client: &Client) {
+    let admin = client.login("admin", "admin-password").await.unwrap();
+    let toni = verified_account(client, "toni", "toni@example.com", "toni-password").await;
+    let session = client.login("toni", "toni-password").await.unwrap();
+    let fields = form(&[("machine_name", "ghosts"), ("label", "Ghosts")]);
+    client
+        .post("/admin/user/roles/new", &fields, Some(&admin))
+        .await;
+    let ghosts = query_i64("SELECT id FROM roles WHERE machine_name = 'ghosts'", "id")
+        .await
+        .unwrap();
+    let fields = form(&[
+        ("username", "vera"),
+        ("email", "vera@example.com"),
+        ("password", "vera-password"),
+        ("confirm_password", "vera-password"),
+    ]);
+    client.post("/user/register", &fields, None).await;
+    let verify = link(&mail_to("vera@example.com").await, "/user/verify/");
+    changes();
+
+    FAIL.store(true, Ordering::SeqCst);
+    // Signing in is not audited, so it still works.
+    assert!(client.login("toni", "toni-password").await.is_some());
+
+    // The administration.
+    let fields = form(&[("machine_name", "phantoms"), ("label", "Phantoms")]);
+    client
+        .post("/admin/user/roles/new", &fields, Some(&admin))
+        .await;
+    let edit = form(&[("label", "Spirits")]);
+    let uri = format!("/admin/user/roles/{ghosts}/edit");
+    client.post(&uri, &edit, Some(&admin)).await;
+    let permissions = form(&[("permission_keys", "user:view_profiles")]);
+    let uri = format!("/admin/user/roles/{ghosts}/permissions");
+    client.post(&uri, &permissions, Some(&admin)).await;
+    let uri = format!("/admin/user/roles/{ghosts}/delete");
+    client.post(&uri, "", Some(&admin)).await;
+    let fields = form(&[
+        ("username", "wendy"),
+        ("email", "wendy@example.com"),
+        ("password", "wendy-password"),
+        ("confirm_password", "wendy-password"),
+    ]);
+    client
+        .post("/admin/user/users/new", &fields, Some(&admin))
+        .await;
+    let edit = form(&[
+        ("username", "toni"),
+        ("email", "toni@example.com"),
+        ("display_name", "Toni"),
+        ("role_ids", &ghosts.to_string()),
+    ]);
+    let uri = format!("/admin/user/users/{toni}/edit");
+    client.post(&uri, &edit, Some(&admin)).await;
+    let uri = format!("/admin/user/users/{toni}/status");
+    client.post(&uri, "status=blocked", Some(&admin)).await;
+    let uri = format!("/admin/user/users/{toni}/admin");
+    client.post(&uri, "is_admin=true", Some(&admin)).await;
+    let new_password = form(&[
+        ("password", "toni-new-password"),
+        ("confirm_password", "toni-new-password"),
+    ]);
+    let uri = format!("/admin/user/users/{toni}/password");
+    client.post(&uri, &new_password, Some(&admin)).await;
+
+    // The account itself.
+    let fields = form(&[("username", "toni"), ("display_name", "Antonio")]);
+    client.post("/user/edit", &fields, Some(&session)).await;
+    let own = form(&[
+        ("current_password", "toni-password"),
+        ("password", "toni-new-password"),
+        ("confirm_password", "toni-new-password"),
+    ]);
+    client.post("/user/password", &own, Some(&session)).await;
+    let fields = form(&[
+        ("username", "xavi"),
+        ("email", "xavi@example.com"),
+        ("password", "xavi-password"),
+        ("confirm_password", "xavi-password"),
+    ]);
+    client.post("/user/register", &fields, None).await;
+    // A link that cannot be applied is an error of the application, not a link that is not valid.
+    let reply = client.post(path(&verify), "", None).await;
+    assert_eq!(reply.status, Status::INTERNAL_SERVER_ERROR);
+    FAIL.store(false, Ordering::SeqCst);
+
+    // Nothing was written, and nothing was audited.
+    assert_eq!(changes(), Vec::<String>::new());
+    let count = |sql: &'static str| async move { query_i64(sql, "n").await.unwrap() };
+    assert_eq!(
+        count("SELECT COUNT(*) AS n FROM roles WHERE machine_name = 'phantoms'").await,
+        0
+    );
+    let sql = format!(
+        "SELECT COUNT(*) AS n FROM roles WHERE id = {ghosts} AND label = 'Ghosts' \
+         AND NOT EXISTS (SELECT 1 FROM role_permissions WHERE role_id = {ghosts})"
+    );
+    assert_eq!(query_i64(&sql, "n").await, Some(1));
+    assert_eq!(
+        count("SELECT COUNT(*) AS n FROM users WHERE username_key IN ('wendy', 'xavi')").await,
+        0
+    );
+    let sql = format!(
+        "SELECT COUNT(*) AS n FROM users WHERE id = {toni} AND display_name IS NULL \
+         AND status = 1 AND is_admin = 0 \
+         AND NOT EXISTS (SELECT 1 FROM user_roles WHERE user_id = {toni})"
+    );
+    assert_eq!(query_i64(&sql, "n").await, Some(1));
+    assert!(client.login("toni", "toni-password").await.is_some());
+    let sql = "SELECT COUNT(*) AS n FROM users WHERE username_key = 'vera' AND status = 2";
+    assert_eq!(query_i64(sql, "n").await, Some(1));
+    // The link still works.
+    let reply = client.post(path(&verify), "", None).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+}
+
+async fn accounts_and_roles_show_their_history(client: &Client) {
+    let admin = client.login("admin", "admin-password").await.unwrap();
+    let quim = query_i64("SELECT id FROM users WHERE username_key = 'quim'", "id")
+        .await
+        .unwrap();
+    let scribes = query_i64("SELECT id FROM roles WHERE machine_name = 'scribes'", "id")
+        .await
+        .unwrap();
+
+    // The record links to its history, which shows each change in the language of the reader.
+    let history = format!("/admin/user/users/{quim}/history");
+    let view = client
+        .get(&format!("/admin/user/users/{quim}/view"), Some(&admin))
+        .await;
+    assert!(
+        view.body.contains(&format!("href=\"{history}\"")),
+        "{}",
+        view.body
+    );
+    let page = client.get(&history, Some(&admin)).await;
+    assert_eq!(page.status, Status::OK);
+    for text in [
+        "History of quim",
+        "<li>Display name: Quim -&gt; Joaquim</li>",
+        "<li>Status: Active -&gt; Blocked</li>",
+        "<li>Administrator (unrestricted access): No -&gt; Yes</li>",
+        "<li>Password: (hidden) -&gt; (hidden)</li>",
+        "<li>Roles: - -&gt; scribes</li>",
+        "Deactivated",
+        "Reactivated",
+        "Created",
+    ] {
+        assert!(page.body.contains(text), "{text} not in {}", page.body);
+    }
+    assert!(!page.body.contains("$argon2"));
+    // The instant when the address was verified, in the format of the language, not as stored.
+    let verified = page
+        .body
+        .split("<li>Email verified: - -&gt; ")
+        .nth(1)
+        .and_then(|rest| rest.split("</li>").next())
+        .unwrap_or_default();
+    assert!(
+        verified.contains('/') && !verified.contains('T'),
+        "{}",
+        page.body
+    );
+
+    // The links with providers say with whom the account may be linked and with whom it is.
+    HISTORY.lock().unwrap().push((
+        "users".to_owned(),
+        quim.to_string(),
+        audit::HistoryEntry::new(Utc::now(), audit::AuditAction::Update).with_fields(vec![
+            audit::FieldChange::new(
+                "identities",
+                serde_json::json!({"ldap": {"pending": "quim"}}),
+                serde_json::json!({"ldap": {"linked": "uid=quim"}}),
+            ),
+        ]),
+    ));
+    let page = client
+        .get(&format!("{history}?lang=es-ES"), Some(&admin))
+        .await;
+    for text in [
+        "Historial de quim",
+        "<li>Estado: Activo -&gt; Bloqueado</li>",
+        "<li>Origen: Cuenta local, puede vincularse con ldap (quim) -&gt; ldap: uid=quim</li>",
+        "Desactivación",
+    ] {
+        assert!(page.body.contains(text), "{text} not in {}", page.body);
+    }
+
+    let history = format!("/admin/user/roles/{scribes}/history");
+    let view = client
+        .get(&format!("/admin/user/roles/{scribes}/view"), Some(&admin))
+        .await;
+    assert!(
+        view.body.contains(&format!("href=\"{history}\"")),
+        "{}",
+        view.body
+    );
+    let page = client.get(&history, Some(&admin)).await;
+    assert!(
+        page.body
+            .contains("<li>Permissions: - -&gt; user:edit_own_profile, user:view_profiles</li>"),
+        "{}",
+        page.body
+    );
+
+    // Only for those who manage the accounts and the roles.
+    let session = client.login("quim", "quim-own-password").await.unwrap();
+    let reply = client
+        .get(&format!("/admin/user/users/{quim}/history"), Some(&session))
+        .await;
+    assert_eq!(reply.status, Status::FORBIDDEN);
+    let reply = client.get(&history, Some(&session)).await;
+    assert_eq!(reply.status, Status::FORBIDDEN);
 }

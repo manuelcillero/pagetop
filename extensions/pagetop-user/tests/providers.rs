@@ -3,7 +3,7 @@
 // directory provider checked before the local passwords.
 //
 // Every scenario shares the same database, so they run one after another in a single test, as in
-// `tests/flows.rs`.
+// `tests/flows.rs`, with an auditor that keeps in memory the changes that reach it.
 
 use pagetop::prelude::*;
 use pagetop_mail::outbox::{self, SentEmail};
@@ -25,6 +25,9 @@ const PEOPLE: &[(&str, &str, &str)] = &[
     ("rejected", "rejected@example.com", "rejected-dir"),
     ("admin", "admin@example.com", "admin-dir"),
     ("released", "released@example.com", "released-dir"),
+    ("fran", "fran@example.com", "fran-dir"),
+    ("gema", "gema@example.com", "gema-dir"),
+    ("iker", "iker@example.com", "iker-dir"),
 ];
 
 static HANDLE: OnceLock<ProviderHandle> = OnceLock::new();
@@ -197,8 +200,87 @@ impl Extension for TestApp {
             AfterSessionResolved::new(redirect_dora),
             AfterUserStatusChanged::new(record_status_change),
             action::record::ExtendRecord::<UserRecord>::new(fake_panel),
+            audit::DeclareAuditors::new(declare_auditors),
         ]
     }
+}
+
+// **< The auditor >********************************************************************************
+
+// Changes received, one line per record: "<user> <entity> <id> <code> <action>", and then
+// " <column>=<before>-><after>" for each column, with the values in JSON.
+static CHANGES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+// Makes the auditor fail, as an unavailable audit trail would.
+static FAIL: AtomicBool = AtomicBool::new(false);
+
+struct MemoryAuditor;
+
+#[async_trait]
+impl audit::Auditor for MemoryAuditor {
+    async fn audit(&self, _txn: &DatabaseTransaction, set: &audit::ChangeSet) -> Result<(), DbErr> {
+        if FAIL.load(Ordering::SeqCst) {
+            return Err(DbErr::Custom("audit trail unavailable".to_owned()));
+        }
+        let user = set
+            .user_id()
+            .map_or_else(|| "-".to_owned(), |id| id.to_string());
+        for change in set.changes() {
+            let mut line = format!(
+                "{user} {} {} {} {}",
+                change.entity(),
+                change.id(),
+                change.code().unwrap_or("-"),
+                change.action().as_str()
+            );
+            for field in change.fields() {
+                line.push_str(&format!(
+                    " {}={}->{}",
+                    field.column(),
+                    field.before(),
+                    field.after()
+                ));
+            }
+            CHANGES.lock().unwrap().push(line);
+        }
+        Ok(())
+    }
+}
+
+fn declare_auditors(bag: &mut audit::AuditorBag) {
+    bag.add(&MemoryAuditor);
+}
+
+// The changes received since the last call, with every instant replaced by "<at>".
+fn changes() -> Vec<String> {
+    let lines = std::mem::take(&mut *CHANGES.lock().unwrap());
+    lines.iter().map(|line| without_instants(line)).collect()
+}
+
+// The line with every instant ("2026-12-04T10:00:00.123456Z") replaced by "<at>".
+fn without_instants(line: &str) -> String {
+    let is_instant = |bytes: &[u8]| {
+        bytes.len() == 27
+            && bytes.iter().enumerate().all(|(i, b)| match i {
+                4 | 7 => *b == b'-',
+                10 => *b == b'T',
+                13 | 16 => *b == b':',
+                19 => *b == b'.',
+                26 => *b == b'Z',
+                _ => b.is_ascii_digit(),
+            })
+    };
+    let mut text = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(c) = rest.chars().next() {
+        if rest.len() >= 27 && is_instant(&rest.as_bytes()[..27]) {
+            text.push_str("<at>");
+            rest = &rest[27..];
+        } else {
+            text.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    text
 }
 
 // **< Client >*************************************************************************************
@@ -375,6 +457,7 @@ async fn provider_flows() {
     actions_reach_other_extensions(&client, &admin).await;
     unlinking_closes_the_sessions(&client).await;
     released_accounts_are_local_until_taken_back(&client).await;
+    provider_changes_are_audited_as_the_system(&client, &admin).await;
 }
 
 async fn directory_people_get_a_linked_account(client: &Client) {
@@ -575,7 +658,7 @@ async fn the_handle_only_acts_on_its_own_accounts() {
         Err(AuthError::NotOwnedByProvider)
     ));
     assert!(matches!(
-        handle().disable_password(admin).await,
+        handle().disable_password(admin, None).await,
         Err(AuthError::NotOwnedByProvider)
     ));
     assert!(matches!(
@@ -778,7 +861,7 @@ async fn unlinking_closes_the_sessions(client: &Client) {
     let session = client.login("eva", "eva-dir").await.unwrap();
     assert_eq!(client.get("/user", Some(&session)).await.status, Status::OK);
     handle()
-        .unlink_identity(user_id("eva").await)
+        .unlink_identity(user_id("eva").await, None)
         .await
         .unwrap();
     assert_ne!(client.get("/user", Some(&session)).await.status, Status::OK);
@@ -805,8 +888,138 @@ async fn released_accounts_are_local_until_taken_back(client: &Client) {
     mail_to("released.new@example.com").await;
 
     // Taken back by the provider: no local password and no sessions.
-    handle().disable_password(released).await.unwrap();
+    handle().disable_password(released, None).await.unwrap();
     assert_eq!(client.login("released", "admin-password").await, None);
     assert_ne!(client.get("/user", Some(&session)).await.status, Status::OK);
     assert!(client.login("released", "released-dir").await.is_some());
+}
+
+async fn provider_changes_are_audited_as_the_system(client: &Client, admin: &str) {
+    STAFF.store(0, Ordering::SeqCst);
+    let by = user_id("admin").await;
+    changes();
+
+    // What comes from the provider has no user, even when an administrator starts it.
+    assert!(client.login("fran", "fran-dir").await.is_some());
+    let fran = user_id("fran").await;
+    dbconn()
+        .execute_unprepared("INSERT INTO roles (machine_name, label) VALUES ('guards', 'Guards')")
+        .await
+        .unwrap();
+    let guards = i32::try_from(
+        query_i64("SELECT id FROM roles WHERE machine_name = 'guards'", "id")
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    handle().grant_roles(fran, &[guards]).await.unwrap();
+    handle().revoke_roles(fran, &[guards]).await.unwrap();
+    let update = ExternalUserUpdate::new().with_display_name(Some("Fran".into()));
+    handle().update_user(fran, update).await.unwrap();
+    handle()
+        .update_identity(fran, "cn=fran", "fake:fran", None)
+        .await
+        .unwrap();
+    handle().rename_user(fran, "francisca").await.unwrap();
+    handle()
+        .set_status(fran, UserStatus::Blocked)
+        .await
+        .unwrap();
+    handle().set_status(fran, UserStatus::Active).await.unwrap();
+    // Without a local password there is nothing to take away, and nothing is delivered.
+    handle().disable_password(fran, Some(by)).await.unwrap();
+    assert_eq!(
+        changes(),
+        [
+            format!(
+                "- users {fran} fran create username=null->\"fran\" \
+                 email=null->\"fran@example.com\" email_verified_at=null->\"<at>\" \
+                 status=null->\"active\" identities=null->{{\"fake\":{{\"linked\":\"fran\"}}}}"
+            ),
+            format!("- users {fran} fran update roles=null->[\"guards\"]"),
+            format!("- users {fran} fran update roles=[\"guards\"]->null"),
+            format!("- users {fran} fran update display_name=null->\"Fran\""),
+            format!(
+                "- users {fran} fran update \
+                 identities={{\"fake\":{{\"linked\":\"fran\"}}}}->\
+                 {{\"fake\":{{\"linked\":\"cn=fran\"}}}}"
+            ),
+            format!("- users {fran} francisca update username=\"fran\"->\"francisca\""),
+            format!("- users {fran} francisca deactivate status=\"active\"->\"blocked\""),
+            format!("- users {fran} francisca reactivate status=\"blocked\"->\"active\""),
+        ]
+    );
+
+    // A local account that an administrator lets the provider link, and then unlinks.
+    let fields = form(&[
+        ("username", "gema"),
+        ("email", "gema@example.com"),
+        ("password", "gema-local"),
+        ("confirm_password", "gema-local"),
+    ]);
+    let reply = client
+        .post("/admin/user/users/new", &fields, Some(admin))
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let gema = user_id("gema").await;
+    let link = format!("/admin/user/users/{gema}/identity");
+    for _ in 0..2 {
+        let reply = client
+            .post(&link, "provider=fake&op=allow", Some(admin))
+            .await;
+        assert_eq!(reply.status, Status::SEE_OTHER);
+    }
+    assert!(client.login("gema", "gema-dir").await.is_some());
+    // Once linked, it cannot be marked again.
+    let reply = client
+        .post(&link, "provider=fake&op=allow", Some(admin))
+        .await;
+    assert!(
+        reply
+            .body
+            .contains("Another account is already linked to that identity."),
+        "{}",
+        reply.body
+    );
+    handle().unlink_identity(gema, Some(by)).await.unwrap();
+    assert_eq!(
+        changes(),
+        [
+            format!(
+                "{by} users {gema} gema create username=null->\"gema\" \
+                 email=null->\"gema@example.com\" email_verified_at=null->\"<at>\" \
+                 status=null->\"active\" password=null->\"[redacted]\""
+            ),
+            format!(
+                "{by} users {gema} gema update \
+                 identities=null->{{\"fake\":{{\"pending\":\"gema\"}}}}"
+            ),
+            format!(
+                "- users {gema} gema update password=\"[redacted]\"->null \
+                 identities={{\"fake\":{{\"pending\":\"gema\"}}}}->\
+                 {{\"fake\":{{\"linked\":\"gema\"}}}}"
+            ),
+            format!(
+                "{by} users {gema} gema update \
+                 identities={{\"fake\":{{\"linked\":\"gema\"}}}}->null"
+            ),
+        ]
+    );
+
+    // Without its audit, the provider cannot create the account.
+    FAIL.store(true, Ordering::SeqCst);
+    assert_eq!(client.login("iker", "iker-dir").await, None);
+    FAIL.store(false, Ordering::SeqCst);
+    let sql = "SELECT COUNT(*) AS n FROM users WHERE username_key = 'iker'";
+    assert_eq!(query_i64(sql, "n").await, Some(0));
+    assert_eq!(changes(), Vec::<String>::new());
+
+    // Without a history source there is no history to show.
+    let history = format!("/admin/user/users/{gema}/history");
+    let view = client
+        .get(&format!("/admin/user/users/{gema}/view"), Some(admin))
+        .await;
+    assert!(!view.body.contains(&history));
+    let reply = client.get(&history, Some(admin)).await;
+    assert_eq!(reply.status, Status::NOT_FOUND);
 }

@@ -197,6 +197,26 @@ frenar a quien prueba unas pocas contraseñas habituales en muchas cuentas sin l
 ninguna. Detrás de un *proxy* inverso, los límites por IP requieren configurar
 `server.client_ip_header`.
 
+## Auditoría
+
+Si la aplicación declara un auditor (ver el módulo `db::audit` de `pagetop_seaorm`), cada cambio de
+una cuenta o de un rol le llega dentro de la transacción que lo escribe, con quién lo hizo: si el
+auditor falla, el cambio se deshace. De una cuenta se entregan su alta, sus datos, su estado
+(bloquearla es una desactivación, y volver a activarla, una reactivación), el acceso total, sus
+roles (por su nombre técnico) y sus vínculos con proveedores de autenticación; de su contraseña,
+sólo si la tiene y si cambia, nunca su *hash*. De un rol, sus datos y sus permisos. Los inicios de
+sesión, las sesiones, los enlaces de un solo uso y los contadores de intentos no son cambios de la
+cuenta y no se entregan.
+
+Lo que hace un administrador queda a su nombre; lo que hace la propia cuenta (registrarse, su
+perfil, su contraseña, un enlace que confirma), al de la cuenta; y lo que trae un proveedor de
+autenticación, al del sistema (sin usuario), salvo desvincular una cuenta o devolvérsela al
+proveedor, que decide un administrador. El primer administrador, el de `[user.seed]`, no se entrega:
+se crea al arrancar, cuando la pista de auditoría de la aplicación puede no existir todavía.
+
+Con una fuente del historial declarada, la ficha de cada cuenta y de cada rol en el panel lleva el
+botón «Historial».
+
 ## Cookies
 
 Al iniciar sesión se crea la *cookie* de sesión (`cookie_name` de `[user.session]`, `pagetop` por

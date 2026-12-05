@@ -176,11 +176,13 @@ title-admin-user-new         = Nuevo usuario
 title-admin-user-edit        = Editar usuario
 title-admin-user-view        = Ver usuario
 title-admin-user-password    = Restablecer contraseña
+title-admin-user-history     = Historial de { $name }
 title-admin-roles            = Roles
 title-admin-role-new         = Nuevo rol
 title-admin-role-edit        = Editar rol
 title-admin-role-view        = Ver rol
 title-admin-role-permissions = Permisos del rol
+title-admin-role-history     = Historial de { $name }
 title-admin-permissions      = Permisos
 title-user-details           = Datos del usuario
 title-role-details           = Datos del rol
@@ -223,6 +225,8 @@ field-label                 = Etiqueta
 field-description           = Descripción
 field-weight                = Peso
 field-roles                 = Roles
+field-permissions           = Permisos
+field-email-verified        = Email verificado
 field-is-admin              = Administrador (acceso total)
 field-search-users          = Buscar por usuario, email o nombre...
 
@@ -272,6 +276,7 @@ btn-allow-linking        = Permitir vincular con { $provider }
 btn-cancel-linking       = No vincular con { $provider }
 btn-grant-admin          = Conceder administrador
 btn-revoke-admin         = Revocar administrador
+btn-history              = Historial
 
 # **< Administración: confirmaciones y distintivos >**
 

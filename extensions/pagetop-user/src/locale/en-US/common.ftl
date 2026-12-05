@@ -176,11 +176,13 @@ title-admin-user-new         = New user
 title-admin-user-edit        = Edit user
 title-admin-user-view        = View user
 title-admin-user-password    = Reset password
+title-admin-user-history     = History of { $name }
 title-admin-roles            = Roles
 title-admin-role-new         = New role
 title-admin-role-edit        = Edit role
 title-admin-role-view        = View role
 title-admin-role-permissions = Role permissions
+title-admin-role-history     = History of { $name }
 title-admin-permissions      = Permissions
 title-user-details           = User details
 title-role-details           = Role details
@@ -223,6 +225,8 @@ field-label                 = Label
 field-description           = Description
 field-weight                = Weight
 field-roles                 = Roles
+field-permissions           = Permissions
+field-email-verified        = Email verified
 field-is-admin              = Administrator (unrestricted access)
 field-search-users          = Search by username, email or name...
 
@@ -271,6 +275,7 @@ btn-allow-linking        = Allow linking with { $provider }
 btn-cancel-linking       = Do not link with { $provider }
 btn-grant-admin          = Grant administrator
 btn-revoke-admin         = Revoke administrator
+btn-history              = History
 
 # **< Admin: confirmations and badges >**
 

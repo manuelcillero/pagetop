@@ -199,6 +199,26 @@ frenar a quien prueba unas pocas contraseñas habituales en muchas cuentas sin l
 ninguna. Detrás de un *proxy* inverso, los límites por IP requieren configurar
 `server.client_ip_header`.
 
+## Auditoría
+
+Si la aplicación declara un auditor (ver [`pagetop_seaorm::db::audit`]), cada cambio de una cuenta o
+de un rol le llega dentro de la transacción que lo escribe, con quién lo hizo: si el auditor falla,
+el cambio se deshace. De una cuenta se entregan su alta, sus datos, su estado (bloquearla es una
+desactivación, y volver a activarla, una reactivación), el acceso total, sus roles (por su nombre
+técnico) y sus vínculos con proveedores de autenticación; de su contraseña, sólo si la tiene y si
+cambia, nunca su *hash*. De un rol, sus datos y sus permisos. Los inicios de sesión, las sesiones,
+los enlaces de un solo uso y los contadores de intentos no son cambios de la cuenta y no se
+entregan.
+
+Lo que hace un administrador queda a su nombre; lo que hace la propia cuenta (registrarse, su
+perfil, su contraseña, un enlace que confirma), al de la cuenta; y lo que trae un proveedor de
+autenticación, al del sistema (sin usuario), salvo desvincular una cuenta o devolvérsela al
+proveedor, que decide un administrador. El primer administrador, el de `[user.seed]`, no se entrega:
+se crea al arrancar, cuando la pista de auditoría de la aplicación puede no existir todavía.
+
+Con una fuente del historial declarada, la ficha de cada cuenta y de cada rol en el panel lleva el
+botón «Historial».
+
 ## Cookies
 
 Al iniciar sesión se crea la *cookie* de sesión (`cookie_name` de `[user.session]`, `pagetop` por
@@ -244,6 +264,7 @@ pub(crate) mod service;
 pub(crate) mod session;
 pub(crate) mod throttle;
 pub(crate) mod token;
+pub(crate) mod trail;
 
 pub mod component;
 
@@ -303,11 +324,11 @@ const VERIFY_PATH: &str = "/user/verify";
 // Relativas a la raíz del panel de administración, como se declaran sus páginas, y completas (ver
 // `admin_path()`), para montar las rutas y enlazar.
 
-// Listado, alta, edición, asignación de roles, bloqueo/activación y restablecimiento de contraseña
-// de usuarios.
+// Listado, alta, edición, asignación de roles, bloqueo/activación, restablecimiento de contraseña e
+// historial de usuarios.
 const ADMIN_USERS: &str = "user/users";
 static ADMIN_USERS_PATH: LazyLock<String> = LazyLock::new(|| admin_path(ADMIN_USERS));
-// Listado, alta, edición, eliminación y asignación de permisos de roles.
+// Listado, alta, edición, eliminación, asignación de permisos e historial de roles.
 const ADMIN_ROLES: &str = "user/roles";
 static ADMIN_ROLES_PATH: LazyLock<String> = LazyLock::new(|| admin_path(ADMIN_ROLES));
 // Catálogo de permisos registrados, agrupado por extensión (solo lectura).
@@ -529,6 +550,10 @@ impl Extension for User {
                 web::get(handlers::admin::users::view_get),
             )
             .admin_route(
+                &format!("{ADMIN_USERS}/{{id}}/history"),
+                web::get(handlers::admin::users::history_get),
+            )
+            .admin_route(
                 &format!("{ADMIN_USERS}/{{id}}/status"),
                 web::post(handlers::admin::users::status_post),
             )
@@ -560,6 +585,10 @@ impl Extension for User {
             .admin_route(
                 &format!("{ADMIN_ROLES}/{{id}}/view"),
                 web::get(handlers::admin::roles::view_get),
+            )
+            .admin_route(
+                &format!("{ADMIN_ROLES}/{{id}}/history"),
+                web::get(handlers::admin::roles::history_get),
             )
             .admin_route(
                 &format!("{ADMIN_ROLES}/{{id}}/delete"),

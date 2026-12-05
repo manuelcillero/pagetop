@@ -1,6 +1,7 @@
 //! Handlers de administración de usuarios.
 
 use serde::Deserialize;
+use serde_json::{Map, Value as Json};
 
 use pagetop::prelude::*;
 use pagetop_htmx::prelude::*;
@@ -17,7 +18,7 @@ use crate::config;
 use crate::entity::{role, user};
 use crate::error::AuthError;
 use crate::handlers::account::managed_or;
-use crate::handlers::admin::map_auth_error;
+use crate::handlers::admin::{acting_user_id, history_button, history_page, map_auth_error};
 use crate::mail::{Notice, send_notice};
 use crate::password;
 use crate::permission::UserPermission;
@@ -25,6 +26,7 @@ use crate::provider::{self, UserField};
 use crate::role_path;
 use crate::service::role_admin;
 use crate::service::user_admin::{self, UserListParams, UserSortField};
+use crate::trail;
 use crate::user_path;
 
 #[derive(Deserialize)]
@@ -223,6 +225,7 @@ pub(crate) async fn new_post(
     request: HttpRequest,
     raw: web::RawForm,
 ) -> Result<Response, ErrorPage> {
+    let acting = acting_user_id(&request)?;
     let Ok(form) = serde_qs::from_bytes::<NewUserFormData>(&raw.0) else {
         return Err(ErrorPage::BadRequest(request));
     };
@@ -244,18 +247,21 @@ pub(crate) async fn new_post(
     let password = provider
         .is_none()
         .then(|| (form.password.expose(), form.confirm_password.expose()));
-    let result = user_admin::create_user(user_admin::NewUserData {
-        username: &form.username,
-        email: &form.email,
-        password,
-        link_provider: provider.as_ref().map(|(id, _)| id.as_str()),
-        display_name: util::non_blank(&form.display_name),
-        language: util::non_blank(&form.language),
-        timezone: util::non_blank(&form.timezone),
-        theme: util::non_blank(&form.theme),
-        initial_role_ids: &role_ids,
-        is_admin,
-    })
+    let result = user_admin::create_user(
+        user_admin::NewUserData {
+            username: &form.username,
+            email: &form.email,
+            password,
+            link_provider: provider.as_ref().map(|(id, _)| id.as_str()),
+            display_name: util::non_blank(&form.display_name),
+            language: util::non_blank(&form.language),
+            timezone: util::non_blank(&form.timezone),
+            theme: util::non_blank(&form.theme),
+            initial_role_ids: &role_ids,
+            is_admin,
+        },
+        acting,
+    )
     .await;
 
     match result {
@@ -582,6 +588,7 @@ pub(crate) async fn edit_post(
     raw: web::RawForm,
 ) -> Result<Response, ErrorPage> {
     let user = require_manageable(&request, id).await?;
+    let acting = acting_user_id(&request)?;
     let Ok(form) = serde_qs::from_bytes::<EditUserFormData>(&raw.0) else {
         return Err(ErrorPage::BadRequest(request));
     };
@@ -618,6 +625,7 @@ pub(crate) async fn edit_post(
                 managed: policy.as_ref().map_or(&[][..], |p| p.managed_roles()),
             }),
         },
+        acting,
     )
     .await;
 
@@ -668,10 +676,14 @@ pub(crate) async fn view_get(
     let details_block = user_details(&user, page.context_mut()).await;
     let roles_block = user_view_roles(&roles, user.is_admin, page.context_mut()).await;
 
-    // Lo que aporten otras extensiones a la ficha: su contenido tras los roles y sus botones en una
-    // fila propia, que no se pinta si ninguno lo hace.
+    // Lo que aporten otras extensiones a la ficha: su contenido tras los roles y sus botones en la
+    // fila del botón «Historial», tras él; la fila no se pinta si no hay ningún botón.
     let (extra_content, extra_actions) =
         action::record::RecordParts::collect(&UserRecord::new(id)).into_parts();
+    let mut buttons = Flex::buttons();
+    if let Some(history) = history_button(user_path(id, "history")) {
+        buttons = buttons.with_child(history);
+    }
 
     let title = Lc::t("title-admin-user-view", &LOCALES_USER);
     Ok(page
@@ -679,7 +691,7 @@ pub(crate) async fn view_get(
         .with_child(details_block)
         .with_child(roles_block)
         .with_child(ChildOp::AddMany(extra_content))
-        .with_child(Flex::buttons().with_child(ChildOp::AddMany(extra_actions)))
+        .with_child(buttons.with_child(ChildOp::AddMany(extra_actions)))
         .with_child(Button::back(back_href))
         .render()
         .await
@@ -745,6 +757,97 @@ fn user_summary(user: &user::Model) -> Table {
                 .with_cell(Lc::t("field-display-name", &LOCALES_USER))
                 .with_cell(user.display_name.as_deref().unwrap_or("-")),
         )
+}
+
+// **< history_get >********************************************************************************
+
+/// GET /admin/user/users/{id}/history - Historial de los cambios de la cuenta, si la aplicación
+/// declara una fuente del historial (ver `pagetop_seaorm::db::audit`).
+pub(crate) async fn history_get(
+    request: HttpRequest,
+    web::Path(id): web::Path<i32>,
+) -> Result<Response, ErrorPage> {
+    let Ok(user) = user_admin::find_user(id).await else {
+        return Err(ErrorPage::NotFound(request));
+    };
+    let title = Lc::t("title-admin-user-history", &LOCALES_USER).with_arg("name", user.username);
+    history_page(
+        request,
+        title,
+        trail::USERS,
+        id,
+        user_path(id, "view"),
+        |table| {
+            table
+                .with_column_label(history_column_label)
+                .with_value(history_value)
+        },
+    )
+    .await
+}
+
+// Nombre visible de una columna del historial de una cuenta.
+fn history_column_label(column: &str) -> Lc {
+    let key = match column {
+        "username" => "field-username-admin",
+        "email" => "field-email",
+        "email_verified_at" => "field-email-verified",
+        "display_name" => "field-display-name",
+        "about" => "field-about",
+        "language" => "field-language",
+        "timezone" => "field-timezone",
+        "theme" => "field-theme",
+        "status" => "col-status",
+        "is_admin" => "field-is-admin",
+        "password" => "field-password",
+        "roles" => "field-roles",
+        "identities" => "field-origin",
+        _ => return Lc::n(column.to_owned()),
+    };
+    Lc::t(key, &LOCALES_USER)
+}
+
+// Valor de una columna del historial de una cuenta que se muestra a su manera (el estado, el
+// instante en que se verificó el email y los vínculos con proveedores), en el idioma de quien lo
+// consulta; `None` para mostrarlo como el de cualquier otra columna.
+fn history_value(column: &str, value: &Json, cx: &Context) -> Option<Lc> {
+    match (column, value) {
+        ("status", Json::String(name)) => UserStatus::parse(name)
+            .map(|status| Lc::t(crate::component::admin::status_key(status), &LOCALES_USER)),
+        ("email_verified_at", Json::String(at)) => {
+            DateTime::parse_from_rfc3339(at).ok().map(|at| {
+                Lc::n(cx.format_datetime(at.to_utc(), DateFormat::Medium, TimeFormat::Short))
+            })
+        }
+        ("identities", Json::Object(identities)) => Some(identities_text(identities, cx)),
+        _ => None,
+    }
+}
+
+// Los vínculos de una cuenta con proveedores en el historial: con quién está vinculada (y su
+// identificador allí) o con quién puede vincularse (y a qué persona espera).
+fn identities_text(identities: &Map<String, Json>, cx: &Context) -> Lc {
+    let mut text = String::new();
+    for (provider, state) in identities {
+        let label = provider::active_provider(provider)
+            .and_then(|p| p.label().lookup(cx))
+            .unwrap_or_else(|| provider.clone());
+        if !text.is_empty() {
+            text.push_str("; ");
+        }
+        if let Some(external_id) = state.get("linked").and_then(Json::as_str) {
+            text.push_str(&label);
+            text.push_str(": ");
+            text.push_str(external_id);
+        } else if let Some(person) = state.get("pending").and_then(Json::as_str) {
+            let pending = Lc::t("value-origin-pending", &LOCALES_USER).with_arg("provider", label);
+            text.push_str(&pending.lookup(cx).unwrap_or_default());
+            text.push_str(" (");
+            text.push_str(person);
+            text.push(')');
+        }
+    }
+    Lc::n(text)
 }
 
 // **< status_post >********************************************************************************
@@ -883,12 +986,13 @@ pub(crate) async fn password_post(
     web::Form(form): web::Form<AdminPasswordFormData>,
 ) -> Result<Response, ErrorPage> {
     let user = require_manageable(&request, id).await?;
+    let acting = acting_user_id(&request)?;
 
     let result = if external_password(&user).await.is_some() {
         Err(AuthError::PasswordManagedExternally)
     } else {
         match password::passwords_match(form.password.expose(), form.confirm_password.expose()) {
-            Ok(()) => user_admin::admin_reset_password(id, form.password.expose()).await,
+            Ok(()) => user_admin::admin_reset_password(id, form.password.expose(), acting).await,
             Err(err) => Err(err),
         }
     };
@@ -939,12 +1043,13 @@ pub(crate) async fn identity_post(
     web::Form(form): web::Form<IdentityFormData>,
 ) -> Result<Response, ErrorPage> {
     let user = require_manageable(&request, id).await?;
+    let acting = acting_user_id(&request)?;
     let Some(provider) = provider::active_provider(&form.provider) else {
         return Err(ErrorPage::BadRequest(request));
     };
     let result = match form.op.as_str() {
-        "allow" => provider::allow_linking(id, provider.id(), &user.username).await,
-        "cancel" => provider::cancel_linking(id, provider.id()).await,
+        "allow" => provider::allow_linking(id, provider.id(), &user.username, acting).await,
+        "cancel" => provider::cancel_linking(id, provider.id(), acting).await,
         _ => return Err(ErrorPage::BadRequest(request)),
     };
     match result {

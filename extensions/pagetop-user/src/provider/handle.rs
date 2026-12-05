@@ -13,6 +13,7 @@ use crate::provider::policy::UserField;
 use crate::service::user_admin::{
     ensure_email_available, ensure_username_available, taken_on_conflict,
 };
+use crate::trail::{self, UserState};
 
 // **< Funciones públicas de consulta >*************************************************************
 
@@ -261,7 +262,12 @@ pub struct UpdateReport {
 /// aplicación, que podría acceder a la base de datos directamente. Protege de errores, no de un
 /// atacante con acceso al código.
 ///
-/// Cada operación queda registrada en las trazas con el identificador del proveedor.
+/// Cada operación queda registrada en las trazas con el identificador del proveedor, y lo que
+/// cambia en la cuenta se entrega a los auditores de la aplicación (ver
+/// [`pagetop_seaorm::db::audit`]) en su misma transacción, como hecho por el sistema (sin usuario):
+/// los datos vienen del proveedor, aunque sea un administrador quien lance la sincronización. Sólo
+/// [`unlink_identity()`](Self::unlink_identity) y [`disable_password()`](Self::disable_password)
+/// reciben al administrador que lo decide, si lo hay.
 pub struct ProviderHandle {
     provider: &'static str,
 }
@@ -422,6 +428,8 @@ impl ProviderHandle {
                     let mut identity = identity;
                     identity.user_id = Set(user_id);
                     user_identity::Entity::insert(identity).exec(txn).await?;
+                    let after = UserState::read(txn, user_id).await?;
+                    trail::deliver(txn, None, trail::user_change(None, &after)).await?;
                     Ok(user_id)
                 })
             })
@@ -499,6 +507,7 @@ impl ProviderHandle {
         dbconn()
             .transaction::<_, _, AuthError>(|txn| {
                 Box::pin(async move {
+                    let before = UserState::locked(txn, user_id).await?;
                     let now = Utc::now();
                     user_identity::ActiveModel {
                         id: Set(pending.id),
@@ -511,7 +520,11 @@ impl ProviderHandle {
                     }
                     .update(txn)
                     .await?;
-                    take_over(txn, user_id, now).await
+                    take_over(txn, user_id, now).await?;
+                    let after = UserState::read(txn, user_id).await?;
+                    let change = trail::user_change(Some(&before), &after);
+                    trail::deliver(txn, None, change).await?;
+                    Ok(())
                 })
             })
             .await
@@ -525,12 +538,18 @@ impl ProviderHandle {
     /// usar (recuperación, verificación y cambio de email). Para cuando el proveedor vuelve a
     /// gestionar una cuenta que había liberado
     /// ([`AuthProvider::releases()`](super::AuthProvider::releases)) y que mientras tanto recibió
-    /// una contraseña local.
-    pub async fn disable_password(&self, user_id: i32) -> Result<(), AuthError> {
+    /// una contraseña local. `by` es el administrador que lo decide, si lo hay, para la auditoría.
+    pub async fn disable_password(&self, user_id: i32, by: Option<i32>) -> Result<(), AuthError> {
         self.owned(user_id).await?;
         dbconn()
             .transaction::<_, _, AuthError>(|txn| {
-                Box::pin(async move { take_over(txn, user_id, Utc::now()).await })
+                Box::pin(async move {
+                    let before = UserState::locked(txn, user_id).await?;
+                    take_over(txn, user_id, Utc::now()).await?;
+                    let after = UserState::read(txn, user_id).await?;
+                    trail::deliver(txn, by, trail::user_change(Some(&before), &after)).await?;
+                    Ok(())
+                })
             })
             .await
             .map_err(flatten_txn_err)?;
@@ -560,11 +579,24 @@ impl ProviderHandle {
         if data.is_some() {
             model.data = Set(data);
         }
-        if let Err(err) = model.update(dbconn()).await {
-            if err.is_unique_violation() {
+        let result = dbconn()
+            .transaction::<_, _, AuthError>(|txn| {
+                Box::pin(async move {
+                    let before = UserState::locked(txn, user_id).await?;
+                    model.update(txn).await?;
+                    let after = UserState::read(txn, user_id).await?;
+                    let change = trail::user_change(Some(&before), &after);
+                    trail::deliver(txn, None, change).await?;
+                    Ok(())
+                })
+            })
+            .await
+            .map_err(flatten_txn_err);
+        match result {
+            Err(AuthError::Database(err)) if err.is_unique_violation() => {
                 return Err(AuthError::IdentityTaken);
             }
-            return Err(err.into());
+            result => result?,
         }
         trace::info!(
             "Provider \"{}\" updated the identity of user {user_id}",
@@ -575,12 +607,13 @@ impl ProviderHandle {
 
     /// Desvincula una cuenta de este proveedor y cierra sus sesiones, en una sola transacción. La
     /// cuenta sigue sin contraseña local: para que pueda volver a entrar, un administrador debe
-    /// restablecérsela.
-    pub async fn unlink_identity(&self, user_id: i32) -> Result<(), AuthError> {
+    /// restablecérsela. `by` es el administrador que lo decide, si lo hay, para la auditoría.
+    pub async fn unlink_identity(&self, user_id: i32, by: Option<i32>) -> Result<(), AuthError> {
         let identity = self.owned(user_id).await?;
         dbconn()
             .transaction::<_, _, AuthError>(|txn| {
                 Box::pin(async move {
+                    let before = UserState::locked(txn, user_id).await?;
                     user_identity::Entity::delete_by_id(identity.id)
                         .exec(txn)
                         .await?;
@@ -588,6 +621,8 @@ impl ProviderHandle {
                         .filter(session::Column::UserId.eq(user_id))
                         .exec(txn)
                         .await?;
+                    let after = UserState::read(txn, user_id).await?;
+                    trail::deliver(txn, by, trail::user_change(Some(&before), &after)).await?;
                     Ok(())
                 })
             })
@@ -694,11 +729,15 @@ impl ProviderHandle {
         let result = dbconn()
             .transaction::<_, _, AuthError>(|txn| {
                 Box::pin(async move {
+                    let before = UserState::locked(txn, user_id).await?;
                     model.update(txn).await?;
                     if email_changed {
                         crate::auth::cancel_email_change(txn, user_id).await?;
                         crate::auth::revoke_address_tokens(txn, user_id).await?;
                     }
+                    let after = UserState::read(txn, user_id).await?;
+                    let change = trail::user_change(Some(&before), &after);
+                    trail::deliver(txn, None, change).await?;
                     Ok(())
                 })
             })
@@ -746,11 +785,22 @@ impl ProviderHandle {
             ..Default::default()
         };
         username.set_on(&mut model);
-        if let Err(err) = model.update(dbconn()).await {
+        let result = dbconn()
+            .transaction::<_, _, AuthError>(|txn| {
+                Box::pin(async move {
+                    let before = UserState::locked(txn, user_id).await?;
+                    model.update(txn).await?;
+                    let after = UserState::read(txn, user_id).await?;
+                    let change = trail::user_change(Some(&before), &after);
+                    trail::deliver(txn, None, change).await?;
+                    Ok(())
+                })
+            })
+            .await
+            .map_err(flatten_txn_err);
+        if let Err(err) = result {
             let email: Email = identity::email(&current.email)?;
-            return Err(
-                taken_on_conflict(err.into(), Some(&username), &email, Some(user_id)).await,
-            );
+            return Err(taken_on_conflict(err, Some(&username), &email, Some(user_id)).await);
         }
         trace::info!(
             "Provider \"{}\" renamed user {user_id} to \"{}\"",
@@ -777,6 +827,7 @@ impl ProviderHandle {
         dbconn()
             .transaction::<_, _, AuthError>(|txn| {
                 Box::pin(async move {
+                    let before = UserState::locked(txn, user_id).await?;
                     user::ActiveModel {
                         id: Set(user_id),
                         status: Set(status.as_i16()),
@@ -788,6 +839,9 @@ impl ProviderHandle {
                     if closes_sessions {
                         crate::session::destroy_user_sessions(txn, user_id).await?;
                     }
+                    let after = UserState::read(txn, user_id).await?;
+                    let change = trail::user_change(Some(&before), &after);
+                    trail::deliver(txn, None, change).await?;
                     Ok(())
                 })
             })
@@ -851,12 +905,28 @@ impl ProviderHandle {
         if existing.is_empty() {
             return Ok(existing);
         }
-        user_role::Entity::insert_many(existing.iter().map(|&role_id| user_role::ActiveModel {
-            user_id: Set(user_id),
-            role_id: Set(role_id),
-        }))
-        .exec_without_returning(dbconn())
-        .await?;
+        let rows: Vec<_> = existing
+            .iter()
+            .map(|&role_id| user_role::ActiveModel {
+                user_id: Set(user_id),
+                role_id: Set(role_id),
+            })
+            .collect();
+        dbconn()
+            .transaction::<_, _, AuthError>(|txn| {
+                Box::pin(async move {
+                    let before = UserState::locked(txn, user_id).await?;
+                    user_role::Entity::insert_many(rows)
+                        .exec_without_returning(txn)
+                        .await?;
+                    let after = UserState::read(txn, user_id).await?;
+                    let change = trail::user_change(Some(&before), &after);
+                    trail::deliver(txn, None, change).await?;
+                    Ok(())
+                })
+            })
+            .await
+            .map_err(flatten_txn_err)?;
         trace::info!(
             "Provider \"{}\" granted roles {existing:?} to user {user_id}",
             self.provider
@@ -880,11 +950,24 @@ impl ProviderHandle {
         if removed.is_empty() {
             return Ok(removed);
         }
-        user_role::Entity::delete_many()
-            .filter(user_role::Column::UserId.eq(user_id))
-            .filter(user_role::Column::RoleId.is_in(removed.clone()))
-            .exec(dbconn())
-            .await?;
+        let ids = removed.clone();
+        dbconn()
+            .transaction::<_, _, AuthError>(|txn| {
+                Box::pin(async move {
+                    let before = UserState::locked(txn, user_id).await?;
+                    user_role::Entity::delete_many()
+                        .filter(user_role::Column::UserId.eq(user_id))
+                        .filter(user_role::Column::RoleId.is_in(ids))
+                        .exec(txn)
+                        .await?;
+                    let after = UserState::read(txn, user_id).await?;
+                    let change = trail::user_change(Some(&before), &after);
+                    trail::deliver(txn, None, change).await?;
+                    Ok(())
+                })
+            })
+            .await
+            .map_err(flatten_txn_err)?;
         trace::info!(
             "Provider \"{}\" revoked roles {removed:?} from user {user_id}",
             self.provider
@@ -948,38 +1031,53 @@ pub(crate) fn expected_key(value: &str) -> String {
 }
 
 // Marca la cuenta para que el proveedor pueda vincularla cuando entre la persona esperada. Sólo lo
-// hace un administrador (alta de una cuenta de proveedor, o "Permitir vincular" en su ficha).
+// hace un administrador (alta de una cuenta de proveedor, o "Permitir vincular" en su ficha), el
+// `acting_user_id` que recibe la auditoría.
 pub(crate) async fn allow_linking(
     user_id: i32,
     provider: &str,
     expected: &str,
+    acting_user_id: i32,
 ) -> Result<(), AuthError> {
     let account = find_user(user_id).await?;
     if account.is_admin {
         return Err(AuthError::ProtectedAccount);
     }
-    let existing = user_identity::Entity::find()
-        .filter(user_identity::Column::Provider.eq(provider))
-        .filter(user_identity::Column::UserId.eq(user_id))
-        .one(dbconn())
-        .await?;
-    match existing {
-        Some(row) if !row.pending => return Err(AuthError::IdentityTaken),
-        Some(row) => {
-            user_identity::ActiveModel {
-                id: Set(row.id),
-                expected_key: Set(Some(expected_key(expected))),
-                ..Default::default()
-            }
-            .update(dbconn())
-            .await?;
-        }
-        None => {
-            user_identity::Entity::insert(pending_identity(user_id, provider, expected))
-                .exec(dbconn())
-                .await?;
-        }
-    }
+    let (provider_id, expected_value) = (provider.to_owned(), expected.to_owned());
+    dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                // Con la cuenta bloqueada, el proveedor no puede vincularla mientras se marca.
+                let before = UserState::locked(txn, user_id).await?;
+                let existing = user_identity::Entity::find()
+                    .filter(user_identity::Column::Provider.eq(&provider_id))
+                    .filter(user_identity::Column::UserId.eq(user_id))
+                    .one(txn)
+                    .await?;
+                match existing {
+                    Some(row) if !row.pending => return Err(AuthError::IdentityTaken),
+                    Some(row) => {
+                        user_identity::ActiveModel {
+                            id: Set(row.id),
+                            expected_key: Set(Some(expected_key(&expected_value))),
+                            ..Default::default()
+                        }
+                        .update(txn)
+                        .await?;
+                    }
+                    None => {
+                        let identity = pending_identity(user_id, &provider_id, &expected_value);
+                        user_identity::Entity::insert(identity).exec(txn).await?;
+                    }
+                }
+                let after = UserState::read(txn, user_id).await?;
+                let change = trail::user_change(Some(&before), &after);
+                trail::deliver(txn, Some(acting_user_id), change).await?;
+                Ok(())
+            })
+        })
+        .await
+        .map_err(flatten_txn_err)?;
     trace::info!("User {user_id} may be linked by provider \"{provider}\"");
     Ok(())
 }
@@ -1006,15 +1104,32 @@ pub(crate) fn pending_identity(
     }
 }
 
-// Retira la marca de `allow_linking()`, si la cuenta aún no se ha vinculado.
-pub(crate) async fn cancel_linking(user_id: i32, provider: &str) -> Result<(), AuthError> {
-    user_identity::Entity::delete_many()
-        .filter(user_identity::Column::Provider.eq(provider))
-        .filter(user_identity::Column::UserId.eq(user_id))
-        .filter(user_identity::Column::Pending.eq(true))
-        .exec(dbconn())
-        .await?;
-    Ok(())
+// Retira la marca de `allow_linking()`, si la cuenta aún no se ha vinculado, como cambio del
+// administrador `acting_user_id` para la auditoría.
+pub(crate) async fn cancel_linking(
+    user_id: i32,
+    provider: &str,
+    acting_user_id: i32,
+) -> Result<(), AuthError> {
+    let provider = provider.to_owned();
+    dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                let before = UserState::locked(txn, user_id).await?;
+                user_identity::Entity::delete_many()
+                    .filter(user_identity::Column::Provider.eq(provider))
+                    .filter(user_identity::Column::UserId.eq(user_id))
+                    .filter(user_identity::Column::Pending.eq(true))
+                    .exec(txn)
+                    .await?;
+                let after = UserState::read(txn, user_id).await?;
+                let change = trail::user_change(Some(&before), &after);
+                trail::deliver(txn, Some(acting_user_id), change).await?;
+                Ok(())
+            })
+        })
+        .await
+        .map_err(flatten_txn_err)
 }
 
 // Todas las identidades (vinculadas o pendientes) de una cuenta, para la administración.

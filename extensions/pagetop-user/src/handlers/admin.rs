@@ -10,10 +10,62 @@ pub(crate) mod roles;
 pub(crate) mod users;
 
 use pagetop::prelude::*;
+use pagetop_seaorm::db::*;
 
 use crate::LOCALES_USER;
+use crate::account::Account;
 use crate::error::AuthError;
 use crate::service::role_admin::ROLE_MACHINE_NAME_MAX_CHARS;
+
+// Cuenta de quien hace la petición, para auditar lo que cambia. Las rutas del panel sólo llegan a
+// sus handlers con sesión, así que sin ella se deniega el acceso.
+pub(crate) fn acting_user_id(request: &HttpRequest) -> Result<i32, ErrorPage> {
+    request
+        .extension::<Account>()
+        .map(Account::id)
+        .ok_or_else(|| ErrorPage::AccessDenied(request.clone()))
+}
+
+// Botón «Historial» de una ficha, que lleva a `path`, si la aplicación declara una fuente del
+// historial (ver `pagetop_seaorm::db::audit`); sin ella no hay historial que mostrar.
+pub(crate) fn history_button(path: String) -> Option<Button> {
+    audit::history_source().map(|_| {
+        Button::anchor(Lc::t("btn-history", &LOCALES_USER), path)
+            .with_style(button::Style::Outline(Intent::Neutral))
+    })
+}
+
+// Página del historial del registro `id` de la entidad `entity` (`trail::USERS`, `trail::ROLES`),
+// con su título, la tabla que completa `table` con las columnas y los valores de cada ficha, y el
+// botón para volver a la ficha (`back`). Sin fuente del historial, la página no existe.
+pub(crate) async fn history_page(
+    request: HttpRequest,
+    title: Lc,
+    entity: &'static str,
+    id: i32,
+    back: String,
+    table: impl FnOnce(audit::HistoryTable) -> audit::HistoryTable,
+) -> Result<Response, ErrorPage> {
+    let Some(source) = audit::history_source() else {
+        return Err(ErrorPage::NotFound(request));
+    };
+    let entries = match source.history(entity, &id.to_string()).await {
+        Ok(entries) => entries,
+        Err(err) => {
+            trace::error!("Cannot read the history of {entity} {id}: {err}");
+            return Err(ErrorPage::InternalError(request));
+        }
+    };
+    let page = Page::admin(request);
+    let back = page.route(back);
+    Ok(page
+        .with_title(title)
+        .with_child(table(audit::HistoryTable::new().with_entries(entries)))
+        .with_child(Button::back(back))
+        .render()
+        .await
+        .into_response())
+}
 
 // Traduce un `AuthError` a su clave Lc, para mostrarlo en el formulario que falló. Cubre tanto
 // los errores de autenticación existentes como los nuevos de administración.
@@ -63,6 +115,12 @@ pub(crate) fn map_auth_error(err: &AuthError) -> Lc {
         AuthError::IdentityTaken => Lc::t("error-identity-taken", &LOCALES_USER),
         AuthError::ProtectedAccount => Lc::t("error-protected-account", &LOCALES_USER),
         AuthError::NotPendingIdentity => Lc::t("error-not-pending-identity", &LOCALES_USER),
+        // Quien usa la aplicación sólo ve el mensaje genérico; el motivo (también el de un auditor
+        // que falla, que deshace el cambio) queda en las trazas para quien la opera.
+        AuthError::Database(err) => {
+            trace::error!("Account operation failed: {err}");
+            Lc::t("error-internal", &LOCALES_USER)
+        }
         _ => Lc::t("error-internal", &LOCALES_USER),
     }
 }

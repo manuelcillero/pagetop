@@ -20,6 +20,7 @@ use crate::service::user_admin::{
 use crate::session;
 use crate::throttle;
 use crate::token::{self, TokenKind};
+use crate::trail::{self, UserState};
 
 use std::net::IpAddr;
 
@@ -281,6 +282,8 @@ pub async fn logout(sid: &str) -> Result<(), AuthError> {
 /// Valida: username según la política de identidad y email (ver
 /// [`IdentityPolicy`](crate::config::IdentityPolicy)), longitud de contraseña, coincidencia de
 /// confirmación, y que ni el username (o uno que se confunda con él) ni el email estén en uso.
+///
+/// El alta se entrega a los auditores en su misma transacción, como hecha por la propia cuenta.
 pub async fn register(
     username: &str,
     email: &str,
@@ -323,9 +326,23 @@ pub async fn register(
     };
     username.set_on(&mut new_user);
     email.set_on(&mut new_user);
-    match user::Entity::insert(new_user).exec(dbconn()).await {
-        Ok(result) => Ok(result.last_insert_id),
-        Err(err) => Err(taken_on_conflict(err.into(), Some(&username), &email, None).await),
+    let result = dbconn()
+        .transaction::<_, _, AuthError>(|txn| {
+            Box::pin(async move {
+                let user_id = user::Entity::insert(new_user)
+                    .exec(txn)
+                    .await?
+                    .last_insert_id;
+                let after = UserState::read(txn, user_id).await?;
+                trail::deliver(txn, Some(user_id), trail::user_change(None, &after)).await?;
+                Ok(user_id)
+            })
+        })
+        .await
+        .map_err(flatten_txn_err);
+    match result {
+        Err(err) => Err(taken_on_conflict(err, Some(&username), &email, None).await),
+        ok => ok,
     }
 }
 
@@ -333,8 +350,9 @@ pub async fn register(
 
 /// Cambia la contraseña del propio usuario tras comprobar la actual, y cierra el resto de sus
 /// sesiones abiertas conservando la indicada en `current_sid` (la de quien hace el cambio). Anula
-/// los enlaces de recuperación que tuviera sin usar. Todo en una sola transacción: si algo falla,
-/// la contraseña no cambia. Devuelve la cuenta, para avisar del cambio a su dirección.
+/// los enlaces de recuperación que tuviera sin usar. Todo en una sola transacción, en la que se
+/// entrega el cambio a los auditores: si algo falla, la contraseña no cambia. Devuelve la cuenta,
+/// para avisar del cambio a su dirección.
 ///
 /// Devuelve [`AuthError::InvalidCredentials`] si la contraseña actual no es correcta, y
 /// [`AuthError::AccountLocked`] si la cuenta está bloqueada por intentos fallidos (ver
@@ -353,6 +371,7 @@ pub(crate) async fn change_own_password(
     dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
+                let before = UserState::locked(txn, user_id).await?;
                 user::ActiveModel {
                     id: Set(user_id),
                     password_hash: Set(hash),
@@ -366,7 +385,11 @@ pub(crate) async fn change_own_password(
                     None => session::destroy_user_sessions(txn, user_id).await?,
                 }
                 // Un enlace de recuperación pedido antes no debe deshacer el cambio.
-                token::revoke_tokens(txn, user_id, TokenKind::PasswordReset).await
+                token::revoke_tokens(txn, user_id, TokenKind::PasswordReset).await?;
+                let after = UserState::read(txn, user_id).await?;
+                let change = trail::user_change(Some(&before), &after);
+                trail::deliver(txn, Some(user_id), change).await?;
+                Ok(())
             })
         })
         .await
@@ -476,7 +499,8 @@ pub(crate) async fn request_email_change(
 /// Aplica la dirección pendiente del usuario si el token es válido para ella, y la da por
 /// verificada: quien abre el enlace ha demostrado recibir los correos de esa dirección. Anula los
 /// enlaces enviados a la dirección anterior (ver [`revoke_address_tokens()`]). Todo en una sola
-/// transacción: si algo falla, la dirección no cambia y el enlace sigue valiendo.
+/// transacción, en la que se entrega el cambio a los auditores como hecho por la propia cuenta
+/// (el enlace la identifica): si algo falla, la dirección no cambia y el enlace sigue valiendo.
 ///
 /// Falla con [`AuthError::InvalidToken`] si el token no es válido, ya no hay ningún cambio
 /// pendiente o el pendiente es otro, y con [`AuthError::EmailTaken`] si otra cuenta ha empezado a
@@ -499,10 +523,15 @@ pub(crate) async fn confirm_email_change(user_id: i32, plain_token: &str) -> Res
     let result = dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
+                let before = linked_account(txn, user_id).await?;
                 token::consume_bound_token(txn, user_id, &plain, TokenKind::EmailChange, &binding)
                     .await?;
                 model.update(txn).await?;
-                revoke_address_tokens(txn, user_id).await
+                revoke_address_tokens(txn, user_id).await?;
+                let after = UserState::read(txn, user_id).await?;
+                let change = trail::user_change(Some(&before), &after);
+                trail::deliver(txn, Some(user_id), change).await?;
+                Ok(())
             })
         })
         .await
@@ -579,8 +608,9 @@ pub(crate) async fn cancel_email_change(
 /// intentarlo de nuevo. Al aplicarla se cierran todas las sesiones del usuario, se levanta el
 /// bloqueo temporal por intentos fallidos, porque quien abre el enlace ha demostrado ser el titular
 /// de la dirección, y se descarta el cambio de dirección pendiente, si lo hay: el aviso de ese
-/// cambio pide restablecer la contraseña a quien no lo ha pedido. Todo en una sola transacción: si
-/// algo falla, la contraseña no cambia y el enlace sigue valiendo.
+/// cambio pide restablecer la contraseña a quien no lo ha pedido. Todo en una sola transacción, en
+/// la que se entrega el cambio a los auditores como hecho por la propia cuenta (el enlace la
+/// identifica): si algo falla, la contraseña no cambia y el enlace sigue valiendo.
 ///
 /// Falla con [`AuthError::InvalidToken`] si el token no es válido.
 pub(crate) async fn reset_password(
@@ -597,6 +627,7 @@ pub(crate) async fn reset_password(
     dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
+                let before = linked_account(txn, user_id).await?;
                 token::consume_token(txn, user_id, &plain, TokenKind::PasswordReset).await?;
                 user::ActiveModel {
                     id: Set(user_id),
@@ -610,7 +641,11 @@ pub(crate) async fn reset_password(
                 .update(txn)
                 .await?;
                 session::destroy_user_sessions(txn, user_id).await?;
-                cancel_email_change(txn, user_id).await
+                cancel_email_change(txn, user_id).await?;
+                let after = UserState::read(txn, user_id).await?;
+                let change = trail::user_change(Some(&before), &after);
+                trail::deliver(txn, Some(user_id), change).await?;
+                Ok(())
             })
         })
         .await
@@ -624,7 +659,8 @@ pub(crate) async fn reset_password(
 
 /// Confirma la dirección de email del usuario con el enlace de verificación `plain_token`, y activa
 /// la cuenta si estaba pendiente de esta verificación; una cuenta bloqueada sigue bloqueada. Todo
-/// en una sola transacción: si algo falla, el enlace sigue valiendo.
+/// en una sola transacción, en la que se entrega el cambio a los auditores como hecho por la
+/// propia cuenta (el enlace la identifica): si algo falla, el enlace sigue valiendo.
 ///
 /// Falla con [`AuthError::InvalidToken`] si el token no es válido.
 pub(crate) async fn verify_email(user_id: i32, plain_token: &str) -> Result<(), AuthError> {
@@ -632,6 +668,7 @@ pub(crate) async fn verify_email(user_id: i32, plain_token: &str) -> Result<(), 
     dbconn()
         .transaction::<_, _, AuthError>(|txn| {
             Box::pin(async move {
+                let before = linked_account(txn, user_id).await?;
                 token::consume_token(txn, user_id, &plain, TokenKind::EmailVerification).await?;
                 let now = Utc::now();
                 user::Entity::update_many()
@@ -649,11 +686,24 @@ pub(crate) async fn verify_email(user_id: i32, plain_token: &str) -> Result<(), 
                     .filter(user::Column::Status.eq(UserStatus::Pending.as_i16()))
                     .exec(txn)
                     .await?;
+                let after = UserState::read(txn, user_id).await?;
+                let change = trail::user_change(Some(&before), &after);
+                trail::deliver(txn, Some(user_id), change).await?;
                 Ok(())
             })
         })
         .await
         .map_err(flatten_txn_err)
+}
+
+// Cuenta a la que pertenece un enlace, bloqueada antes de consumirlo (como todas las operaciones,
+// primero la cuenta y después sus enlaces), para auditar lo que cambia. Sin cuenta, el enlace no es
+// válido.
+async fn linked_account(txn: &DatabaseTransaction, user_id: i32) -> Result<UserState, AuthError> {
+    match UserState::locked(txn, user_id).await {
+        Err(AuthError::UserNotFound) => Err(AuthError::InvalidToken),
+        result => result,
+    }
 }
 
 // **< register_failed_login >**********************************************************************
