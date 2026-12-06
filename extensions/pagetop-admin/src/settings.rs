@@ -57,7 +57,7 @@ pub async fn set_all(
     values: Vec<(String, Json)>,
     user_id: Option<i32>,
 ) -> Result<usize, AdminError> {
-    let txn = dbconn().begin().await?;
+    let txn = begin_write().await?;
     let mut changes = Vec::new();
     for (key, new) in values {
         let current = find_locked(&txn, &key).await?;
@@ -91,7 +91,7 @@ pub async fn set_all(
 /// Lo elimina como cambio del usuario `user_id` y entrega el cambio a los auditores en la misma
 /// transacción. Si la clave no existe, no hace nada. Devuelve el error si no se puede eliminar.
 pub async fn delete(key: &str, user_id: Option<i32>) -> Result<(), AdminError> {
-    let txn = dbconn().begin().await?;
+    let txn = begin_write().await?;
     if let Some(current) = find_locked(&txn, key).await? {
         Entity::delete_by_id(key).exec(&txn).await?;
         let change = setting_change(
@@ -109,8 +109,8 @@ pub async fn delete(key: &str, user_id: Option<i32>) -> Result<(), AdminError> {
 // **< Implementación asíncrona >*******************************************************************
 
 // La fila de `key`, bloqueada hasta el final de la transacción (`SELECT ... FOR UPDATE`; SQLite no
-// bloquea filas, pero serializa las escrituras): dos cambios simultáneos del mismo valor no
-// registran el mismo valor anterior.
+// bloquea filas, pero la transacción se ha abierto con `begin_write()`): dos cambios simultáneos
+// del mismo valor no registran el mismo valor anterior.
 async fn find_locked(
     txn: &DatabaseTransaction,
     key: &str,

@@ -395,9 +395,9 @@ async fn find_in(
 }
 
 // El registro `id`, bloqueado hasta el final de la transacción de `db` (`SELECT ... FOR UPDATE`;
-// SQLite no bloquea filas, pero serializa las escrituras). Es lo que impide que dos cambios
-// simultáneos de un catálogo jerárquico, válidos cada uno por separado, rompan juntos el árbol:
-// el segundo espera al primero y ve lo que ha escrito.
+// SQLite no bloquea filas, pero la transacción se ha abierto con `begin_write()`). Es lo que impide
+// que dos cambios simultáneos de un catálogo jerárquico, válidos cada uno por separado, rompan
+// juntos el árbol: el segundo espera al primero y ve lo que ha escrito.
 async fn find_locked(
     db: &impl ConnectionTrait,
     catalog: &Catalog,
@@ -1300,7 +1300,7 @@ pub(crate) async fn create(
 ) -> Result<i32, CatalogError> {
     let mut input = input.clone();
     check_groups(catalog, &mut input, None).await?;
-    let txn = dbconn().begin().await?;
+    let txn = begin_write().await?;
     validate(&txn, catalog, &input, None).await?;
     let (id, change) = match insert_in(&txn, catalog, &input, true, user_id).await {
         Err(err @ CatalogError::Duplicate(_)) => {
@@ -1333,7 +1333,7 @@ pub(crate) async fn update(
         }
         check_groups(catalog, &mut input, Some(&before)).await?;
     }
-    let txn = dbconn().begin().await?;
+    let txn = begin_write().await?;
     let current = find_with(&txn, catalog, id, catalog.parent().is_some()).await?;
     if current.row_version() != row_version {
         return Err(CatalogError::Conflict);
@@ -1368,7 +1368,7 @@ pub(crate) async fn set_active(
             return Err(CatalogError::InUse(reasons));
         }
     }
-    let txn = dbconn().begin().await?;
+    let txn = begin_write().await?;
     let hierarchical = catalog.parent().is_some();
     let current = find_with(&txn, catalog, id, hierarchical).await?;
     if current.is_active() == active {
@@ -1436,7 +1436,7 @@ pub(crate) async fn delete(
     if !reasons.is_empty() {
         return Err(CatalogError::InUse(reasons));
     }
-    let txn = dbconn().begin().await?;
+    let txn = begin_write().await?;
     // Bloqueado: una edición simultánea espera al borrado (y después no encuentra el registro), así
     // que lo que se entrega a los auditores es lo último que tenía.
     let current = find_locked(&txn, catalog, id).await?;
@@ -1969,7 +1969,7 @@ pub(crate) async fn import(
         }
         return Err(CatalogError::Invalid(messages));
     }
-    let txn = dbconn().begin().await?;
+    let txn = begin_write().await?;
     let mut changes = Vec::new();
     let (mut created, mut updated) = (0, 0);
     for step in &plan.steps {
