@@ -86,7 +86,7 @@
 //! use pagetop_seaorm::db::*;
 //!
 //! async fn rename(id: i32, old: &str, new: &str, user_id: Option<i32>) -> Result<(), DbErr> {
-//!     let txn = dbconn().begin().await?;
+//!     let txn = begin_write().await?;
 //!     // Modifica el registro con `txn`...
 //!     let change = audit::Change::new("plots", id.to_string(), audit::AuditAction::Update)
 //!         .with_fields(vec![audit::FieldChange::new("name", old, new)]);

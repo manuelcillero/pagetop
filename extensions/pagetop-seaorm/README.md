@@ -93,7 +93,7 @@ async fn main() -> std::io::Result<()> {
 }
 ```
 
-**Escribe las migraciones** usando la API de [`migration`]:
+**Escribe las migraciones** usando la API del módulo `migration`:
 
 ```rust,no_run
 // src/migration/m20240101_000001_create_users.rs
@@ -125,7 +125,7 @@ enum Users {
 }
 ```
 
-**Define las entidades** en un módulo `entity/` usando las macros de derivación de [`db`]:
+**Define las entidades** en un módulo `entity/` usando las macros de derivación del módulo `db`:
 
 ```rust,no_run
 // src/entity/user.rs
@@ -146,7 +146,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-**Opera con la base de datos** pasando la conexión [`db::dbconn()`] a cada consulta:
+**Opera con la base de datos** pasando la conexión `dbconn()` a cada consulta:
 
 ```rust,ignore
 use pagetop_seaorm::db::*;
@@ -169,6 +169,12 @@ async fn example() -> Result<(), DbErr> {
     Ok(())
 }
 ```
+
+**Escribe en una transacción** abierta con `transaction_write()` o `begin_write()` cuando varias
+escrituras deben aplicarse todas o ninguna, o cuando lo que escribes depende de lo que lees; las
+que sólo leen se abren con `begin_read()`. Así el mismo código funciona igual en los tres motores,
+también en SQLite, que bloquea toda la base de datos al escribir: la transacción espera su turno en
+lugar de fallar (ver «Transacciones que escriben» en el módulo `db`).
 
 **Audita los cambios** con el módulo `db::audit`: las extensiones que escriben datos (los registros
 de `pagetop-catalog`, los ajustes de `pagetop-admin`, las cuentas y los roles de `pagetop-user`)

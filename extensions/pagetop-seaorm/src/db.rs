@@ -25,7 +25,9 @@
 //! - **Acceso**: [`DatabaseConnection`], [`dbconn`] (para obtener el pool de conexiones).
 //! - **Consultas**: [`EntityTrait`], [`QueryFilter`], [`QueryOrder`], [`QuerySelect`].
 //! - **Transacciones**: [`TransactionTrait`], [`DatabaseTransaction`], [`flatten_txn_err`]
-//!   (para convertir [`TransactionError<E>`] a `E`).
+//!   (para convertir [`TransactionError<E>`] a `E`), [`begin_write`] y [`transaction_write`]
+//!   (para abrir las que escriben; ver [Transacciones que escriben](#transacciones-que-escriben))
+//!   y [`begin_read`] (para las que sólo leen).
 //! - **Modelos activos**: [`ActiveModelTrait`], [`ActiveValue`] ([`ActiveValue::Set`],
 //!   [`ActiveValue::Unchanged`], [`ActiveValue::NotSet`]), [`IntoActiveModel`] (para modificar un
 //!   modelo leído: `model.into_active_model()`).
@@ -103,19 +105,44 @@
 //!     // Eliminar por clave primaria.
 //!     user::Entity::delete_by_id(1).exec(dbconn()).await?;
 //!
-//!     // Transacción. `Box::pin` es necesario: `TransactionTrait` exige `Pin<Box<dyn Future>>`.
-//!     dbconn().transaction::<_, DbErr, _>(|txn| Box::pin(async move {
+//!     // Transacción que escribe; el cierre devuelve el futuro con `Box::pin`.
+//!     transaction_write::<_, _, DbErr>(|txn| Box::pin(async move {
 //!         user::Entity::insert(
 //!             user::ActiveModel { name: ActiveValue::Set("Carol".into()), ..Default::default() }
 //!         ).exec(txn).await?;
 //!         user::Entity::delete_by_id(2).exec(txn).await?;
 //!         Ok(())
-//!     })).await?;
+//!     })).await.map_err(flatten_txn_err)?;
 //!     Ok(())
 //! }
 //! ```
 //!
 //! Para migraciones y definición de esquemas usa [`migration`](crate::migration).
+//!
+//! # Transacciones que escriben
+//!
+//! Toda transacción que escribe se abre con [`begin_write()`] o [`transaction_write()`], y las que
+//! sólo leen, con [`begin_read()`]. Así el mismo código se comporta igual en los tres motores:
+//!
+//! - En PostgreSQL y MySQL son lo mismo que `dbconn().begin()` y `dbconn().transaction()`: la
+//!   transacción y los bloqueos de fila ([`QuerySelect::lock_exclusive()`]) protegen lo leído.
+//! - SQLite no bloquea filas, sino toda la base de datos al escribir. Nunca escribe sobre lo que
+//!   otra transacción ha cambiado entretanto, pero una transacción que ya ha leído no espera a otra
+//!   que escriba a la vez: falla al escribir con `SQLITE_BUSY` («database is locked»). Abierta con
+//!   estas funciones, toma la escritura al empezar y espera su turno, como cualquier escritura,
+//!   hasta agotar `lock_timeout_secs`.
+//!
+//! Lo que se gana con SQLite no es integridad, que el motor ya garantiza, sino que las operaciones
+//! simultáneas no fallen: con cuatro conexiones que leen un valor y lo escriben a la vez, fallaba
+//! hasta un 15 % de esas transacciones con el diario por defecto, y casi todas con WAL; abiertas
+//! así, ninguna por esa causa.
+//!
+//! El coste, sólo con SQLite, es una sentencia más al abrir cada transacción que escribe, que no
+//! cambia ninguna fila: en una base de datos en un archivo queda por debajo del ruido de la medida
+//! frente a la confirmación, que espera a que los datos lleguen al disco, y en una en memoria es
+//! alrededor de un 15 % más por transacción. Tomar antes la escritura no hace esperar a las
+//! lecturas de las demás conexiones, y las escrituras ya iban de una en una. Con PostgreSQL y MySQL
+//! no cuesta nada.
 //!
 //! # Paginación
 //!
@@ -421,6 +448,252 @@ pub fn flatten_txn_err<E: From<DbErr>>(err: TransactionError<E>) -> E {
     }
 }
 
+/// Abre una transacción para escribir, sea cual sea el motor de base de datos.
+///
+/// Es la forma de abrir toda transacción que escribe, en lugar de `dbconn().begin()`, y con
+/// PostgreSQL y MySQL es lo mismo. SQLite, en cambio, no bloquea filas (omite el
+/// `SELECT ... FOR UPDATE` de [`QuerySelect::lock_exclusive()`]), sino toda la base de datos al
+/// escribir, y una transacción que ya ha leído no espera a otra que escriba a la vez: falla al
+/// escribir con `SQLITE_BUSY` ([`DbErrExt::is_lock_conflict()`]), sin esperar lo que fije
+/// `lock_timeout_secs`, porque esperar podría interbloquearlas. Con SQLite, esta función toma la
+/// escritura al abrir la transacción, como `BEGIN IMMEDIATE`: espera como cualquier otra escritura,
+/// y lo que la transacción lea después ya no cambia hasta que termine.
+///
+/// Una transacción que sólo lee se abre con [`begin_read()`]: con SQLite, ésta impediría escribir a
+/// las demás conexiones mientras dure. Para la forma con cierre, ver [`transaction_write()`].
+///
+/// Mientras está abierta, todo lo que escribe la operación pasa por ella. Con SQLite, una escritura
+/// por otra vía (con `dbconn()` o en otra transacción) esperaría a que ésta terminase, lo que no
+/// ocurre mientras la operación espera: se quedaría bloqueada hasta agotar `lock_timeout_secs`. Y
+/// conviene preparar antes lo que tarda (calcular un *hash*, consultar otro servicio), para no
+/// retener entretanto las escrituras de las demás conexiones.
+///
+/// Con SQLite, la escritura que toma el bloqueo no cambia nada en la tabla de las migraciones
+/// (`seaql_migrations`), que `pagetop-seaorm` crea al arrancar si aún no existe (salvo en una base
+/// de datos de sólo lectura, donde no hace falta). En las trazas de SQL aparece como
+/// `DELETE FROM "seaql_migrations" WHERE ?`, que no borra ninguna fila.
+///
+/// ```rust,no_run
+/// use pagetop_seaorm::db::*;
+/// # mod plot {
+/// #     use pagetop_seaorm::db::*;
+/// #     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+/// #     #[sea_orm(table_name = "plots")]
+/// #     pub struct Model {
+/// #         #[sea_orm(primary_key)]
+/// #         pub id: i32,
+/// #         pub name: String,
+/// #     }
+/// #     #[derive(Clone, Copy, Debug, DeriveRelation, EnumIter)]
+/// #     pub enum Relation {}
+/// #     impl ActiveModelBehavior for ActiveModel {}
+/// # }
+///
+/// // Renames a plot, if it exists, and returns its previous name.
+/// async fn rename(id: i32, name: &str) -> Result<Option<String>, DbErr> {
+///     let txn = begin_write().await?;
+///     let Some(current) = plot::Entity::find_by_id(id).lock_exclusive().one(&txn).await? else {
+///         return Ok(None);
+///     };
+///     plot::ActiveModel {
+///         id: Unchanged(id),
+///         name: Set(name.to_owned()),
+///     }
+///     .update(&txn)
+///     .await?;
+///     txn.commit().await?;
+///     Ok(Some(current.name))
+/// }
+/// ```
+pub async fn begin_write() -> Result<DatabaseTransaction, DbErr> {
+    let txn = dbconn().begin().await?;
+    let backend = txn.get_database_backend();
+    if backend == DbBackend::Sqlite {
+        let mut stmt = query::Query::delete();
+        stmt.from_table(crate::migration::seaql_migrations::Entity)
+            .and_where(query::Expr::value(false));
+        txn.execute(backend.build(&stmt)).await?;
+    }
+    Ok(txn)
+}
+
+/// Ejecuta `callback` en una transacción para escribir, abierta como con [`begin_write()`].
+///
+/// Es la forma con cierre, en lugar de `dbconn().transaction(...)`, y funciona igual: si `callback`
+/// devuelve un error, deshace la transacción, y si no, la confirma. Un fallo de la propia
+/// transacción llega como [`TransactionError::Connection`] y el de `callback`, como
+/// [`TransactionError::Transaction`]; [`flatten_txn_err()`] convierte los dos al mismo tipo.
+///
+/// ```rust,no_run
+/// use pagetop_seaorm::db::*;
+/// # mod plot {
+/// #     use pagetop_seaorm::db::*;
+/// #     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+/// #     #[sea_orm(table_name = "plots")]
+/// #     pub struct Model {
+/// #         #[sea_orm(primary_key)]
+/// #         pub id: i32,
+/// #         pub name: String,
+/// #     }
+/// #     #[derive(Clone, Copy, Debug, DeriveRelation, EnumIter)]
+/// #     pub enum Relation {}
+/// #     impl ActiveModelBehavior for ActiveModel {}
+/// # }
+///
+/// // Gives two plots the name of each other.
+/// async fn swap_names(a: i32, b: i32) -> Result<(), DbErr> {
+///     transaction_write::<_, _, DbErr>(|txn| {
+///         Box::pin(async move {
+///             let first = plot::Entity::find_by_id(a).lock_exclusive().one(txn).await?;
+///             let second = plot::Entity::find_by_id(b).lock_exclusive().one(txn).await?;
+///             let (Some(first), Some(second)) = (first, second) else {
+///                 return Ok(());
+///             };
+///             for (id, name) in [(a, second.name), (b, first.name)] {
+///                 plot::ActiveModel {
+///                     id: Unchanged(id),
+///                     name: Set(name),
+///                 }
+///                 .update(txn)
+///                 .await?;
+///             }
+///             Ok(())
+///         })
+///     })
+///     .await
+///     .map_err(flatten_txn_err)
+/// }
+/// ```
+pub async fn transaction_write<F, T, E>(callback: F) -> Result<T, TransactionError<E>>
+where
+    F: for<'c> FnOnce(
+            &'c DatabaseTransaction,
+        ) -> std::pin::Pin<Box<dyn Future<Output = Result<T, E>> + Send + 'c>>
+        + Send,
+    T: Send,
+    E: std::fmt::Display + std::fmt::Debug + Send,
+{
+    let txn = begin_write().await.map_err(TransactionError::Connection)?;
+    let result = callback(&txn).await.map_err(TransactionError::Transaction);
+    if result.is_ok() {
+        txn.commit().await.map_err(TransactionError::Connection)?;
+    } else {
+        txn.rollback().await.map_err(TransactionError::Connection)?;
+    }
+    result
+}
+
+/// Abre una transacción que sólo lee, sea cual sea el motor de base de datos.
+///
+/// Todas sus consultas ven los datos como estaban en la primera, aunque otras conexiones escriban
+/// entretanto. Sirve para varias consultas que deben cuadrar entre sí, como las de un informe o una
+/// exportación; una consulta suelta no necesita transacción, basta con [`dbconn()`]. Para escribir
+/// se usa [`begin_write()`].
+///
+/// Con PostgreSQL y MySQL se abre en `REPEATABLE READ` y de sólo lectura, así que el motor rechaza
+/// cualquier escritura en ella, salvo en tablas temporales; PostgreSQL rechaza también los
+/// bloqueos de fila de [`QuerySelect::lock_exclusive()`]. En PostgreSQL es además lo que hace que
+/// las consultas vean los mismos datos: con su nivel por defecto (`READ COMMITTED`), cada una vería
+/// lo confirmado hasta ese momento. Abrirla cuesta una sentencia más. SQLite no admite esos modos
+/// en una transacción: se abre como `dbconn().begin()`, que ya ve los mismos datos de principio a
+/// fin, pero no rechaza una escritura.
+///
+/// No retrasa las escrituras de las demás conexiones, salvo con SQLite sin WAL (con el diario por
+/// defecto): desde su primera consulta hasta que termina, las demás pueden escribir, pero no
+/// confirmar, y esperan a que termine, como mucho hasta agotar `lock_timeout_secs`. Por eso
+/// conviene que dure poco, y que la operación no escriba por otra vía mientras está abierta (con
+/// `dbconn()` o en otra transacción): esa escritura esperaría a que ésta terminase, lo que no
+/// ocurre mientras la operación espera, y fallaría al agotar el plazo.
+///
+/// Se termina con `commit()` o `rollback()`, que en una transacción que no ha escrito dan lo mismo.
+///
+/// ```rust,no_run
+/// use pagetop_seaorm::db::*;
+/// # mod plot {
+/// #     use pagetop_seaorm::db::*;
+/// #     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+/// #     #[sea_orm(table_name = "plots")]
+/// #     pub struct Model {
+/// #         #[sea_orm(primary_key)]
+/// #         pub id: i32,
+/// #         pub name: String,
+/// #     }
+/// #     #[derive(Clone, Copy, Debug, DeriveRelation, EnumIter)]
+/// #     pub enum Relation {}
+/// #     impl ActiveModelBehavior for ActiveModel {}
+/// # }
+///
+/// // Returns the first ten plots and how many there are, both from the same data.
+/// async fn first_plots() -> Result<(Vec<plot::Model>, u64), DbErr> {
+///     let txn = begin_read().await?;
+///     let total = plot::Entity::find().count(&txn).await?;
+///     let plots = plot::Entity::find().limit(10).all(&txn).await?;
+///     txn.commit().await?;
+///     Ok((plots, total))
+/// }
+/// ```
+pub async fn begin_read() -> Result<DatabaseTransaction, DbErr> {
+    let conn = dbconn();
+    match conn.get_database_backend() {
+        // Con una sola sentencia: `begin_with_config()` envía una por cada modo.
+        DbBackend::Postgres => {
+            let txn = conn.begin().await?;
+            txn.execute_unprepared("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                .await?;
+            Ok(txn)
+        }
+        // MySQL fija los modos antes de abrirla, en la misma conexión.
+        DbBackend::MySql => {
+            conn.begin_with_config(
+                Some(sea_orm::IsolationLevel::RepeatableRead),
+                Some(sea_orm::AccessMode::ReadOnly),
+            )
+            .await
+        }
+        // Sin modos: SeaORM los ignoraría y avisaría en las trazas en cada transacción.
+        DbBackend::Sqlite => conn.begin().await,
+    }
+}
+
+// Con SQLite, crea la tabla de las migraciones si aún no existe, igual que la primera migración:
+// `begin_write()` toma el bloqueo escribiendo en ella, y así existe aunque la aplicación no tenga
+// migraciones. En una base de datos de sólo lectura no se puede crear, ni hace falta, porque nadie
+// puede escribir en ella: se sigue sin la tabla.
+pub(crate) async fn create_write_lock_table(conn: &DatabaseConnection) -> Result<(), DbErr> {
+    let backend = conn.get_database_backend();
+    if backend == DbBackend::Sqlite {
+        let mut stmt = sea_orm::Schema::new(backend)
+            .create_table_from_entity(crate::migration::seaql_migrations::Entity);
+        stmt.if_not_exists();
+        if let Err(err) = conn.execute(backend.build(&stmt)).await
+            && !is_sqlite_read_only(&err)
+        {
+            return Err(err);
+        }
+    }
+    Ok(())
+}
+
+// `SQLITE_READONLY` (8) en todas sus variantes: la base de datos se ha abierto con `mode=ro`, o el
+// archivo o su directorio no admiten escritura.
+#[cfg(feature = "sqlite")]
+fn is_sqlite_read_only(err: &DbErr) -> bool {
+    use sea_orm::sqlx;
+    match err {
+        DbErr::Exec(sea_orm::RuntimeErr::SqlxError(sqlx::Error::Database(e)))
+        | DbErr::Query(sea_orm::RuntimeErr::SqlxError(sqlx::Error::Database(e))) => {
+            let code = e.code().and_then(|c| c.parse::<i32>().ok());
+            code.is_some_and(|code| code & 0xff == 8)
+        }
+        _ => false,
+    }
+}
+
+#[cfg(not(feature = "sqlite"))]
+fn is_sqlite_read_only(_err: &DbErr) -> bool {
+    false
+}
+
 // **< DbErrExt >***********************************************************************************
 
 /// Reconoce en un [`DbErr`] la violación de una restricción de la base de datos.
@@ -478,7 +751,9 @@ pub trait DbErrExt {
     /// - SQLite: `SQLITE_BUSY` (5) y sus variantes (como `SQLITE_BUSY_SNAPSHOT`, 517), cuando otra
     ///   conexión retiene la base de datos, y `SQLITE_LOCKED` (6), que es como llega un
     ///   interbloqueo en una base de datos en memoria (sus conexiones comparten caché y se esperan
-    ///   sin límite salvo que formen un interbloqueo).
+    ///   sin límite salvo que formen un interbloqueo). Una transacción de SQLite que lee y después
+    ///   escribe mientras escribe otra conexión falla así sin esperar, salvo que se abra con
+    ///   [`begin_write()`] o [`transaction_write()`].
     ///
     /// La transacción debe deshacerse entera (en MySQL una espera agotada sólo deshace la
     /// sentencia): al descartar la [`DatabaseTransaction`] se deshace sola.

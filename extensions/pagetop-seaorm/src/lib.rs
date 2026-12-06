@@ -147,7 +147,7 @@ pub enum Relation {}
 impl ActiveModelBehavior for ActiveModel {}
 ```
 
-**Opera con la base de datos** pasando la conexión [`db::dbconn()`] a cada consulta:
+**Opera con la base de datos** pasando la conexión [`dbconn()`](db::dbconn) a cada consulta:
 
 ```rust,ignore
 use pagetop_seaorm::db::*;
@@ -170,6 +170,13 @@ async fn example() -> Result<(), DbErr> {
     Ok(())
 }
 ```
+
+**Escribe en una transacción** abierta con [`transaction_write()`](db::transaction_write) o
+[`begin_write()`](db::begin_write) cuando varias escrituras deben aplicarse todas o ninguna, o
+cuando lo que escribes depende de lo que lees; las que sólo leen se abren con
+[`begin_read()`](db::begin_read). Así el mismo código funciona igual en los tres motores, también
+en SQLite, que bloquea toda la base de datos al escribir: la transacción espera su turno en lugar
+de fallar (ver «Transacciones que escriben» en [`db`]).
 
 **Audita los cambios** con el módulo [`db::audit`]: las extensiones que escriben datos (los
 registros de `pagetop-catalog`, los ajustes de `pagetop-admin`, las cuentas y los roles de
@@ -224,7 +231,7 @@ pub enum DbError {
         #[source]
         source: DbErr,
     },
-    /// Una migración, o su reversión, ha fallado.
+    /// Una migración, o su reversión, ha fallado, o no se ha podido crear la tabla de migraciones.
     #[error("migration failed")]
     Migration(#[source] DbErr),
     /// Un ajuste numérico de la sección `[database]` está fuera del rango admitido.
@@ -272,6 +279,9 @@ impl Extension for SeaORM {
             wait_limits(&mut options, settings)?;
             // Si otra preparación simultánea se adelanta, se queda la suya y se descarta ésta.
             let _ = DBCONN.set(connect(options).await?);
+            db::create_write_lock_table(db::dbconn())
+                .await
+                .map_err(DbError::Migration)?;
         }
         if settings.has_migration_user() && MIGRATION_CONN.get().is_none() {
             let user = settings
