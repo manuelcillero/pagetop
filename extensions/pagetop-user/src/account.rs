@@ -1,10 +1,15 @@
-//! Tipos en memoria que representan los datos ricos del usuario durante una petición.
+//! La cuenta del usuario durante una petición y la consulta de sus roles.
 
 use std::collections::HashSet;
 
 use pagetop::prelude::*;
+use pagetop_seaorm::db::*;
 
-use crate::entity::user;
+use serde::Deserialize;
+use serde_json::{Map, Value};
+
+use crate::entity::{role, user, user_role};
+use crate::{ANONYMOUS_ROLE_ID, AUTHENTICATED_ROLE_ID};
 
 // **< UserStatus >*********************************************************************************
 
@@ -117,12 +122,19 @@ pub struct Account {
     /// sus roles.
     #[getters(copy)]
     is_admin: bool,
+    // Datos de la sesión de la petición, tal como estaban al empezarla (ver `session_value()`).
+    #[getters(skip)]
+    session_data: Map<String, Value>,
 }
 
 impl Account {
     // Sólo se construye desde la carga de sesión, para que ningún otro crate pueda fabricar una
     // cuenta e inyectarla en la petición.
-    pub(crate) fn new(user: user::Model, permissions: PermissionSet) -> Self {
+    pub(crate) fn new(
+        user: user::Model,
+        permissions: PermissionSet,
+        session_data: Map<String, Value>,
+    ) -> Self {
         Account {
             id: user.id,
             username: user.username,
@@ -131,12 +143,34 @@ impl Account {
             status: UserStatus::from_i16(user.status),
             permissions,
             is_admin: user.is_admin,
+            session_data,
         }
     }
 
     /// Comprueba si la cuenta tiene el permiso indicado, teniendo en cuenta el flag `is_admin`.
     pub fn has_permission(&self, perm: PermissionRef) -> bool {
         self.is_admin() || self.permissions.contains(perm.key().as_ref())
+    }
+
+    /// Devuelve el valor guardado con la clave `key` en los datos de la sesión de la petición (ver
+    /// [`session::set_value()`](crate::session::set_value)).
+    ///
+    /// Devuelve `None` si la clave no está o si su valor no es del tipo `T`. Los datos son los que
+    /// tenía la sesión al empezar la petición: lo que se guarde durante ella se lee a partir de la
+    /// siguiente.
+    ///
+    /// # Ejemplo
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// use pagetop_user::Account;
+    ///
+    /// fn active_site(request: &HttpRequest) -> Option<i32> {
+    ///     request.extension::<Account>()?.session_value("myapp.site")
+    /// }
+    /// ```
+    pub fn session_value<'a, T: Deserialize<'a>>(&'a self, key: &str) -> Option<T> {
+        T::deserialize(self.session_data.get(key)?).ok()
     }
 
     /// Devuelve el nombre visible: `display_name` si está definido, o `username`.
@@ -147,4 +181,59 @@ impl Account {
             self.display_name()
         }
     }
+}
+
+// **< Roles de una cuenta >************************************************************************
+
+/// Subconsulta con los identificadores de los roles de la cuenta `user_id`.
+///
+/// Son los roles con los que la sesión reúne los permisos de la cuenta: los asignados más el
+/// implícito «authenticated», que no se asigna pero se aplica siempre, y nunca «anonymous». Una
+/// cuenta con acceso total (`is_admin`) tiene todos los permisos sean cuales sean sus roles, pero
+/// la subconsulta da igualmente los suyos. No comprueba si la cuenta existe ni si está activa.
+///
+/// Sirve para que la aplicación lea en una sola consulta lo que guarda en sus propias tablas sobre
+/// los roles de una cuenta, como un nivel por rol.
+///
+/// # Ejemplo
+///
+/// ```rust,no_run
+/// # use pagetop::prelude::*;
+/// use pagetop_seaorm::db::*;
+///
+/// // Niveles que la tabla `role_levels` de la aplicación da a los roles de la cuenta 7.
+/// let select = query::Query::select()
+///     .column(query::Alias::new("level"))
+///     .from(query::Alias::new("role_levels"))
+///     .and_where(
+///         query::Expr::col(query::Alias::new("role_id"))
+///             .in_subquery(pagetop_user::account::role_ids_query(7)),
+///     )
+///     .to_owned();
+/// ```
+pub fn role_ids_query(user_id: i32) -> query::SelectStatement {
+    query::Query::select()
+        .column((role::Entity, role::Column::Id))
+        .from(role::Entity)
+        .cond_where(in_account_roles(role::Column::Id, user_id))
+        .to_owned()
+}
+
+// Condición de que `column` sea uno de los roles de la cuenta `user_id`: los asignados en
+// `user_role` más "authenticated". "anonymous" se excluye aunque figure en `user_role` (p. ej.
+// insertado directamente en la base de datos): sus permisos nunca llegan a una cuenta. La usan la
+// consulta de permisos de la sesión y `role_ids_query()`, para que las dos sigan la misma regla.
+pub(crate) fn in_account_roles<C: ColumnTrait>(column: C, user_id: i32) -> query::Condition {
+    query::Condition::any()
+        .add(
+            column.in_subquery(
+                query::Query::select()
+                    .column(user_role::Column::RoleId)
+                    .from(user_role::Entity)
+                    .and_where(user_role::Column::UserId.eq(user_id))
+                    .and_where(user_role::Column::RoleId.ne(ANONYMOUS_ROLE_ID))
+                    .to_owned(),
+            ),
+        )
+        .add(column.eq(AUTHENTICATED_ROLE_ID))
 }

@@ -211,4 +211,17 @@ pub enum AuthError {
     /// La contraseña de la cuenta la gestiona un proveedor y no se puede cambiar aquí.
     #[error("the password is managed by an external authentication provider")]
     PasswordManagedExternally,
+
+    /// La petición no tiene una sesión iniciada, o se ha cerrado mientras tanto.
+    #[error("the request has no active session")]
+    NoSession,
+
+    /// Los datos de la sesión sólo cambian en peticiones que pueden cambiar estado (`POST` u otro
+    /// método no seguro), no en un `GET`.
+    #[error("session data can only change in a request with an unsafe method, such as POST")]
+    SessionWriteFromSafeMethod,
+
+    /// Los datos de la sesión pasarían del tamaño máximo indicado, en bytes de JSON.
+    #[error("session data must be at most {0} bytes in JSON")]
+    SessionDataTooLarge(usize),
 }

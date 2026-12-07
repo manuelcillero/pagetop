@@ -219,6 +219,67 @@ se crea al arrancar, cuando la pista de auditoría de la aplicación puede no ex
 Con una fuente del historial declarada, la ficha de cada cuenta y de cada rol en el panel lleva el
 botón «Historial».
 
+## Roles de una cuenta
+
+`account::role_ids_query()` devuelve los roles de una cuenta en forma de subconsulta. Ni consulta la
+base de datos ni devuelve una lista, sino una consulta SQL (un `query::SelectStatement`) para
+seleccionar los identificadores de esos roles. Son los asignados a la cuenta más «authenticated»
+(que tienen siempre todas las cuentas), y nunca «anonymous»; es decir, los mismos de los que la
+sesión saca los permisos.
+
+Sirve para que la aplicación cruce, en una sola consulta, los roles de la cuenta con datos que
+guarda en sus propias tablas. En el ejemplo, la tabla `approval_limits` guarda el importe máximo de
+un pedido que puede aprobar cada rol («Comercial», 1.000 €; «Jefe de ventas», 10.000 €). La consulta
+toma las filas de los roles de la cuenta (`in_subquery()`) y se queda con el mayor importe:
+
+```rust,no_run
+use pagetop::prelude::*;
+use pagetop_seaorm::db::*;
+use pagetop_user::account;
+
+// El mayor importe que pueden aprobar los roles de la cuenta `user_id`.
+fn max_amount_query(user_id: i32) -> query::SelectStatement {
+    query::Query::select()
+        .expr(query::Expr::col(query::Alias::new("max_amount")).max())
+        .from(query::Alias::new("approval_limits"))
+        .and_where(
+            query::Expr::col(query::Alias::new("role_id"))
+                .in_subquery(account::role_ids_query(user_id)),
+        )
+        .to_owned()
+}
+```
+
+Una cuenta con los dos roles puede aprobar hasta 10.000 €; si ninguno de sus roles tiene importe, el
+resultado es `NULL`.
+
+## Datos de sesión
+
+Otras extensiones pueden guardar en la sesión valores pequeños que acompañan al usuario mientras
+dure, como el centro en el que trabaja. Se guardan con `session::set_value()` desde un *handler*
+`POST`, que antes comprueba que el usuario puede elegir ese valor, y se leen con
+`Account::session_value()` en cada petición de esa sesión. También desde la acción
+`AfterSessionResolved`, por ejemplo para llevar al usuario a elegirlo si aún no lo ha hecho:
+
+```rust,no_run
+use pagetop::prelude::*;
+use pagetop_user::Account;
+
+// En Extension::actions(): pagetop_user::actions::AfterSessionResolved::new(require_site)
+fn require_site(request: &HttpRequest, account: &Account) -> Option<Response> {
+    if request.method() != web::http::Method::GET
+        || request.path() == "/site"
+        || account.session_value::<i32>("myapp.site").is_some()
+    {
+        return None;
+    }
+    Some(Redirect::see_other("/site"))
+}
+```
+
+Duran lo que la sesión y se borran con ella, y cada inicio de sesión empieza sin ellos. Se guardan
+con la sesión en la base de datos, hasta 4 KiB en JSON, nunca en la *cookie*.
+
 ## Cookies
 
 Al iniciar sesión se crea la *cookie* de sesión (`cookie_name` de `[user.session]`, `pagetop` por

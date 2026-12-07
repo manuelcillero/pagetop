@@ -1,6 +1,8 @@
-//! Gestión de sesiones de usuario (creación, carga, prórroga y destrucción).
+//! Sesiones de usuario y sus datos.
 //!
-//! Incluye también los permisos del rol "anonymous", que se aplican a las peticiones sin sesión.
+//! Otras extensiones guardan en la sesión valores pequeños que deben acompañar al usuario mientras
+//! dure, como el centro en el que trabaja: [`set_value()`] y [`remove_value()`] los cambian, y
+//! [`Account::session_value()`] los lee en cada petición de esa sesión.
 
 use std::sync::{Arc, RwLock};
 use std::time::Instant;
@@ -8,15 +10,18 @@ use std::time::Instant;
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
-use crate::account::{Account, PermissionSet, UserStatus};
+use serde_json::{Map, Value};
+
+use crate::ANONYMOUS_ROLE_ID;
+use crate::account::{self, Account, PermissionSet, UserStatus};
 use crate::config;
-use crate::entity::{role_permission, session, user, user_role};
-use crate::{ANONYMOUS_ROLE_ID, AUTHENTICATED_ROLE_ID};
+use crate::entity::{role_permission, session, user};
+use crate::error::AuthError;
 
 // **< Generación de session ID >*******************************************************************
 
 /// Genera un session ID de 64 caracteres hex (32 bytes aleatorios vía OsRng).
-pub fn generate_sid() -> String {
+pub(crate) fn generate_sid() -> String {
     use rand_core::{OsRng, RngCore};
     let mut bytes = [0u8; 32];
     OsRng.fill_bytes(&mut bytes);
@@ -37,22 +42,22 @@ fn bytes_to_hex(bytes: &[u8]) -> String {
 
 /// Construye el valor de la cabecera `Set-Cookie` para la cookie de sesión.
 ///
-/// Con `remember`, la cookie dura `remember_idle_secs`; sin él, es de sesión del navegador. Se marca
-/// como `Secure` según `secure_cookies` de `[server]`.
-pub fn build_cookie(sid: &str, remember: bool) -> String {
+/// Con `remember`, la cookie dura `remember_idle_secs`; sin él, es de sesión del navegador. Se
+/// marca como `Secure` según `secure_cookies` de `[server]`.
+pub(crate) fn build_cookie(sid: &str, remember: bool) -> String {
     let max_age = remember
         .then(|| u64::try_from(config::SETTINGS.session.remember_idle_secs).unwrap_or_default());
     web::cookie_header(&config::SETTINGS.session.cookie_name, sid, "/", max_age)
 }
 
 /// Construye la cookie de expiración (Max-Age=0) para borrar la sesión del navegador.
-pub fn expiry_cookie() -> String {
+pub(crate) fn expiry_cookie() -> String {
     web::cookie_header(&config::SETTINGS.session.cookie_name, "", "/", Some(0))
 }
 
 /// Extrae el session ID de las cabeceras HTTP de la petición, si existe y tiene el formato de los
 /// que genera [`generate_sid`].
-pub fn extract_sid(headers: Option<&web::http::HeaderMap>) -> Option<&str> {
+pub(crate) fn extract_sid(headers: Option<&web::http::HeaderMap>) -> Option<&str> {
     let name = config::SETTINGS.session.cookie_name.as_str();
     // Con HTTP/2 el navegador puede repartir las cookies en varias cabeceras `cookie`.
     headers?
@@ -73,7 +78,7 @@ pub fn extract_sid(headers: Option<&web::http::HeaderMap>) -> Option<&str> {
 ///
 /// Si no hay una cookie de sesión válida, o [`load_user_from_session`] no resuelve la sesión,
 /// devuelve `(CurrentUser::anonymous(), None, None)`. Se llama desde el middleware de sesión.
-pub async fn resolve_session(
+pub(crate) async fn resolve_session(
     headers: &web::http::HeaderMap,
 ) -> (CurrentUser, Option<Account>, Option<String>) {
     let Some(sid) = extract_sid(Some(headers)) else {
@@ -92,7 +97,9 @@ pub async fn resolve_session(
 /// con "recordarme". Devuelve `(CurrentUser::anonymous(), None, None)` si la sesión no existe o ha
 /// expirado, si la cuenta no está activa (p. ej. bloqueada tras iniciar la sesión) o si falla la
 /// consulta, que se registra como aviso.
-pub async fn load_user_from_session(sid: &str) -> (CurrentUser, Option<Account>, Option<String>) {
+pub(crate) async fn load_user_from_session(
+    sid: &str,
+) -> (CurrentUser, Option<Account>, Option<String>) {
     let now = Utc::now();
 
     // Sesión y usuario en una sola consulta. La sesión debe seguir vigente y el usuario, activo.
@@ -113,30 +120,17 @@ pub async fn load_user_from_session(sid: &str) -> (CurrentUser, Option<Account>,
     }
 
     // Un administrador tiene todos los permisos (ver `Account::has_permission`): no se cargan.
-    // Si no, se leen en una sola consulta los de sus roles más los del implícito "authenticated",
-    // que no se asigna en `user_role` pero se aplica siempre. "anonymous" se excluye aunque figure
-    // en `user_role` (p. ej. insertado directamente en la base de datos): sus permisos nunca llegan
-    // a una cuenta.
+    // Si no, se leen en una sola consulta los de sus roles (ver `account::in_account_roles()`).
     let permissions = if user_model.is_admin {
         PermissionSet::default()
     } else {
         let keys = role_permission::Entity::find()
             .select_only()
             .column(role_permission::Column::PermissionKey)
-            .filter(
-                query::Condition::any()
-                    .add(
-                        role_permission::Column::RoleId.in_subquery(
-                            query::Query::select()
-                                .column(user_role::Column::RoleId)
-                                .from(user_role::Entity)
-                                .and_where(user_role::Column::UserId.eq(sess.user_id))
-                                .and_where(user_role::Column::RoleId.ne(ANONYMOUS_ROLE_ID))
-                                .to_owned(),
-                        ),
-                    )
-                    .add(role_permission::Column::RoleId.eq(AUTHENTICATED_ROLE_ID)),
-            )
+            .filter(account::in_account_roles(
+                role_permission::Column::RoleId,
+                sess.user_id,
+            ))
             .into_tuple::<String>()
             .all(dbconn())
             .await;
@@ -184,7 +178,7 @@ pub async fn load_user_from_session(sid: &str) -> (CurrentUser, Option<Account>,
     let language = user_model.language.take();
     let timezone = user_model.timezone.take();
     let theme = user_model.theme.take();
-    let account = Account::new(user_model, permissions);
+    let account = Account::new(user_model, permissions, parse_data(&sess.data));
     let current_user = CurrentUser::authenticated(account.id(), account.display())
         .with_language(language.as_deref())
         .with_timezone(timezone.as_deref())
@@ -221,7 +215,7 @@ fn renewed_expiry(
 ///
 /// Borra antes las sesiones caducadas del usuario: las que se abandonan sin cerrar sesión no se
 /// borran de otro modo, y así no se acumulan con cada inicio de sesión.
-pub async fn create_session(user_id: i32, remember: bool) -> Result<String, DbErr> {
+pub(crate) async fn create_session(user_id: i32, remember: bool) -> Result<String, DbErr> {
     let sid = generate_sid();
     let now = Utc::now();
 
@@ -245,14 +239,17 @@ pub async fn create_session(user_id: i32, remember: bool) -> Result<String, DbEr
 }
 
 /// Destruye la sesión indicada (logout).
-pub async fn destroy_session(sid: &str) -> Result<(), DbErr> {
+pub(crate) async fn destroy_session(sid: &str) -> Result<(), DbErr> {
     session::Entity::delete_by_id(sid).exec(dbconn()).await?;
     Ok(())
 }
 
 /// Destruye todas las sesiones de un usuario (p. ej. al cambiar contraseña). `db` es la
 /// transacción del cambio que las cierra, o [`dbconn()`] si no va dentro de ninguna.
-pub async fn destroy_user_sessions(db: &impl ConnectionTrait, user_id: i32) -> Result<(), DbErr> {
+pub(crate) async fn destroy_user_sessions(
+    db: &impl ConnectionTrait,
+    user_id: i32,
+) -> Result<(), DbErr> {
     session::Entity::delete_many()
         .filter(session::Column::UserId.eq(user_id))
         .exec(db)
@@ -263,7 +260,7 @@ pub async fn destroy_user_sessions(db: &impl ConnectionTrait, user_id: i32) -> R
 /// Destruye todas las sesiones de un usuario salvo `keep_sid` (p. ej. cuando el propio usuario
 /// cambia su contraseña, para no cerrarle la sesión desde la que lo hace), con `db`, como
 /// [`destroy_user_sessions()`].
-pub async fn destroy_other_sessions(
+pub(crate) async fn destroy_other_sessions(
     db: &impl ConnectionTrait,
     user_id: i32,
     keep_sid: &str,
@@ -274,6 +271,126 @@ pub async fn destroy_other_sessions(
         .exec(db)
         .await?;
     Ok(())
+}
+
+// **< Datos de la sesión >*************************************************************************
+
+// Tamaño máximo de los datos de una sesión, en JSON. Se leen en cada petición de la sesión: son
+// para valores pequeños, no para guardar documentos.
+const MAX_DATA_BYTES: usize = 4096;
+
+/// Guarda `value` con la clave `key` en los datos de la sesión de la petición, en lugar del que
+/// tuviera.
+///
+/// Las claves llevan delante el nombre de la extensión que las guarda (`myapp.site`), para que no
+/// coincidan con las de otra. Los valores duran lo que la sesión y se borran con ella, y cada
+/// inicio de sesión empieza sin ninguno. [`Account::session_value()`] los lee a partir de la
+/// siguiente petición: tras guardar, lo normal es redirigir.
+///
+/// Un valor guardado no concede nada por sí mismo: la ruta que lo guarda comprueba antes que el
+/// usuario puede elegirlo, y lo que dependa de él vuelve a comprobarlo si hace falta. Tampoco se
+/// guardan secretos.
+///
+/// Sólo se escribe en peticiones que pueden cambiar estado (`POST` u otro método no seguro), que
+/// son las que PageTop protege frente a CSRF; un `GET` falla con
+/// [`AuthError::SessionWriteFromSafeMethod`]. Falla también con [`AuthError::NoSession`] si la
+/// petición no tiene una sesión iniciada (o se ha cerrado mientras tanto) y con
+/// [`AuthError::SessionDataTooLarge`] si los datos de la sesión pasarían de 4 KiB en JSON.
+///
+/// # Ejemplo
+///
+/// ```rust,no_run
+/// # use pagetop::prelude::*;
+/// use pagetop_user::prelude::*;
+///
+/// async fn choose_site(request: HttpRequest, site_id: i32) -> Result<(), AuthError> {
+///     // Antes, comprobar que el usuario puede trabajar en `site_id`.
+///     pagetop_user::session::set_value(&request, "myapp.site", site_id).await
+/// }
+/// ```
+pub async fn set_value(
+    request: &HttpRequest,
+    key: impl Into<String>,
+    value: impl Into<Value>,
+) -> Result<(), AuthError> {
+    write_value(request, key.into(), Some(value.into())).await
+}
+
+/// Quita la clave `key` de los datos de la sesión de la petición, si está.
+///
+/// Se escribe y falla como [`set_value()`], salvo por el tamaño.
+pub async fn remove_value(request: &HttpRequest, key: &str) -> Result<(), AuthError> {
+    write_value(request, key.to_owned(), None).await
+}
+
+// Guarda (`Some`) o quita (`None`) un valor. La fila de la sesión se bloquea antes de leer sus
+// datos, para que dos peticiones a la vez que cambian claves distintas no pierdan una de ellas.
+async fn write_value(
+    request: &HttpRequest,
+    key: String,
+    value: Option<Value>,
+) -> Result<(), AuthError> {
+    if request.method().is_safe() {
+        return Err(AuthError::SessionWriteFromSafeMethod);
+    }
+    // La cuenta sólo está si el middleware resolvió la sesión de esta misma cookie; al escribir, la
+    // fila se busca también por la cuenta.
+    let (Some(account), Some(sid)) = (
+        request.extension::<Account>(),
+        extract_sid(Some(request.headers())),
+    ) else {
+        return Err(AuthError::NoSession);
+    };
+    let (user_id, sid) = (account.id(), sid.to_owned());
+    transaction_write::<_, _, AuthError>(|txn| {
+        Box::pin(async move {
+            let sess = session::Entity::find_by_id(sid.clone())
+                .filter(session::Column::UserId.eq(user_id))
+                .lock_exclusive()
+                .one(txn)
+                .await?
+                .ok_or(AuthError::NoSession)?;
+            let mut data = parse_data(&sess.data);
+            let json = match value {
+                Some(value) => {
+                    data.insert(key, value);
+                    let json = Value::Object(data).to_string();
+                    if json.len() > MAX_DATA_BYTES {
+                        return Err(AuthError::SessionDataTooLarge(MAX_DATA_BYTES));
+                    }
+                    json
+                }
+                // Quitar sólo reduce los datos: no se comprueba el tamaño.
+                None => {
+                    if data.remove(&key).is_none() {
+                        return Ok(());
+                    }
+                    Value::Object(data).to_string()
+                }
+            };
+            session::Entity::update_many()
+                .col_expr(session::Column::Data, query::Expr::value(json))
+                .filter(session::Column::Sid.eq(sid))
+                .exec(txn)
+                .await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(flatten_txn_err)
+}
+
+// Datos de una sesión tal como se guardan. Unos que no son un objeto JSON (p. ej. editados a mano)
+// se tratan como vacíos, con un aviso: no deben impedir usar la sesión.
+fn parse_data(raw: &str) -> Map<String, Value> {
+    // Lo habitual: una sesión sin datos no llega a interpretarse.
+    if raw == "{}" {
+        return Map::new();
+    }
+    serde_json::from_str(raw).unwrap_or_else(|err| {
+        trace::warn!("session: ignoring session data that is not a JSON object: {err}");
+        Map::new()
+    })
 }
 
 // **< anonymous_permissions >**********************************************************************

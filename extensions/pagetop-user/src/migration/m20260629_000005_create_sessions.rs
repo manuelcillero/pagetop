@@ -13,7 +13,7 @@ impl MigrationTrait for Migration {
                     // sid: 64 chars hex (32 bytes aleatorios)
                     .col(char_len(Sessions::Sid, 64).primary_key())
                     .col(integer(Sessions::UserId))
-                    // Datos de sesión en JSON (flash messages, etc.)
+                    // Datos que guardan otras extensiones, en JSON (`session::set_value()`).
                     .col(text(Sessions::Data).default("{}"))
                     // Iniciada con "recordarme": determina el tiempo de inactividad permitido.
                     .col(boolean(Sessions::Remember).default(false))

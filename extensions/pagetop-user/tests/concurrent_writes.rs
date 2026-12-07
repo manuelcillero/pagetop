@@ -90,6 +90,22 @@ impl Extension for TestApp {
     fn actions(&self) -> Vec<ActionBox> {
         actions![DeclareAuthProviders::new(declare_providers)]
     }
+
+    fn configure_router(&self, routes: Routes) -> Routes {
+        routes.public_route("/test/value", web::post(keep_value))
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct Entry {
+    key: String,
+    value: i32,
+}
+
+// Keeps a value in the session, and returns "ok" or the error.
+async fn keep_value(request: HttpRequest, web::Form(entry): web::Form<Entry>) -> String {
+    let result = pagetop_user::session::set_value(&request, &entry.key, entry.value).await;
+    result.map_or_else(|err| err.to_string(), |()| "ok".to_owned())
 }
 
 type Status = web::http::StatusCode;
@@ -338,6 +354,19 @@ admin_password = "admin-password"
     while_another_writes(&other, link).await.unwrap();
     let linked = handle().find_user("directory:lena").await.unwrap();
     assert_eq!(linked.map(|user| user.id()), Some(lena));
+
+    // The row of a session is locked before reading its data: two values kept at the same time in
+    // the same session are both there, also while another connection is writing.
+    let (first, second) = tokio::join!(
+        client.post("/test/value", "key=test.a&value=1", Some(&admin)),
+        client.post("/test/value", "key=test.b&value=2", Some(&admin)),
+    );
+    assert_eq!((first.body.as_str(), second.body.as_str()), ("ok", "ok"));
+    let keep = client.post("/test/value", "key=test.c&value=3", Some(&admin));
+    assert_eq!(while_another_writes(&other, keep).await.body, "ok");
+    let kept = r#"SELECT COUNT(*) FROM sessions
+                  WHERE data = '{"test.a":1,"test.b":2,"test.c":3}'"#;
+    assert_eq!(query_i64(kept).await, 1);
 
     drop(other);
     let _ = std::fs::remove_dir_all(&dir);
