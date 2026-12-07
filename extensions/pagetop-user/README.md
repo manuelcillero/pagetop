@@ -201,7 +201,7 @@ ninguna. Detrás de un *proxy* inverso, los límites por IP requieren configurar
 
 ## Auditoría
 
-Si la aplicación declara un auditor (ver el módulo `db::audit` de `pagetop_seaorm`), cada cambio de
+Si la aplicación declara un auditor (ver el módulo `db::audit` de `pagetop-seaorm`), cada cambio de
 una cuenta o de un rol le llega dentro de la transacción que lo escribe, con quién lo hizo: si el
 auditor falla, el cambio se deshace. De una cuenta se entregan su alta, sus datos, su estado
 (bloquearla es una desactivación, y volver a activarla, una reactivación), el acceso total, sus

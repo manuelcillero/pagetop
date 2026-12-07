@@ -1,5 +1,5 @@
 // An application starts with an SQLite database that it can only read, even without the migrations
-// table: `pagetop-seaorm` creates that table on startup for `begin_write()`, but where nobody can
+// table: the extension creates that table on startup for `begin_write()`, but where nobody can
 // write it is not needed.
 //
 // A test binary of its own, because it writes its own configuration (`CONFIG_DIR`).

@@ -84,7 +84,7 @@ pagetop-catalog = "..."
 Crea la tabla en una migración con `schema::catalog_table()`, que añade las columnas comunes, y
 añade las propias:
 
-```rust
+```rust,no_run
 use pagetop_catalog::schema::{CommonColumns, catalog_table};
 use pagetop_seaorm::migration::*;
 
@@ -118,7 +118,7 @@ enum Colors {
 
 Y declara el catálogo, con la sección del panel en la que aparece:
 
-```rust
+```rust,no_run
 use pagetop::prelude::*;
 use pagetop_catalog::{Catalog, CatalogBag, DeclareCatalogs, Field};
 
