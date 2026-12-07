@@ -27,9 +27,9 @@ impl CronJobs {
 
 /// Acción para declarar trabajos programados.
 ///
-/// Cada extensión registra esta acción con una función que añade sus trabajos. Se despacha una
-/// sola vez, al inicializar `pagetop-cron`, así que los trabajos quedan fijos durante toda la vida
-/// de la aplicación, como las propias acciones.
+/// Cada extensión registra esta acción con una función que añade sus trabajos. Se despacha una sola
+/// vez, al inicializar el planificador, así que los trabajos quedan fijos durante toda la vida de
+/// la aplicación, como las propias acciones.
 ///
 /// # Ejemplo
 ///

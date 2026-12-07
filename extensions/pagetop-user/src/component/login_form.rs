@@ -13,7 +13,7 @@ use crate::{LOCALES_USER, LOGIN_PATH, PASSWORD_RESET_PATH, REGISTER_PATH};
 /// autenticación activos (ver
 /// [`AuthProvider::login_hints()`](crate::provider::AuthProvider::login_hints)): su nota bajo el
 /// formulario y, si `"local"` no está en `[user.login] sources`, su enlace para recuperar la
-/// contraseña en lugar del de `pagetop-user`. La casilla «Recuérdame» sólo aparece si alguna fuente
+/// contraseña en lugar del de esta extensión. La casilla «Recuérdame» sólo aparece si alguna fuente
 /// la admite.
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub struct LoginForm {

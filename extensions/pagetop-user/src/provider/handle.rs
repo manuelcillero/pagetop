@@ -168,17 +168,17 @@ pub struct UpdateReport {
 
 // **< ProviderHandle >*****************************************************************************
 
-/// API privilegiada de `pagetop-user` para un proveedor de autenticación.
+/// API privilegiada de esta extensión para un proveedor de autenticación.
 ///
 /// Consulta las cuentas vinculadas al proveedor y abre las transacciones con las que las crea, las
 /// vincula con su identidad externa y cambia sus datos, su estado, sus roles y sus sesiones (ver
-/// [`AccountTransaction`]). Sólo la tienen los proveedores activos: `pagetop-user` la entrega a
+/// [`AccountTransaction`]). Sólo la tienen los proveedores activos: esta extensión la entrega a
 /// cada uno, una vez, con [`AuthProvider::attach()`](super::AuthProvider::attach).
 ///
 /// # Seguridad
 ///
 /// **Qué protege.** Estas operaciones no son funciones públicas del *crate*, sino métodos de un
-/// objeto que sólo `pagetop-user` puede construir, ligado al identificador de un proveedor. Así las
+/// objeto que sólo esta extensión puede construir, ligado al identificador de un proveedor. Así las
 /// reglas que impiden apropiarse de una cuenta viven en un único sitio y ningún proveedor las
 /// puede saltar, aunque tenga un error:
 ///
@@ -212,7 +212,7 @@ pub struct ProviderHandle {
 }
 
 impl ProviderHandle {
-    // Sólo `pagetop-user` la construye, en `provider::initialize()`. NO hacerla pública ni añadir
+    // Sólo esta extensión la construye, en `provider::initialize()`. NO hacerla pública ni añadir
     // `Clone`, `Default` o `Deserialize` al tipo: cualquier copia fuera de su proveedor permitiría
     // saltarse las comprobaciones de ámbito.
     pub(crate) fn issue(provider: &'static str) -> Self {
@@ -596,7 +596,7 @@ impl AccountTransaction {
 
     /// La transacción, para que el proveedor lea y escriba en ella sus propias tablas.
     ///
-    /// Las de `pagetop-user` sólo se cambian con los pasos.
+    /// Las de esta extensión sólo se cambian con los pasos.
     pub fn txn(&self) -> &DatabaseTransaction {
         &self.txn
     }

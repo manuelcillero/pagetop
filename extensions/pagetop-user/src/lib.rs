@@ -148,15 +148,15 @@ local_fallback = "admins"
 ```
 
 Los límites de intentos, el bloqueo de cuentas, el estado de cada cuenta y las sesiones son los de
-`pagetop-user` para todas las fuentes. Una cuenta vinculada a un proveedor sólo se autentica con él,
+esta extensión para todas las fuentes. Una cuenta vinculada a un proveedor sólo se autentica con él,
 y lo que su titular puede cambiar (contraseña, email, datos del perfil, roles) lo decide el
 proveedor. La contraseña tecleada nunca se guarda ni se escribe en las trazas: el proveedor sólo la
 recibe para comprobarla ([`pagetop::util::SecretStr`]).
 
 Las operaciones que crean cuentas, las vinculan con su identidad externa o cambian sus roles no son
-funciones públicas: son métodos de un [`ProviderHandle`](provider::ProviderHandle) que sólo
-`pagetop-user` construye y que entrega a cada proveedor activo. Así sus reglas viven en un único
-sitio: un proveedor sólo actúa sobre sus propias cuentas, una cuenta existente sólo se vincula si un
+funciones públicas: son métodos de un [`ProviderHandle`](provider::ProviderHandle) que sólo esta
+extensión construye y que entrega a cada proveedor activo. Así sus reglas viven en un único sitio:
+un proveedor sólo actúa sobre sus propias cuentas, una cuenta existente sólo se vincula si un
 administrador lo ha permitido en su ficha (y nunca la de un administrador), y nadie puede conceder
 el acceso total. Protege de errores en un proveedor, no de código malicioso compilado en la misma
 aplicación. Cada operación sobre una cuenta es una transacción
@@ -420,7 +420,7 @@ fn role_label(role_id: i32, label: &str) -> Lc {
 
 // **< Extension >**********************************************************************************
 
-/// Implementa la extensión `pagetop-user`.
+/// Implementa la extensión.
 pub struct User;
 
 #[async_trait]
@@ -451,7 +451,7 @@ impl Extension for User {
             action::auth::CheckPermission::new(middleware::check_rbac_permission),
             // Ofrece el inicio de sesión a un usuario anónimo sin acceso a una ruta.
             action::auth::AnonymousDenied::new(handlers::account::offer_login),
-            // Registra los permisos propios de pagetop-user.
+            // Registra los permisos propios de la extensión.
             action::auth::DeclarePermissions::new(permission::declare_builtin_permissions),
             // Declara las páginas de usuarios, roles y permisos en el panel de administración.
             action::admin::DeclareAdminPages::new(declare_admin_pages),

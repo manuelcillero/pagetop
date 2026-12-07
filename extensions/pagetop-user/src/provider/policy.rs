@@ -105,8 +105,8 @@ impl UserField {
 
 /// Qué puede cambiar el usuario, o el administrador, en una cuenta gestionada.
 ///
-/// La devuelve [`AuthProvider::account_policy()`](super::AuthProvider::account_policy).
-/// `pagetop-user` la aplica en el perfil, en las páginas de cambio de contraseña y de email, en la
+/// La devuelve [`AuthProvider::account_policy()`](super::AuthProvider::account_policy). Esta
+/// extensión la aplica en el perfil, en las páginas de cambio de contraseña y de email, en la
 /// recuperación de la contraseña y en la administración de usuarios. Por defecto todo es editable,
 /// como en una cuenta local; el proveedor restringe lo que gestiona él.
 #[derive(Clone, Debug, Getters)]
@@ -205,7 +205,7 @@ impl AccountPolicy {
 /// Usado en [`LoginHints`].
 #[derive(AutoDefault, Clone, Debug)]
 pub enum ResetLink {
-    /// La recuperación por correo de `pagetop-user`.
+    /// La recuperación por correo de esta extensión.
     #[default]
     Local,
     /// Una página de ayuda externa.
@@ -223,7 +223,7 @@ pub struct LoginHints {
     note: Lc,
     /// Enlace para recuperar la contraseña. Sólo se tiene en cuenta si `"local"` no está en
     /// [`sources`](crate::config::LoginSettings::sources): si lo está, se ofrece siempre la
-    /// recuperación de `pagetop-user`.
+    /// recuperación de esta extensión.
     reset: ResetLink,
 }
 

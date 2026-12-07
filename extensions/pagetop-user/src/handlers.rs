@@ -1,4 +1,4 @@
-//! Handlers HTTP de `pagetop-user`.
+//! Handlers HTTP de la extensión.
 
 pub(crate) mod account;
 pub(crate) mod admin;

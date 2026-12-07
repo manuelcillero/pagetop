@@ -1,4 +1,4 @@
-//! Entidades SeaORM de `pagetop-user`.
+//! Entidades SeaORM de la extensión.
 
 pub mod role;
 pub mod role_permission;

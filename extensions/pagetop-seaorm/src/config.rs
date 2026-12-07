@@ -1,4 +1,4 @@
-//! Ajustes de configuración de `pagetop-seaorm`.
+//! Ajustes de configuración de la extensión.
 //!
 //! Ejemplo:
 //!

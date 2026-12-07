@@ -50,7 +50,7 @@ fn bound_hash(token: &str, binding: &str) -> String {
 
 // **< TokenKind >**********************************************************************************
 
-/// Tipos de token que emite `pagetop-user`.
+/// Tipos de token que emite la extensión.
 #[derive(Clone, Copy, Debug)]
 pub enum TokenKind {
     PasswordReset,

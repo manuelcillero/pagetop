@@ -1,4 +1,4 @@
-//! Migraciones de `pagetop-user`.
+//! Migraciones de la extensión.
 
 pub mod m20260629_000001_create_users;
 pub mod m20260629_000002_create_roles;

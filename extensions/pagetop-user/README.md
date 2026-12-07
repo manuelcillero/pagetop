@@ -146,13 +146,13 @@ local_fallback = "admins"
 ```
 
 Los límites de intentos, el bloqueo de cuentas, el estado de cada cuenta y las sesiones son los de
-`pagetop-user` para todas las fuentes. Una cuenta vinculada a un proveedor sólo se autentica con él,
+esta extensión para todas las fuentes. Una cuenta vinculada a un proveedor sólo se autentica con él,
 y lo que su titular puede cambiar (contraseña, email, datos del perfil, roles) lo decide el
 proveedor. La contraseña tecleada nunca se guarda ni se escribe en las trazas: el proveedor sólo la
 recibe para comprobarla (`pagetop::util::SecretStr`).
 
 Las operaciones que crean cuentas, las vinculan con su identidad externa o cambian sus roles no son
-funciones públicas: son métodos de un `ProviderHandle` que sólo `pagetop-user` construye y que
+funciones públicas: son métodos de un `ProviderHandle` que sólo esta extensión construye y que
 entrega a cada proveedor activo. Así sus reglas viven en un único sitio: un proveedor sólo actúa
 sobre sus propias cuentas, una cuenta existente sólo se vincula si un administrador lo ha permitido
 en su ficha (y nunca la de un administrador), y nadie puede conceder el acceso total. Protege de

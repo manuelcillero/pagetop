@@ -1,27 +1,27 @@
 //! Proveedores de autenticación externos.
 //!
 //! Permite a otras extensiones comprobar la contraseña del inicio de sesión con un servicio externo
-//! (un directorio LDAP o Active Directory, un servidor RADIUS...) y gestionar las cuentas de
-//! `pagetop-user` vinculadas a él. Los proveedores que autentican con una redirección a otro sitio
-//! (OpenID Connect, SAML) no encajan todavía: no reciben la contraseña, y el
-//! [`ProviderHandle`] sólo se entrega a los que figuran en `sources`.
+//! (un directorio LDAP o Active Directory, un servidor RADIUS...) y gestionar las cuentas de esta
+//! extensión vinculadas a él. Los proveedores que autentican con una redirección a otro sitio
+//! (OpenID Connect, SAML) no encajan todavía: no reciben la contraseña, y el [`ProviderHandle`]
+//! sólo se entrega a los que figuran en `sources`.
 //!
 //! # Cómo funciona
 //!
-//! 1. La extensión implementa [`AuthProvider`] y lo declara con la acción
+//! 1. La extensión del proveedor implementa [`AuthProvider`] y lo declara con la acción
 //!    [`DeclareAuthProviders`].
 //! 2. Quien configura la aplicación decide en
 //!    [`[user.login] sources`](crate::config::LoginSettings::sources) con qué fuentes, y en qué
 //!    orden, se comprueban las credenciales del formulario de inicio de sesión: la contraseña
 //!    guardada en PageTop (`"local"`) y los proveedores por su [`id()`](AuthProvider::id).
-//! 3. Al arrancar, `pagetop-user` entrega a cada proveedor que figura en `sources` su
+//! 3. Al arrancar, esta extensión entrega a cada proveedor que figura en `sources` su
 //!    [`ProviderHandle`] ([`AuthProvider::attach()`]): la única vía para crear cuentas, vincularlas
 //!    con su identidad externa, cambiar sus datos y roles o cerrar sus sesiones, siempre en una
 //!    transacción de la cuenta ([`AccountTransaction`]).
-//! 4. En cada inicio de sesión, `pagetop-user` aplica los límites de intentos, recorre las fuentes
+//! 4. En cada inicio de sesión, esta extensión aplica los límites de intentos, recorre las fuentes
 //!    en orden ([`AuthProvider::authenticate()`]) y, si una autentica, comprueba el estado de la
 //!    cuenta resultante y abre la sesión. Las comprobaciones del estado, del bloqueo por intentos
-//!    fallidos y de los límites son siempre las de `pagetop-user`, para todas las fuentes.
+//!    fallidos y de los límites son siempre las de esta extensión, para todas las fuentes.
 //!
 //! Una cuenta vinculada a un proveedor sólo se autentica con ese proveedor (y con `"local"` si
 //! `sources` o [`local_fallback`](crate::config::LoginSettings::local_fallback) lo permiten), y su
@@ -103,7 +103,7 @@ impl From<&user::Model> for UserRef {
 
 /// Un intento de inicio de sesión, tal como lo recibe [`AuthProvider::authenticate()`].
 ///
-/// Cuando llega al proveedor ya ha superado los límites de intentos de `pagetop-user` (por
+/// Cuando llega al proveedor ya ha superado los límites de intentos de esta extensión (por
 /// dirección IP, por identificador y, si lo tecleado es el nombre o el email de una cuenta, por
 /// cuenta; si no, el proveedor anota el intento en la cuenta que reconozca con
 /// [`count_against()`](Self::count_against)) y los topes de longitud: un identificador de hasta
@@ -158,13 +158,13 @@ impl<'a> LoginAttempt<'a> {
     /// Anota este intento en la cuenta `user_id`, **antes** de comprobar la contraseña.
     ///
     /// Para el bloqueo por intentos fallidos
-    /// ([`max_failed_logins`](crate::config::UserSettings::max_failed_logins)), `pagetop-user`
-    /// anota por sí mismo el intento en la cuenta de lo tecleado ([`local()`](Self::local)).
-    /// Si no la hay, pero el proveedor reconoce a la persona por otro identificador (p. ej. el
-    /// nombre principal de un directorio, o un nombre nuevo aún sin sincronizar) y sabe cuál es su
-    /// cuenta, lo anota con este método: así nunca se comprueban más contraseñas que el máximo,
-    /// tampoco con intentos simultáneos. Un intento se anota en una sola cuenta: si ya lo está, no
-    /// hace nada, y si ya se le ha negado, vuelve a fallar.
+    /// ([`max_failed_logins`](crate::config::UserSettings::max_failed_logins)), esta extensión
+    /// anota por sí misma el intento en la cuenta de lo tecleado ([`local()`](Self::local)). Si no
+    /// la hay, pero el proveedor reconoce a la persona por otro identificador (p. ej. el nombre
+    /// principal de un directorio, o un nombre nuevo aún sin sincronizar) y sabe cuál es su cuenta,
+    /// lo anota con este método: así nunca se comprueban más contraseñas que el máximo, tampoco con
+    /// intentos simultáneos. Un intento se anota en una sola cuenta: si ya lo está, no hace nada, y
+    /// si ya se le ha negado, vuelve a fallar.
     ///
     /// El intento se queda como fallo si ninguna fuente acierta, salvo que algún proveedor no haya
     /// respondido y ninguna fuente haya rechazado la contraseña; en cualquier otro caso se retira.
@@ -293,7 +293,7 @@ pub trait AuthProvider: Send + Sync + 'static {
     /// Nombre visible del proveedor («Directorio corporativo»).
     fn label(&self) -> Lc;
 
-    /// Recibe la API privilegiada de `pagetop-user`. Se llama una sola vez, al arrancar, y sólo si
+    /// Recibe la API privilegiada de esta extensión. Se llama una sola vez, al arrancar, y sólo si
     /// el proveedor figura en `sources`.
     ///
     /// El proveedor debe guardar el [`ProviderHandle`] en un lugar privado (un `OnceLock` de su
@@ -360,7 +360,7 @@ pub trait AuthProvider: Send + Sync + 'static {
     }
 
     /// Se llama tras un inicio de sesión correcto de una cuenta vinculada a este proveedor, antes
-    /// de responder. Sus errores no impiden el inicio de sesión, y `pagetop-user` deja de esperarlo
+    /// de responder. Sus errores no impiden el inicio de sesión, y esta extensión deja de esperarlo
     /// pasados unos segundos.
     async fn after_login(&self, _user_id: i32, _via: LoginVia) {}
 }
@@ -385,7 +385,7 @@ impl AuthProviders {
 
 /// Acción para declarar proveedores de autenticación.
 ///
-/// Se despacha una sola vez, al inicializar `pagetop-user`.
+/// Se despacha una sola vez, al inicializar esta extensión.
 ///
 /// # Ejemplo
 ///

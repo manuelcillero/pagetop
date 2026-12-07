@@ -469,8 +469,8 @@ pub fn flatten_txn_err<E: From<DbErr>>(err: TransactionError<E>) -> E {
 /// retener entretanto las escrituras de las demás conexiones.
 ///
 /// Con SQLite, la escritura que toma el bloqueo no cambia nada en la tabla de las migraciones
-/// (`seaql_migrations`), que `pagetop-seaorm` crea al arrancar si aún no existe (salvo en una base
-/// de datos de sólo lectura, donde no hace falta). En las trazas de SQL aparece como
+/// (`seaql_migrations`), que la extensión crea al arrancar si aún no existe (salvo en una base de
+/// datos de sólo lectura, donde no hace falta). En las trazas de SQL aparece como
 /// `DELETE FROM "seaql_migrations" WHERE ?`, que no borra ninguna fila.
 ///
 /// ```rust,no_run

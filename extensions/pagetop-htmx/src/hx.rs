@@ -295,7 +295,7 @@ pub const PRESERVE: &str = "hx-preserve";
 /// - `"json-enc"` - codifica la petición como JSON en lugar de form-urlencoded.
 /// - `"loading-states"` - gestión avanzada de estados de carga.
 ///
-/// `pagetop-htmx` sólo integra el *core* de HTMX: usar cualquiera de estas extensiones (ver el
+/// Sólo se integra el *core* de HTMX: usar cualquiera de estas extensiones (ver el
 /// [catálogo oficial](https://htmx.org/extensions/)) requiere añadir su script correspondiente por
 /// separado, por ejemplo con [`JavaScript::defer()`](pagetop::html::JavaScript::defer) en
 /// [`dependencies()`](pagetop::core::extension::Extension::dependencies).

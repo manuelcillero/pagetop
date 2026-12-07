@@ -1,4 +1,4 @@
-//! Permisos propios de `pagetop-user`.
+//! Permisos propios de la extensión.
 //!
 //! Se declaran en el catálogo de permisos de PageTop ([`PermissionRegistry`]) como los de cualquier
 //! otra extensión. Los permisos concedidos a cada rol se guardan en la tabla `role_permissions`.
@@ -7,9 +7,9 @@ use pagetop::prelude::*;
 
 use crate::LOCALES_USER;
 
-// **< Permisos integrados de pagetop-user >********************************************************
+// **< Permisos integrados >************************************************************************
 
-/// Permisos propios de `pagetop-user`.
+/// Permisos propios de la extensión.
 #[derive(Clone, Copy, Debug)]
 pub enum UserPermission {
     /// Ver el perfil público de otros usuarios (`/user/{id}`): nombre de usuario, nombre visible,
@@ -114,7 +114,7 @@ fn builtin_group_label(group: &str) -> Lc {
     Lc::t(key, &LOCALES_USER)
 }
 
-/// Registra los permisos propios de `pagetop-user`.
+/// Registra los permisos propios de la extensión.
 pub fn declare_builtin_permissions(r: &mut PermissionRegistry) {
     for permission in UserPermission::ALL {
         r.register(permission);

@@ -13,7 +13,7 @@ const TEST_MAIL: &str = "config/mail";
 
 // **< Permiso >************************************************************************************
 
-/// Permisos propios de `pagetop-mail`.
+/// Permisos propios de la extensión.
 #[derive(Clone, Copy, Debug)]
 pub enum MailPermission {
     /// Ver la configuración del correo (sin credenciales) y enviar correos de prueba desde el panel

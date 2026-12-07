@@ -25,9 +25,9 @@ administrador cambia desde el propio panel, con la aplicación en marcha.
 
 ## Qué aporta
 
-- **Páginas de ajustes sin código propio.** Una extensión describe los campos con un
-  [`SettingsSchema`](settings::SettingsSchema) y declara la página con
-  [`DeclareConfigForms`](action::DeclareConfigForms). `pagetop-admin` monta su ruta, pinta el
+- **Páginas de ajustes sin código propio.** Basta con describir los campos con un
+  [`SettingsSchema`](settings::SettingsSchema) y declarar la página con
+  [`DeclareConfigForms`](action::DeclareConfigForms). La extensión monta su ruta, pinta el
   formulario con los valores guardados y guarda lo que se envía, todo o nada: no guarda ningún valor
   si falta un campo obligatorio, si llega vacío o si alguno no es válido (un número fuera de su
   rango, una opción que no se ofrece, un texto demasiado largo), lo compruebe o no el navegador.
@@ -45,8 +45,8 @@ administrador cambia desde el propio panel, con la aplicación en marcha.
 El panel en sí es de PageTop (el módulo [`pagetop::admin`]): su página de inicio, sus secciones, la
 navegación, las migas de pan y la plantilla de administración ([`Page::admin()`]). Cada página de
 ajustes es una [`AdminPage`] del núcleo, así que aparece en el panel como cualquier otra, con su
-sección y su permiso, y se pinta con cualquier tema. Una extensión que sólo añade páginas propias al
-panel, sin ajustes, no necesita `pagetop-admin`.
+sección y su permiso, y se pinta con cualquier tema. Para añadir al panel páginas propias, sin
+ajustes, no hace falta esta extensión.
 
 ## Cuándo usarlo
 
@@ -145,7 +145,7 @@ pub mod prelude {
 
 // **< Extension >**********************************************************************************
 
-/// Implementa la extensión `pagetop-admin`.
+/// Implementa la extensión.
 pub struct Admin;
 
 #[async_trait]

@@ -1,4 +1,4 @@
-//! Correos de `pagetop-user`: los que llevan un enlace de un solo uso (recuperación de contraseña,
+//! Correos de la extensión: los que llevan un enlace de un solo uso (recuperación de contraseña,
 //! verificación del email y confirmación de una nueva dirección) y los avisos de seguridad (cambio
 //! de contraseña y petición de cambio de dirección).
 
@@ -298,7 +298,7 @@ fn notice_email(cx: &Context, notice: Notice, username: Option<String>, to: Mail
 
 // **< Vistas previas >*****************************************************************************
 
-// Declara las vistas previas de los correos de `pagetop-user`, con datos de ejemplo.
+// Declara las vistas previas de los correos de la extensión, con datos de ejemplo.
 pub(crate) fn declare_previews(previews: &mut MailPreviews) {
     previews.add(
         "user.email_verification",

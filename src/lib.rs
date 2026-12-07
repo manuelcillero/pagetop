@@ -89,7 +89,7 @@ use std::ops::Deref;
 
 // **< RE-EXPORTED >********************************************************************************
 
-/// Versión del *crate* `pagetop`, obtenida en tiempo de compilación (`CARGO_PKG_VERSION`).
+/// Versión de PageTop, obtenida en tiempo de compilación (`CARGO_PKG_VERSION`).
 ///
 /// Útil para versionar recursos estáticos de PageTop desde otros *crates*. Por ejemplo:
 ///

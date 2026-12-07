@@ -31,7 +31,7 @@ pub type FnAfterSessionResolved = fn(request: &HttpRequest, account: &Account) -
 /// muy deprisa y sin E/S; también debe dejar pasar la propia página a la que redirige, o el usuario
 /// no podría llegar a ella.
 ///
-/// Va dentro del *middleware* de sesión de `pagetop-user`, no en una capa propia: las capas de las
+/// Va dentro del *middleware* de sesión de esta extensión, no en una capa propia: las capas de las
 /// extensiones se ejecutan en orden y una propia podría hacerlo antes de que se resuelva la sesión.
 pub struct AfterSessionResolved {
     f: FnAfterSessionResolved,

@@ -176,7 +176,7 @@ cabeceras, HTML con el diseño común, texto plano y adjuntos, sin enviar nada. 
 
 ## Correo de prueba desde el panel de administración
 
-`pagetop-mail` añade al panel de administración de PageTop la página **Configuración > Correo
+La extensión añade al panel de administración de PageTop la página **Configuración > Correo
 electrónico** (`config/mail`, bajo la raíz del panel). Muestra el transporte, el remitente y el
 servidor configurados, nunca las credenciales, y envía un correo de prueba a la dirección que se
 indique, esperando al resultado: al volver a la página se ve si se ha enviado o el error del

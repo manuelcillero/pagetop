@@ -47,8 +47,8 @@ async fn cleanup(_cx: JobContext) -> JobResult {
 }
 ```
 
-**Declara el trabajo** con la acción `DeclareCronJobs` en la extensión que lo aporta, que depende
-de `pagetop-cron`:
+**Declara el trabajo** con la acción `DeclareCronJobs` en la extensión que lo aporta (la que tiene
+la dependencia):
 
 ```rust,no_run
 use pagetop::prelude::*;

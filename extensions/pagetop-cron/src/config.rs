@@ -1,4 +1,4 @@
-//! Ajustes de configuración de `pagetop-cron`.
+//! Ajustes de configuración de la extensión.
 //!
 //! Ejemplo:
 //!

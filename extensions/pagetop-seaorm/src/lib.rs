@@ -37,7 +37,7 @@ configurables, basadas en HTML, CSS y JavaScript.
 
   Las *features* disponibles son `mysql`, `postgres` y `sqlite`. Gracias a la unificación de
   *features* de Cargo, activar el motor aquí lo propaga a todos los *crates* del árbol de
-  dependencias que usen `pagetop-seaorm`; no es necesario que cada extensión lo reexporte.
+  dependencias que usen esta extensión; no es necesario que cada uno lo reexporte.
 
 - Si estás escribiendo una **extensión**, declara la dependencia sin *features*:
 

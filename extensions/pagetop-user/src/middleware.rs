@@ -92,7 +92,7 @@ fn sets_cookie(headers: &web::http::HeaderMap, name: &str) -> bool {
 // **< check_rbac_permission >**********************************************************************
 
 /// Handler de la acción [`CheckPermission`](pagetop::base::action::auth::CheckPermission) para el
-/// modelo RBAC de `pagetop-user`.
+/// modelo RBAC de la extensión.
 ///
 /// Lee el [`Account`] inyectado por el middleware de sesión desde las extensiones de la petición
 /// HTTP y concede el permiso si el account lo tiene (un administrador lo tiene concedido siempre,

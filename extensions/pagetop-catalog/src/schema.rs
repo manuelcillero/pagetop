@@ -47,8 +47,8 @@
 //! }
 //! ```
 //!
-//! La columna `updated_by` no tiene clave foránea, porque `pagetop-catalog` no sabe qué extensión
-//! gestiona los usuarios; la aplicación puede añadirla en la misma migración.
+//! La columna `updated_by` no tiene clave foránea, porque no se sabe qué extensión gestiona los
+//! usuarios; la aplicación puede añadirla en la misma migración.
 
 use pagetop_seaorm::migration::{
     Alias, ColumnDef, Expr, IntoIden, Table, TableCreateStatement, boolean, date_time, integer,

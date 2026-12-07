@@ -48,8 +48,8 @@ async fn cleanup(_cx: JobContext) -> JobResult {
 }
 ```
 
-**Declara el trabajo** con la acción [`DeclareCronJobs`] en la extensión que lo aporta, que depende
-de `pagetop-cron`:
+**Declara el trabajo** con la acción [`DeclareCronJobs`] en la extensión que lo aporta (la que tiene
+la dependencia):
 
 ```rust,no_run
 # use pagetop::prelude::*;
@@ -361,7 +361,7 @@ pub mod prelude {
     pub use crate::{JobOutcome, JobRun, JobStatus, RunTrigger};
 }
 
-/// Implementa la extensión `pagetop-cron`.
+/// Implementa la extensión.
 pub struct Cron;
 
 #[async_trait]

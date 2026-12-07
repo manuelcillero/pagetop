@@ -1,4 +1,4 @@
-//! Componentes de UI de `pagetop-user`.
+//! Componentes de UI de la extensión.
 
 pub(crate) mod admin;
 

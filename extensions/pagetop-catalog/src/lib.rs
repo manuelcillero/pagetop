@@ -27,10 +27,10 @@ lo mismo: un listado con búsqueda, filtro y orden, un formulario de alta y edic
 un registro sin perder los datos que lo usan, no poder borrar uno que esté en uso, quién cambió
 qué, y permisos para consultarlo y para gestionarlo.
 
-Con `pagetop-catalog` todo eso se escribe una sola vez. Cada catálogo tiene **su propia tabla**,
-con sus tipos, restricciones y claves foráneas, y se declara con un [`Catalog`]: el nombre, la
-sección del panel en la que aparece, el título y sus columnas propias ([`Field`]). La extensión
-genera el resto:
+Con esta extensión todo eso se escribe una sola vez. Cada catálogo tiene **su propia tabla**, con
+sus tipos, restricciones y claves foráneas, y se declara con un [`Catalog`]: el nombre, la sección
+del panel en la que aparece, el título y sus columnas propias ([`Field`]). La extensión genera el
+resto:
 
 - **Listado** paginado en el panel de administración, con búsqueda por código o nombre (`*` como
   comodín), filtro por estado (activos, inactivos o todos) y por los campos que se indiquen, y
@@ -76,7 +76,7 @@ componente propio ([`FieldGroup`], con [`Catalog::with_group()`]), como una dire
 
 ## Uso
 
-Añade `pagetop-catalog` a tu proyecto:
+**Añade la dependencia** a tu `Cargo.toml`:
 
 ```toml
 [dependencies]
@@ -223,7 +223,7 @@ fn declare_permissions(registry: &mut PermissionRegistry) {
 
 // **< Extensión >**********************************************************************************
 
-/// Implementa la extensión `pagetop-catalog`.
+/// Implementa la extensión.
 pub struct Catalogs;
 
 #[async_trait]

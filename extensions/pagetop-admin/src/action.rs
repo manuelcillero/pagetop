@@ -11,7 +11,7 @@ use crate::settings::SettingsSchema;
 
 /// Página de ajustes del panel: una [`AdminPage`] y el esquema de su formulario.
 ///
-/// `pagetop-admin` la añade al registro del panel como cualquier otra página, monta su ruta y
+/// Esta extensión la añade al registro del panel como cualquier otra página, monta su ruta y
 /// responde a su `GET` (el formulario con los valores guardados) y a su `POST` (los guarda en la
 /// base de datos). La extensión que la declara no registra ninguna ruta.
 #[derive(Clone)]
@@ -41,7 +41,7 @@ pub type FnActionDeclareConfigForms = fn(bag: &mut ConfigFormBag);
 
 /// Acción para declarar páginas de ajustes. Ver [`ConfigFormPage`].
 ///
-/// `pagetop-admin` gestiona cada página: monta su ruta, pinta su formulario y guarda sus valores.
+/// Esta extensión gestiona cada página: monta su ruta, pinta su formulario y guarda sus valores.
 ///
 /// # Ejemplo
 ///
@@ -101,7 +101,7 @@ impl DeclareConfigForms {
 // Esquemas de las páginas de ajustes, por su ruta relativa a la raíz del panel.
 static CONFIG_FORMS: OnceLock<BTreeMap<String, SettingsSchema>> = OnceLock::new();
 
-// Añade las páginas de ajustes al registro del panel. `pagetop-admin` lo registra como una acción
+// Añade las páginas de ajustes al registro del panel. La extensión lo registra como una acción
 // `DeclareAdminPages`, así que se ejecuta una sola vez, cuando el núcleo construye el registro.
 pub(crate) fn declare_config_form_pages(bag: &mut AdminPageBag) {
     let mut forms = ConfigFormBag { forms: Vec::new() };
