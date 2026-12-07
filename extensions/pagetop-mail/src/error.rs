@@ -1,4 +1,4 @@
-//! Errores de `pagetop-mail`.
+//! Errores de la extensión.
 
 #[cfg(feature = "queue")]
 use pagetop_seaorm::db::*;

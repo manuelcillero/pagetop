@@ -354,7 +354,7 @@ pub use scheduler::{TRIGGER_PATH, job, jobs, run_due, run_now};
 
 include_locales!(LOCALES_CRON);
 
-/// Prelude de `pagetop-cron`.
+/// *Prelude* de la extensión.
 pub mod prelude {
     pub use crate::{AfterJobRun, CronJobs, DeclareCronJobs};
     pub use crate::{CronError, Job, JobContext, JobResult, Overlap, Schedule};

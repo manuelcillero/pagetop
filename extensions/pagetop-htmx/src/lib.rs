@@ -124,7 +124,7 @@ pub mod hx_table;
 pub mod request;
 pub mod response;
 
-/// Prelude de `pagetop-htmx`.
+/// *Prelude* de la extensión.
 pub mod prelude {
     pub use crate::hx;
     pub use crate::hx_confirm;

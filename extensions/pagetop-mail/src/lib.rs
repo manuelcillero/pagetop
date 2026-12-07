@@ -297,7 +297,7 @@ mod queue;
 
 include_locales!(LOCALES_MAIL);
 
-/// Prelude de `pagetop-mail`.
+/// *Prelude* de la extensión.
 pub mod prelude {
     pub use crate::absolute_url;
     pub use crate::{Attachment, Email, MailError, MailTemplate, Mailbox};

@@ -1,4 +1,4 @@
-//! Errores al guardar o eliminar los ajustes de la base de datos.
+//! Errores de la extensión.
 
 use pagetop_seaorm::db::*;
 

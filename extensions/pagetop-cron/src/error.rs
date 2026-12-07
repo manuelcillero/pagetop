@@ -1,4 +1,4 @@
-//! Errores de `pagetop-cron`.
+//! Errores de la extensión.
 
 /// Errores al declarar, configurar o ejecutar trabajos programados.
 #[derive(Debug, thiserror::Error)]
