@@ -101,8 +101,11 @@ pub async fn login_post(
             )
             .await;
             // Sólo se retira el intento si la contraseña era correcta: un acceso, o un rechazo
-            // que sólo se revela con ella. Si un proveedor no ha respondido, no cuenta para el
-            // identificador (no es culpa de quien entra), pero sí para la dirección IP.
+            // que sólo se revela con ella. Si el intento no ha servido para probar la contraseña,
+            // no cuenta para el identificador, pero sí para la dirección IP: un proveedor que no
+            // ha respondido (no es culpa de quien entra), o una cuenta bloqueada o con el máximo
+            // de intentos ya anotado, que se rechaza diga lo que diga (contarlo alargaría el límite
+            // del identificador más allá del bloqueo de la cuenta).
             match &result {
                 Ok(_)
                 | Err(
@@ -111,7 +114,9 @@ pub async fn login_post(
                     | AuthError::AccountPending
                     | AuthError::AccountAwaitingApproval,
                 ) => throttle::forget_login(&keys),
-                Err(AuthError::ExternalUnavailable) => throttle::forget_identifier(&keys),
+                Err(AuthError::AccountLocked | AuthError::ExternalUnavailable) => {
+                    throttle::forget_identifier(&keys)
+                }
                 Err(_) => {}
             }
             result

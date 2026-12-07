@@ -25,7 +25,6 @@ impl MigrationTrait for Migration {
                     // vincularla, con el nombre o email con el que se espera a la persona.
                     .col(boolean(UserIdentities::Pending).default(false))
                     .col(string_len_null(UserIdentities::ExpectedKey, 320))
-                    .col(text_null(UserIdentities::Data))
                     .col(timestamp(UserIdentities::CreatedAt).default(Expr::current_timestamp()))
                     .col(timestamp_null(UserIdentities::LinkedAt))
                     .col(timestamp_null(UserIdentities::LastLoginAt))
@@ -91,7 +90,6 @@ pub enum UserIdentities {
     ExternalKey,
     Pending,
     ExpectedKey,
-    Data,
     CreatedAt,
     LinkedAt,
     LastLoginAt,

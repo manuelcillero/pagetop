@@ -20,11 +20,10 @@ configurables, basadas en HTML, CSS y JavaScript.
 
 ## Descripción general
 
-Añade cuentas de usuario a una aplicación PageTop: registro, inicio de sesión con sesiones en la
-base de datos, perfil propio, recuperación de contraseña y verificación del email por correo, y
-control de acceso con roles y permisos. Incluye las páginas de administración de usuarios, roles y
-permisos en el panel de administración del núcleo, hechas sólo con componentes del núcleo para que
-funcionen con cualquier tema.
+Añade cuentas de usuario a una aplicación PageTop proporcionando registro, inicio de sesión con
+sesiones en la base de datos, perfil propio, recuperación de contraseña y verificación del email por
+correo, además de control de acceso con roles y permisos. Incluye las páginas de administración de
+usuarios, roles y permisos en el panel de administración del núcleo.
 
 ## Guía rápida
 
@@ -160,7 +159,10 @@ funciones públicas: son métodos de un [`ProviderHandle`](provider::ProviderHan
 sitio: un proveedor sólo actúa sobre sus propias cuentas, una cuenta existente sólo se vincula si un
 administrador lo ha permitido en su ficha (y nunca la de un administrador), y nadie puede conceder
 el acceso total. Protege de errores en un proveedor, no de código malicioso compilado en la misma
-aplicación. Los detalles están en el módulo [`provider`].
+aplicación. Cada operación sobre una cuenta es una transacción
+([`AccountTransaction`](provider::AccountTransaction)) en la que el proveedor guarda también sus
+propios datos de la cuenta: se aplica todo o nada, y la auditoría la recibe como un solo cambio. Los
+detalles están en el módulo [`provider`].
 
 ## Correos
 
@@ -188,7 +190,9 @@ y los enlaces sin usar de recuperación y de verificación dejan de valer cuando
 de la cuenta; los de recuperación, también cuando cambia su contraseña.
 
 Cambiar la contraseña o el email exige la contraseña actual, y sus fallos cuentan para el bloqueo
-por intentos fallidos (`max_failed_logins`), como los del inicio de sesión.
+por intentos fallidos (`max_failed_logins`), como los del inicio de sesión. Una aplicación puede
+pedirla igual para confirmar sus propias operaciones delicadas, con
+[`password::confirm_password()`].
 
 Para que nadie pueda usar la aplicación para enviar correos a direcciones ajenas, las recuperaciones
 de contraseña y los cambios de dirección se limitan por cuenta (`max_password_resets` y
@@ -207,8 +211,7 @@ el cambio se deshace. De una cuenta se entregan su alta, sus datos, su estado (b
 desactivación, y volver a activarla, una reactivación), el acceso total, sus roles (por su nombre
 técnico) y sus vínculos con proveedores de autenticación; de su contraseña, sólo si la tiene y si
 cambia, nunca su *hash*. De un rol, sus datos y sus permisos. Los inicios de sesión, las sesiones,
-los enlaces de un solo uso y los contadores de intentos no son cambios de la cuenta y no se
-entregan.
+los enlaces de un solo uso y el recuento de intentos no son cambios de la cuenta y no se entregan.
 
 Lo que hace un administrador queda a su nombre; lo que hace la propia cuenta (registrarse, su
 perfil, su contraseña, un enlace que confirma), al de la cuenta; y lo que trae un proveedor de
@@ -272,7 +275,7 @@ include_locales!(LOCALES_USER);
 
 pub use account::{Account, UserStatus};
 
-/// Prelude de `pagetop-user`.
+/// *Prelude* de la extensión.
 pub mod prelude {
     pub use crate::component::LoginForm;
     pub use crate::component::UserName;
@@ -331,7 +334,7 @@ static ADMIN_USERS_PATH: LazyLock<String> = LazyLock::new(|| admin_path(ADMIN_US
 // Listado, alta, edición, eliminación, asignación de permisos e historial de roles.
 const ADMIN_ROLES: &str = "user/roles";
 static ADMIN_ROLES_PATH: LazyLock<String> = LazyLock::new(|| admin_path(ADMIN_ROLES));
-// Catálogo de permisos registrados, agrupado por extensión (solo lectura).
+// Catálogo de permisos registrados, agrupado por extensión (sólo lectura).
 const ADMIN_PERMISSIONS: &str = "user/permissions";
 
 // Ruta del perfil público del usuario `id`: `{PROFILE_PATH}/{id}`.

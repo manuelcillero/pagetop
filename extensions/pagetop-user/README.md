@@ -19,11 +19,10 @@ configurables, basadas en HTML, CSS y JavaScript.
 
 ## Descripción general
 
-Añade cuentas de usuario a una aplicación PageTop: registro, inicio de sesión con sesiones en la
-base de datos, perfil propio, recuperación de contraseña y verificación del email por correo, y
-control de acceso con roles y permisos. Incluye las páginas de administración de usuarios, roles y
-permisos en el panel de administración del núcleo, hechas sólo con componentes del núcleo para que
-funcionen con cualquier tema.
+Añade cuentas de usuario a una aplicación PageTop proporcionando registro, inicio de sesión con
+sesiones en la base de datos, perfil propio, recuperación de contraseña y verificación del email por
+correo, además de control de acceso con roles y permisos. Incluye las páginas de administración de
+usuarios, roles y permisos en el panel de administración del núcleo.
 
 ## Guía rápida
 
@@ -153,12 +152,14 @@ proveedor. La contraseña tecleada nunca se guarda ni se escribe en las trazas: 
 recibe para comprobarla (`pagetop::util::SecretStr`).
 
 Las operaciones que crean cuentas, las vinculan con su identidad externa o cambian sus roles no son
-funciones públicas: son métodos de un `ProviderHandle` que sólo
-`pagetop-user` construye y que entrega a cada proveedor activo. Así sus reglas viven en un único
-sitio: un proveedor sólo actúa sobre sus propias cuentas, una cuenta existente sólo se vincula si un
-administrador lo ha permitido en su ficha (y nunca la de un administrador), y nadie puede conceder
-el acceso total. Protege de errores en un proveedor, no de código malicioso compilado en la misma
-aplicación. Los detalles están en el módulo `provider`.
+funciones públicas: son métodos de un `ProviderHandle` que sólo `pagetop-user` construye y que
+entrega a cada proveedor activo. Así sus reglas viven en un único sitio: un proveedor sólo actúa
+sobre sus propias cuentas, una cuenta existente sólo se vincula si un administrador lo ha permitido
+en su ficha (y nunca la de un administrador), y nadie puede conceder el acceso total. Protege de
+errores en un proveedor, no de código malicioso compilado en la misma aplicación. Cada operación
+sobre una cuenta es una transacción (`AccountTransaction`) en la que el proveedor guarda también sus
+propios datos de la cuenta: se aplica todo o nada, y la auditoría la recibe como un solo cambio. Los
+detalles están en el módulo `provider`.
 
 ## Correos
 
@@ -186,7 +187,8 @@ y los enlaces sin usar de recuperación y de verificación dejan de valer cuando
 de la cuenta; los de recuperación, también cuando cambia su contraseña.
 
 Cambiar la contraseña o el email exige la contraseña actual, y sus fallos cuentan para el bloqueo
-por intentos fallidos (`max_failed_logins`), como los del inicio de sesión.
+por intentos fallidos (`max_failed_logins`), como los del inicio de sesión. Una aplicación puede
+pedirla igual para confirmar sus propias operaciones delicadas, con `password::confirm_password()`.
 
 Para que nadie pueda usar la aplicación para enviar correos a direcciones ajenas, las recuperaciones
 de contraseña y los cambios de dirección se limitan por cuenta (`max_password_resets` y
@@ -205,7 +207,7 @@ auditor falla, el cambio se deshace. De una cuenta se entregan su alta, sus dato
 (bloquearla es una desactivación, y volver a activarla, una reactivación), el acceso total, sus
 roles (por su nombre técnico) y sus vínculos con proveedores de autenticación; de su contraseña,
 sólo si la tiene y si cambia, nunca su *hash*. De un rol, sus datos y sus permisos. Los inicios de
-sesión, las sesiones, los enlaces de un solo uso y los contadores de intentos no son cambios de la
+sesión, las sesiones, los enlaces de un solo uso y el recuento de intentos no son cambios de la
 cuenta y no se entregan.
 
 Lo que hace un administrador queda a su nombre; lo que hace la propia cuenta (registrarse, su

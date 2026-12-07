@@ -13,7 +13,6 @@ pub struct Model {
     pub external_key: Option<String>,
     pub pending: bool,
     pub expected_key: Option<String>,
-    pub data: Option<String>,
     pub created_at: DateTimeUtc,
     pub linked_at: Option<DateTimeUtc>,
     pub last_login_at: Option<DateTimeUtc>,

@@ -8,13 +8,15 @@
 use pagetop::prelude::*;
 use pagetop_mail::outbox::{self, SentEmail};
 use pagetop_seaorm::db::*;
-use pagetop_user::actions::{AfterSessionResolved, AfterUserStatusChanged, UserRecord};
+use pagetop_user::actions::{AfterSessionResolved, AfterUserStatusChanged, RoleRecord, UserRecord};
 use pagetop_user::error::AuthError;
+use pagetop_user::password::confirm_password;
 use pagetop_user::provider::*;
 use pagetop_user::{Account, UserStatus};
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 
 // **< The fake provider >**************************************************************************
 
@@ -35,6 +37,15 @@ static HANDLE: OnceLock<ProviderHandle> = OnceLock::new();
 static CALLS: AtomicUsize = AtomicUsize::new(0);
 // Simulates a provider that does not answer.
 static DOWN: AtomicBool = AtomicBool::new(false);
+// Simulates a provider that takes too long to check a password again.
+static SLOW: AtomicBool = AtomicBool::new(false);
+// Simulates a provider that checks the password even when the attempt cannot be counted in its
+// account.
+static CARELESS: AtomicBool = AtomicBool::new(false);
+
+// Domain of the aliases, like the principal names of a directory: "<username>@corp.example" is
+// known to the provider, but it is neither the name nor the email of any account.
+const ALIAS_DOMAIN: &str = "@corp.example";
 // Role managed by the provider (0 = none yet).
 static STAFF: AtomicI32 = AtomicI32::new(0);
 // Status changes announced by `AfterUserStatusChanged`.
@@ -42,9 +53,10 @@ static STATUS_CHANGES: Mutex<Vec<(i32, UserStatus, UserStatus)>> = Mutex::new(Ve
 
 fn person(identifier: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
     let identifier = identifier.to_lowercase();
-    PEOPLE
-        .iter()
-        .find(|(username, email, _)| *username == identifier || *email == identifier)
+    let alias = identifier.strip_suffix(ALIAS_DOMAIN);
+    PEOPLE.iter().find(|(username, email, _)| {
+        *username == identifier || *email == identifier || alias == Some(*username)
+    })
 }
 
 fn handle() -> &'static ProviderHandle {
@@ -83,46 +95,58 @@ impl AuthProvider for Fake {
         let Ok(linked) = handle().find_user(&key).await else {
             return ProviderOutcome::Unavailable;
         };
+        // Known by an alias: the attempt is counted in the account before checking the password.
+        if let Some(user) = &linked
+            && attempt.local().is_none()
+            && attempt.count_against(user.id()).await.is_err()
+            && !CARELESS.load(Ordering::SeqCst)
+        {
+            return ProviderOutcome::NotFound;
+        }
         if attempt.password().expose() != *password {
-            return ProviderOutcome::InvalidCredentials {
-                user_id: linked.map(|user| user.id()),
-            };
+            return ProviderOutcome::InvalidCredentials;
         }
         if *username == "rejected" {
             return ProviderOutcome::Rejected(RejectReason::Disallowed);
         }
-        let user_id = match linked {
-            Some(user) => user.id(),
+        // The account, linked or created, and its managed role, in a single transaction.
+        let account = match linked {
+            Some(user) => handle().begin(user.id(), None).await,
             None => {
                 let pending = handle().find_pending(username).await.unwrap_or_default();
                 if let [user] = pending.as_slice() {
-                    if handle()
-                        .link_identity(user.id(), &[username], username, &key)
+                    handle()
+                        .begin_link(user.id(), &[username], username, &key)
                         .await
-                        .is_err()
-                    {
-                        return ProviderOutcome::Rejected(RejectReason::Conflict);
-                    }
-                    user.id()
                 } else if attempt.local().is_some() {
                     return ProviderOutcome::Rejected(RejectReason::Conflict);
                 } else {
                     let data = ExternalUserData::new(*username, *email).with_email_verified(true);
-                    match handle().create_user(username, &key, data).await {
-                        Ok(user_id) => user_id,
-                        Err(_) => return ProviderOutcome::Rejected(RejectReason::Conflict),
-                    }
+                    handle().begin_create(username, &key, data).await
                 }
             }
         };
+        let Ok(mut account) = account else {
+            return ProviderOutcome::Rejected(RejectReason::Conflict);
+        };
         let staff = STAFF.load(Ordering::SeqCst);
         if staff > 0 {
-            handle().grant_roles(user_id, &[staff]).await.unwrap();
+            account.grant_roles(&[staff]).await.unwrap();
+        }
+        let user_id = account.user_id();
+        if account.commit().await.is_err() {
+            return ProviderOutcome::Rejected(RejectReason::Conflict);
         }
         ProviderOutcome::Authenticated { user_id }
     }
 
     async fn reauthenticate(&self, user: &UserRef, password: &util::SecretStr) -> ReauthOutcome {
+        if DOWN.load(Ordering::SeqCst) {
+            return ReauthOutcome::Unavailable;
+        }
+        if SLOW.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+        }
         match person(user.username()) {
             Some((_, _, expected)) if password.expose() == *expected => ReauthOutcome::Valid,
             _ => ReauthOutcome::Invalid,
@@ -176,13 +200,23 @@ fn record_status_change(user_id: i32, before: UserStatus, after: UserStatus) {
         .push((user_id, before, after));
 }
 
-fn fake_panel(parts: &mut action::record::RecordParts, user: &UserRecord) {
+fn fake_user_panel(parts: &mut action::record::RecordParts, user: &UserRecord) {
     let user_id = user.id();
     parts.add_content(Html::with(move |_| {
         html! { p class="fake-panel" { "Fake panel of " (user_id) } }
     }));
     parts.add_action(Html::with(move |_| {
         html! { a class="fake-button" { "Fake button of " (user_id) } }
+    }));
+}
+
+fn fake_role_panel(parts: &mut action::record::RecordParts, role: &RoleRecord) {
+    let role_id = role.id();
+    parts.add_content(Html::with(move |_| {
+        html! { p class="fake-panel" { "Fake panel of role " (role_id) } }
+    }));
+    parts.add_action(Html::with(move |_| {
+        html! { a class="fake-button" { "Fake button of role " (role_id) } }
     }));
 }
 
@@ -199,7 +233,8 @@ impl Extension for TestApp {
             DeclareAuthProviders::new(declare_providers),
             AfterSessionResolved::new(redirect_dora),
             AfterUserStatusChanged::new(record_status_change),
-            action::record::ExtendRecord::<UserRecord>::new(fake_panel),
+            action::record::ExtendRecord::<UserRecord>::new(fake_user_panel),
+            action::record::ExtendRecord::<RoleRecord>::new(fake_role_panel),
             audit::DeclareAuditors::new(declare_auditors),
         ]
     }
@@ -417,6 +452,18 @@ async fn resume() {
         .unwrap();
 }
 
+// Runs `step` in a transaction of the fake provider on the account `user_id`, decided by `by`, and
+// commits it.
+async fn change(
+    user_id: i32,
+    by: Option<i32>,
+    step: impl AsyncFnOnce(&mut AccountTransaction) -> Result<(), AuthError>,
+) -> Result<(), AuthError> {
+    let mut account = handle().begin(user_id, by).await?;
+    step(&mut account).await?;
+    account.commit().await
+}
+
 async fn user_id(username: &str) -> i32 {
     let sql = format!("SELECT id FROM users WHERE username_key = '{username}'");
     i32::try_from(query_i64(&sql, "id").await.expect("user exists")).unwrap()
@@ -451,9 +498,12 @@ async fn provider_flows() {
     oversized_or_invalid_input_never_reaches_the_provider(&client).await;
     pages_follow_the_account_policy(&client).await;
     password_resets_send_a_notice_instead_of_a_link(&client).await;
+    passwords_are_confirmed_by_whoever_checks_them(&client).await;
+    aliases_count_in_their_account(&client).await;
     the_handle_only_acts_on_its_own_accounts().await;
     managed_roles_survive_the_administration_form(&client, &admin).await;
     interrupted_changes_leave_nothing_half_done(&client).await;
+    provider_data_goes_with_the_account_changes(&client).await;
     actions_reach_other_extensions(&client, &admin).await;
     unlinking_closes_the_sessions(&client).await;
     released_accounts_are_local_until_taken_back(&client).await;
@@ -638,32 +688,155 @@ async fn password_resets_send_a_notice_instead_of_a_link(client: &Client) {
     );
 }
 
+async fn passwords_are_confirmed_by_whoever_checks_them(client: &Client) {
+    let secret = util::SecretStr::new;
+    // A local account, with its local password.
+    let admin = user_id("admin").await;
+    assert!(
+        confirm_password(admin, &secret("admin-password"))
+            .await
+            .is_ok()
+    );
+    assert!(matches!(
+        confirm_password(admin, &secret("admin-dir")).await,
+        Err(AuthError::InvalidCredentials)
+    ));
+    assert_eq!(failed_logins("admin").await, 1);
+    assert!(client.login("admin", "admin-password").await.is_some());
+
+    // An account of the provider, with the password of the provider (signing in first resets the
+    // failures of other scenarios).
+    assert!(client.login("dora", "dora-dir").await.is_some());
+    let dora = user_id("dora").await;
+    assert!(confirm_password(dora, &secret("dora-dir")).await.is_ok());
+    assert!(matches!(
+        confirm_password(dora, &secret("wrong")).await,
+        Err(AuthError::InvalidCredentials)
+    ));
+    assert_eq!(failed_logins("dora").await, 1);
+    // If the provider does not answer, nothing is checked and nothing counts.
+    DOWN.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        confirm_password(dora, &secret("wrong")).await,
+        Err(AuthError::ExternalUnavailable)
+    ));
+    DOWN.store(false, Ordering::SeqCst);
+    assert_eq!(failed_logins("dora").await, 1);
+    // An attempt interrupted halfway (e.g. the connection is closed) is withdrawn in the
+    // background.
+    SLOW.store(true, Ordering::SeqCst);
+    let wrong = secret("wrong");
+    let attempt = tokio::time::timeout(Duration::from_millis(300), confirm_password(dora, &wrong));
+    assert!(attempt.await.is_err());
+    SLOW.store(false, Ordering::SeqCst);
+    for _ in 0..100 {
+        if failed_logins("dora").await == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(failed_logins("dora").await, 1);
+
+    // Only an active account confirms, and that it is not is only told with the right password.
+    change(dora, None, async |account| {
+        account.set_status(UserStatus::Blocked).await
+    })
+    .await
+    .unwrap();
+    assert!(matches!(
+        confirm_password(dora, &secret("dora-dir")).await,
+        Err(AuthError::AccountBlocked)
+    ));
+    assert!(matches!(
+        confirm_password(dora, &secret("wrong")).await,
+        Err(AuthError::InvalidCredentials)
+    ));
+    change(dora, None, async |account| {
+        account.set_status(UserStatus::Active).await
+    })
+    .await
+    .unwrap();
+    assert!(client.login("dora", "dora-dir").await.is_some());
+    assert_eq!(failed_logins("dora").await, 0);
+
+    // With the maximum already counted by attempts in progress, not even the right password is
+    // checked, here or at sign-in, and nothing changes.
+    let max = pagetop_user::config::SETTINGS.max_failed_logins;
+    let in_progress = format!(
+        "UPDATE users SET failed_login_count = {max}, \
+         failed_login_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = {dora}"
+    );
+    dbconn().execute_unprepared(&in_progress).await.unwrap();
+    assert!(matches!(
+        confirm_password(dora, &secret("dora-dir")).await,
+        Err(AuthError::AccountLocked)
+    ));
+    assert_eq!(client.login("dora", "dora-dir").await, None);
+    assert_eq!(failed_logins("dora").await, i64::from(max));
+    let reset = format!(
+        "UPDATE users SET failed_login_count = 0, failed_login_at = NULL WHERE id = {dora}"
+    );
+    dbconn().execute_unprepared(&reset).await.unwrap();
+    assert!(client.login("dora", "dora-dir").await.is_some());
+}
+
+async fn aliases_count_in_their_account(client: &Client) {
+    let alias = "dora@corp.example";
+    let dora = user_id("dora").await;
+    // A wrong password through an alias counts once, on the account of the person, and the right
+    // one signs in and resets the count.
+    assert_eq!(client.login(alias, "wrong").await, None);
+    assert_eq!(failed_logins("dora").await, 1);
+    assert!(client.login(alias, "dora-dir").await.is_some());
+    assert_eq!(failed_logins("dora").await, 0);
+
+    // With the maximum already counted, the alias gets the same answer with or without the right
+    // password, also from a provider that checks it anyway, and nothing changes.
+    let max = pagetop_user::config::SETTINGS.max_failed_logins;
+    let in_progress = format!(
+        "UPDATE users SET failed_login_count = {max}, \
+         failed_login_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = {dora}"
+    );
+    dbconn().execute_unprepared(&in_progress).await.unwrap();
+    let locked = "Too many failed attempts";
+    assert!(
+        client
+            .try_login(alias, "dora-dir")
+            .await
+            .body
+            .contains(locked)
+    );
+    assert!(client.try_login(alias, "wrong").await.body.contains(locked));
+    CARELESS.store(true, Ordering::SeqCst);
+    assert!(
+        client
+            .try_login(alias, "dora-dir")
+            .await
+            .body
+            .contains(locked)
+    );
+    CARELESS.store(false, Ordering::SeqCst);
+    assert_eq!(failed_logins("dora").await, i64::from(max));
+    let reset = format!(
+        "UPDATE users SET failed_login_count = 0, failed_login_at = NULL WHERE id = {dora}"
+    );
+    dbconn().execute_unprepared(&reset).await.unwrap();
+    assert!(client.login("dora", "dora-dir").await.is_some());
+}
+
 async fn the_handle_only_acts_on_its_own_accounts() {
     let admin = user_id("admin").await;
-    let update = ExternalUserUpdate::new().with_display_name(Some("Mallory".into()));
     assert!(matches!(
-        handle().update_user(admin, update).await,
+        handle().begin(admin, None).await,
         Err(AuthError::NotOwnedByProvider)
     ));
     assert!(matches!(
-        handle().set_status(admin, UserStatus::Blocked).await,
-        Err(AuthError::NotOwnedByProvider)
-    ));
-    assert!(matches!(
-        handle().grant_roles(admin, &[3]).await,
-        Err(AuthError::NotOwnedByProvider)
-    ));
-    assert!(matches!(
-        handle().destroy_sessions(admin).await,
-        Err(AuthError::NotOwnedByProvider)
-    ));
-    assert!(matches!(
-        handle().disable_password(admin, None).await,
-        Err(AuthError::NotOwnedByProvider)
+        handle().begin(i32::MAX, None).await,
+        Err(AuthError::UserNotFound)
     ));
     assert!(matches!(
         handle()
-            .link_identity(admin, &["admin"], "admin", "fake:admin")
+            .begin_link(admin, &["admin"], "admin", "fake:admin")
             .await,
         Err(AuthError::NotPendingIdentity)
     ));
@@ -677,7 +850,7 @@ async fn the_handle_only_acts_on_its_own_accounts() {
         .unwrap();
     assert!(matches!(
         handle()
-            .link_identity(admin, &["admin"], "admin", "fake:admin")
+            .begin_link(admin, &["admin"], "admin", "fake:admin")
             .await,
         Err(AuthError::ProtectedAccount)
     ));
@@ -774,7 +947,7 @@ async fn managed_roles_survive_the_administration_form(client: &Client, admin: &
     // And only the person it waits for can take it, whatever the provider asks for.
     assert!(matches!(
         handle()
-            .link_identity(
+            .begin_link(
                 gina,
                 &["mallory", "mallory@example.com"],
                 "mallory",
@@ -786,14 +959,17 @@ async fn managed_roles_survive_the_administration_form(client: &Client, admin: &
     assert_eq!(query_i64(&pending, "n").await, Some(1));
 }
 
-// Each change of the handle fails at a write after its first one: nothing of it is kept.
+// Each step fails at a write after its first one: nothing of it is kept.
 async fn interrupted_changes_leave_nothing_half_done(client: &Client) {
     let dora = user_id("dora").await;
     let session = client.login("dora", "dora-dir").await.unwrap();
 
     // The sessions cannot be closed: the account is not blocked.
     interrupt("BEFORE DELETE ON sessions").await;
-    let blocked = handle().set_status(dora, UserStatus::Blocked).await;
+    let blocked = change(dora, None, async |account| {
+        account.set_status(UserStatus::Blocked).await
+    })
+    .await;
     resume().await;
     assert!(blocked.is_err());
     assert_eq!(client.get("/user", Some(&session)).await.status, Status::OK);
@@ -807,13 +983,108 @@ async fn interrupted_changes_leave_nothing_half_done(client: &Client) {
     dbconn().execute_unprepared(&token).await.unwrap();
     interrupt("BEFORE UPDATE ON user_tokens").await;
     let update = ExternalUserUpdate::new().with_email("dora.new@example.com", true);
-    let updated = handle().update_user(dora, update).await;
+    let updated = change(dora, None, async |account| {
+        account.update_user(update).await.map(drop)
+    })
+    .await;
     resume().await;
     assert!(updated.is_err());
     let moved = format!(
         "SELECT COUNT(*) AS n FROM users WHERE id = {dora} AND email = 'dora.new@example.com'"
     );
     assert_eq!(query_i64(&moved, "n").await, Some(0));
+
+    // A failed step is undone alone: the transaction goes on, and the rest is committed.
+    changes();
+    let mut account = handle().begin(dora, None).await.unwrap();
+    let update = ExternalUserUpdate::new().with_display_name(Some("Dora".into()));
+    account.update_user(update).await.unwrap();
+    // The trigger goes through the transaction: with a single connection, `interrupt()` and
+    // `resume()` would wait for it.
+    let txn = account.txn();
+    txn.execute_unprepared(
+        "CREATE TRIGGER interrupt BEFORE DELETE ON sessions \
+         BEGIN SELECT RAISE(ABORT, 'interrupted'); END",
+    )
+    .await
+    .unwrap();
+    assert!(account.set_status(UserStatus::Blocked).await.is_err());
+    account
+        .txn()
+        .execute_unprepared("DROP TRIGGER interrupt")
+        .await
+        .unwrap();
+    account.commit().await.unwrap();
+    assert_eq!(
+        changes(),
+        [format!(
+            "- users {dora} dora update display_name=null->\"Dora\""
+        )]
+    );
+    assert_eq!(client.get("/user", Some(&session)).await.status, Status::OK);
+}
+
+// What the provider keeps about an account is written in the same transaction as the changes of
+// the account: all of it or nothing, and audited as a single change.
+async fn provider_data_goes_with_the_account_changes(client: &Client) {
+    dbconn()
+        .execute_unprepared("CREATE TABLE fake_accounts (user_id INTEGER PRIMARY KEY)")
+        .await
+        .unwrap();
+    let fake_rows = "SELECT COUNT(*) AS n FROM fake_accounts";
+    let dora = user_id("dora").await;
+    let session = client.login("dora", "dora-dir").await.unwrap();
+    changes();
+
+    // Dropped without committing: nothing is kept, audited or announced.
+    let announced = STATUS_CHANGES.lock().unwrap().len();
+    let mut account = handle().begin(dora, None).await.unwrap();
+    let update = ExternalUserUpdate::new().with_about(Some("Dropped".into()));
+    account.update_user(update).await.unwrap();
+    account.set_status(UserStatus::Blocked).await.unwrap();
+    account
+        .txn()
+        .execute_unprepared(&format!("INSERT INTO fake_accounts VALUES ({dora})"))
+        .await
+        .unwrap();
+    drop(account);
+    assert_eq!(query_i64(fake_rows, "n").await, Some(0));
+    let about = format!(
+        "SELECT COUNT(*) AS n FROM users WHERE id = {dora} AND about IS NULL AND status = 1"
+    );
+    assert_eq!(query_i64(&about, "n").await, Some(1));
+    assert_eq!(client.get("/user", Some(&session)).await.status, Status::OK);
+    assert_eq!(changes(), Vec::<String>::new());
+    assert_eq!(STATUS_CHANGES.lock().unwrap().len(), announced);
+
+    // Committed: all of it, as a single change.
+    let mut account = handle().begin(dora, None).await.unwrap();
+    let update = ExternalUserUpdate::new().with_about(Some("Kept".into()));
+    account.update_user(update).await.unwrap();
+    account.destroy_sessions().await.unwrap();
+    account
+        .txn()
+        .execute_unprepared(&format!("INSERT INTO fake_accounts VALUES ({dora})"))
+        .await
+        .unwrap();
+    account.commit().await.unwrap();
+    assert_eq!(query_i64(fake_rows, "n").await, Some(1));
+    assert_ne!(client.get("/user", Some(&session)).await.status, Status::OK);
+    assert_eq!(
+        changes(),
+        [format!("- users {dora} dora update about=null->\"Kept\"")]
+    );
+
+    // Once unlinked, the account is no longer of the provider, not even in the same transaction.
+    // The transaction is dropped: Dora stays linked.
+    let mut account = handle().begin(dora, None).await.unwrap();
+    account.unlink_identity().await.unwrap();
+    assert!(matches!(
+        account.set_status(UserStatus::Blocked).await,
+        Err(AuthError::NotOwnedByProvider)
+    ));
+    drop(account);
+    assert!(handle().find_user("fake:dora").await.unwrap().is_some());
 }
 
 async fn actions_reach_other_extensions(client: &Client, admin: &str) {
@@ -839,6 +1110,15 @@ async fn actions_reach_other_extensions(client: &Client, admin: &str) {
         .await;
     assert!(page.body.contains(&format!("Fake panel of {dora}")));
     assert!(page.body.contains(&format!("Fake button of {dora}")));
+    // And so do those of a role.
+    let staff = STAFF.load(Ordering::SeqCst);
+    for path in ["view", "edit"] {
+        let page = client
+            .get(&format!("/admin/user/roles/{staff}/{path}"), Some(admin))
+            .await;
+        assert!(page.body.contains(&format!("Fake panel of role {staff}")));
+        assert!(page.body.contains(&format!("Fake button of role {staff}")));
+    }
 
     let reply = client
         .post(
@@ -860,10 +1140,11 @@ async fn actions_reach_other_extensions(client: &Client, admin: &str) {
 async fn unlinking_closes_the_sessions(client: &Client) {
     let session = client.login("eva", "eva-dir").await.unwrap();
     assert_eq!(client.get("/user", Some(&session)).await.status, Status::OK);
-    handle()
-        .unlink_identity(user_id("eva").await, None)
-        .await
-        .unwrap();
+    change(user_id("eva").await, None, async |account| {
+        account.unlink_identity().await
+    })
+    .await
+    .unwrap();
     assert_ne!(client.get("/user", Some(&session)).await.status, Status::OK);
 }
 
@@ -880,15 +1161,19 @@ async fn released_accounts_are_local_until_taken_back(client: &Client) {
         .unwrap();
     let session = client.login("released", "admin-password").await.unwrap();
     // Sensitive changes are confirmed with the local password, not with the provider's.
-    let change = form(&[
+    let fields = form(&[
         ("email", "released.new@example.com"),
         ("current_password", "admin-password"),
     ]);
-    client.post("/user/email", &change, Some(&session)).await;
+    client.post("/user/email", &fields, Some(&session)).await;
     mail_to("released.new@example.com").await;
 
     // Taken back by the provider: no local password and no sessions.
-    handle().disable_password(released, None).await.unwrap();
+    change(released, None, async |account| {
+        account.disable_password().await
+    })
+    .await
+    .unwrap();
     assert_eq!(client.login("released", "admin-password").await, None);
     assert_ne!(client.get("/user", Some(&session)).await.status, Status::OK);
     assert!(client.login("released", "released-dir").await.is_some());
@@ -912,22 +1197,45 @@ async fn provider_changes_are_audited_as_the_system(client: &Client, admin: &str
             .unwrap(),
     )
     .unwrap();
-    handle().grant_roles(fran, &[guards]).await.unwrap();
-    handle().revoke_roles(fran, &[guards]).await.unwrap();
+    // One transaction per step, to see what each one delivers.
+    let granted =
+        async |account: &mut AccountTransaction| account.grant_roles(&[guards]).await.map(drop);
+    change(fran, None, granted).await.unwrap();
+    let revoked =
+        async |account: &mut AccountTransaction| account.revoke_roles(&[guards]).await.map(drop);
+    change(fran, None, revoked).await.unwrap();
     let update = ExternalUserUpdate::new().with_display_name(Some("Fran".into()));
-    handle().update_user(fran, update).await.unwrap();
-    handle()
-        .update_identity(fran, "cn=fran", "fake:fran", None)
-        .await
-        .unwrap();
-    handle().rename_user(fran, "francisca").await.unwrap();
-    handle()
-        .set_status(fran, UserStatus::Blocked)
-        .await
-        .unwrap();
-    handle().set_status(fran, UserStatus::Active).await.unwrap();
+    change(fran, None, async |account| {
+        account.update_user(update).await.map(drop)
+    })
+    .await
+    .unwrap();
+    change(fran, None, async |account| {
+        account.update_identity("cn=fran", "fake:fran").await
+    })
+    .await
+    .unwrap();
+    change(fran, None, async |account| {
+        account.rename_user("francisca").await
+    })
+    .await
+    .unwrap();
+    change(fran, None, async |account| {
+        account.set_status(UserStatus::Blocked).await
+    })
+    .await
+    .unwrap();
+    change(fran, None, async |account| {
+        account.set_status(UserStatus::Active).await
+    })
+    .await
+    .unwrap();
     // Without a local password there is nothing to take away, and nothing is delivered.
-    handle().disable_password(fran, Some(by)).await.unwrap();
+    change(fran, Some(by), async |account| {
+        account.disable_password().await
+    })
+    .await
+    .unwrap();
     assert_eq!(
         changes(),
         [
@@ -949,6 +1257,29 @@ async fn provider_changes_are_audited_as_the_system(client: &Client, admin: &str
             format!("- users {fran} francisca reactivate status=\"blocked\"->\"active\""),
         ]
     );
+
+    // Several steps in one transaction are a single change.
+    let update = ExternalUserUpdate::new().with_display_name(Some("Francisca".into()));
+    change(fran, None, async |account| {
+        account.grant_roles(&[guards]).await?;
+        account.update_user(update).await?;
+        account.set_status(UserStatus::Blocked).await
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        changes(),
+        [format!(
+            "- users {fran} francisca deactivate display_name=\"Fran\"->\"Francisca\" \
+             status=\"active\"->\"blocked\" roles=null->[\"guards\"]"
+        )]
+    );
+    // And the change of status is announced once committed.
+    assert!(STATUS_CHANGES.lock().unwrap().ends_with(&[(
+        fran,
+        UserStatus::Active,
+        UserStatus::Blocked
+    )]));
 
     // A local account that an administrator lets the provider link, and then unlinks.
     let fields = form(&[
@@ -981,7 +1312,11 @@ async fn provider_changes_are_audited_as_the_system(client: &Client, admin: &str
         "{}",
         reply.body
     );
-    handle().unlink_identity(gema, Some(by)).await.unwrap();
+    change(gema, Some(by), async |account| {
+        account.unlink_identity().await
+    })
+    .await
+    .unwrap();
     assert_eq!(
         changes(),
         [

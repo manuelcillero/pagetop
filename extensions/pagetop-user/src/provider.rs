@@ -1,7 +1,10 @@
 //! Proveedores de autenticación externos.
 //!
-//! Permite a otras extensiones comprobar credenciales y gestionar cuentas de `pagetop-user` (un
-//! directorio LDAP, un proveedor OAuth...).
+//! Permite a otras extensiones comprobar la contraseña del inicio de sesión con un servicio externo
+//! (un directorio LDAP o Active Directory, un servidor RADIUS...) y gestionar las cuentas de
+//! `pagetop-user` vinculadas a él. Los proveedores que autentican con una redirección a otro sitio
+//! (OpenID Connect, SAML) no encajan todavía: no reciben la contraseña, y el
+//! [`ProviderHandle`] sólo se entrega a los que figuran en `sources`.
 //!
 //! # Cómo funciona
 //!
@@ -13,7 +16,8 @@
 //!    guardada en PageTop (`"local"`) y los proveedores por su [`id()`](AuthProvider::id).
 //! 3. Al arrancar, `pagetop-user` entrega a cada proveedor que figura en `sources` su
 //!    [`ProviderHandle`] ([`AuthProvider::attach()`]): la única vía para crear cuentas, vincularlas
-//!    con su identidad externa, cambiar sus datos y roles o cerrar sus sesiones.
+//!    con su identidad externa, cambiar sus datos y roles o cerrar sus sesiones, siempre en una
+//!    transacción de la cuenta ([`AccountTransaction`]).
 //! 4. En cada inicio de sesión, `pagetop-user` aplica los límites de intentos, recorre las fuentes
 //!    en orden ([`AuthProvider::authenticate()`]) y, si una autentica, comprueba el estado de la
 //!    cuenta resultante y abre la sesión. Las comprobaciones del estado, del bloqueo por intentos
@@ -36,9 +40,9 @@
 mod handle;
 mod policy;
 
-pub use handle::{ExternalIdentity, ExternalUserData, ExternalUserUpdate, ProviderHandle};
-pub use handle::{UpdateReport, find_role_by_machine_name, find_user_by_login};
-pub use handle::{validate_email, validate_username};
+pub use handle::{AccountTransaction, ProviderHandle};
+pub use handle::{ExternalUserData, ExternalUserUpdate, UpdateReport};
+pub use handle::{find_role_by_machine_name, find_user_by_login, validate_username};
 
 pub(crate) use handle::{allow_linking, cancel_linking, identities_of, pending_identity};
 pub use policy::UserField;
@@ -48,15 +52,16 @@ use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
 use crate::account::UserStatus;
+use crate::auth::PendingAttempt;
 use crate::config;
 use crate::entity::{user, user_identity};
 use crate::error::AuthError;
 
 use std::net::IpAddr;
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 
-/// Identificador de la fuente de credenciales que es la contraseña guardada en PageTop.
-pub const LOCAL_SOURCE: &str = "local";
+// Identificador de la fuente de credenciales que es la contraseña guardada en PageTop.
+pub(crate) const LOCAL_SOURCE: &str = "local";
 
 // **< UserRef >************************************************************************************
 
@@ -99,13 +104,17 @@ impl From<&user::Model> for UserRef {
 /// Un intento de inicio de sesión, tal como lo recibe [`AuthProvider::authenticate()`].
 ///
 /// Cuando llega al proveedor ya ha superado los límites de intentos de `pagetop-user` (por
-/// dirección IP y por identificador) y los topes de longitud: un identificador de hasta 255
-/// caracteres sin caracteres de control y una contraseña de hasta 1024 bytes sin NUL.
+/// dirección IP, por identificador y, si lo tecleado es el nombre o el email de una cuenta, por
+/// cuenta; si no, el proveedor anota el intento en la cuenta que reconozca con
+/// [`count_against()`](Self::count_against)) y los topes de longitud: un identificador de hasta
+/// 255 caracteres sin caracteres de control y una contraseña de hasta 1024 bytes sin NUL.
 pub struct LoginAttempt<'a> {
     identifier: &'a str,
     password: &'a util::SecretStr,
     local: Option<&'a UserRef>,
     client_ip: Option<IpAddr>,
+    // El intento anotado en una cuenta: la de lo tecleado, o la que indique el proveedor.
+    pending: &'a Mutex<PendingAttempt>,
 }
 
 impl<'a> LoginAttempt<'a> {
@@ -114,12 +123,14 @@ impl<'a> LoginAttempt<'a> {
         password: &'a util::SecretStr,
         local: Option<&'a UserRef>,
         client_ip: Option<IpAddr>,
+        pending: &'a Mutex<PendingAttempt>,
     ) -> Self {
         LoginAttempt {
             identifier,
             password,
             local,
             client_ip,
+            pending,
         }
     }
 
@@ -143,6 +154,61 @@ impl<'a> LoginAttempt<'a> {
     pub fn client_ip(&self) -> Option<IpAddr> {
         self.client_ip
     }
+
+    /// Anota este intento en la cuenta `user_id`, **antes** de comprobar la contraseña.
+    ///
+    /// Para el bloqueo por intentos fallidos
+    /// ([`max_failed_logins`](crate::config::UserSettings::max_failed_logins)), `pagetop-user`
+    /// anota por sí mismo el intento en la cuenta de lo tecleado ([`local()`](Self::local)).
+    /// Si no la hay, pero el proveedor reconoce a la persona por otro identificador (p. ej. el
+    /// nombre principal de un directorio, o un nombre nuevo aún sin sincronizar) y sabe cuál es su
+    /// cuenta, lo anota con este método: así nunca se comprueban más contraseñas que el máximo,
+    /// tampoco con intentos simultáneos. Un intento se anota en una sola cuenta: si ya lo está, no
+    /// hace nada, y si ya se le ha negado, vuelve a fallar.
+    ///
+    /// El intento se queda como fallo si ninguna fuente acierta, salvo que algún proveedor no haya
+    /// respondido y ninguna fuente haya rechazado la contraseña; en cualquier otro caso se retira.
+    ///
+    /// Falla con [`AuthError::AccountLocked`] si la cuenta está bloqueada por intentos fallidos o
+    /// ya tiene anotado el máximo (sus fallos recientes y los intentos en curso), y con
+    /// [`AuthError::Database`] si no se puede anotar. Con cualquier error, el proveedor debe volver
+    /// **sin comprobar la contraseña** (p. ej. con [`Unavailable`](ProviderOutcome::Unavailable)).
+    /// Con `AccountLocked`, el intento termina así diga lo que diga, para no revelar si la
+    /// contraseña era la correcta.
+    ///
+    /// Anota el intento en su propia transacción, así que se llama antes de abrir la de la cuenta
+    /// ([`AccountTransaction`]), nunca dentro: se quedaría esperando a que ésta terminase.
+    pub async fn count_against(&self, user_id: i32) -> Result<(), AuthError> {
+        {
+            let pending = self.pending();
+            if pending.is_refused() {
+                return Err(AuthError::AccountLocked);
+            }
+            if pending.is_counted() {
+                return Ok(());
+            }
+        }
+        match PendingAttempt::start(user_id).await {
+            Ok(pending) => {
+                *self.pending() = pending;
+                Ok(())
+            }
+            Err(AuthError::AccountLocked) => {
+                *self.pending() = PendingAttempt::refused();
+                Err(AuthError::AccountLocked)
+            }
+            Err(err) => Err(err),
+        }
+    }
+
+    // Si `count_against()` no ha podido anotar el intento.
+    pub(crate) fn is_refused(&self) -> bool {
+        self.pending().is_refused()
+    }
+
+    fn pending(&self) -> MutexGuard<'_, PendingAttempt> {
+        self.pending.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 }
 
 // **< Resultados >*********************************************************************************
@@ -152,12 +218,11 @@ impl<'a> LoginAttempt<'a> {
 pub enum ProviderOutcome {
     /// El proveedor no conoce a la persona, o no le corresponde comprobarla.
     NotFound,
-    /// La contraseña no es válida para una persona que el proveedor conoce. `user_id` es su cuenta
-    /// de PageTop, si la tiene: en ella se anota el intento fallido.
-    InvalidCredentials {
-        /// Cuenta de PageTop de la persona, si la tiene.
-        user_id: Option<i32>,
-    },
+    /// La contraseña no es válida para una persona que el proveedor conoce. El intento se queda
+    /// como fallo en la cuenta en la que se anotó: la de lo tecleado o la que el proveedor indicó
+    /// con [`LoginAttempt::count_against()`]. Si no se anotó en ninguna, sólo cuenta en los límites
+    /// por dirección IP y por identificador.
+    InvalidCredentials,
     /// Credenciales válidas, y ésta es la cuenta de PageTop (creada, vinculada o ya vinculada).
     Authenticated {
         /// Cuenta de PageTop con la que se inicia la sesión.
@@ -259,13 +324,19 @@ pub trait AuthProvider: Send + Sync + 'static {
     /// [`ProviderHandle`]: la ya vinculada a la persona
     /// ([`find_user()`](ProviderHandle::find_user)), una que un administrador haya permitido
     /// vincular ([`find_pending()`](ProviderHandle::find_pending) y
-    /// [`link_identity()`](ProviderHandle::link_identity)) o una nueva
-    /// ([`create_user()`](ProviderHandle::create_user)), y devuelve
+    /// [`begin_link()`](ProviderHandle::begin_link)) o una nueva
+    /// ([`begin_create()`](ProviderHandle::begin_create)), con lo que guarde de ella en la misma
+    /// transacción, y devuelve
     /// [`Authenticated`](ProviderOutcome::Authenticated). Si la persona existe pero la contraseña
     /// no vale, [`InvalidCredentials`](ProviderOutcome::InvalidCredentials); si no la conoce,
     /// [`NotFound`](ProviderOutcome::NotFound); si no puede comprobarla,
     /// [`Unavailable`](ProviderOutcome::Unavailable). [`Rejected`](ProviderOutcome::Rejected)
     /// sólo tras comprobar que la contraseña es correcta.
+    ///
+    /// Si reconoce a la persona por un identificador que no es el nombre ni el email de su cuenta
+    /// (sin [`local()`](LoginAttempt::local)) y sabe cuál es esa cuenta, anota en ella el intento
+    /// con [`count_against()`](LoginAttempt::count_against) **antes** de comprobar la contraseña,
+    /// y si no puede, vuelve sin comprobarla.
     async fn authenticate(&self, attempt: &LoginAttempt<'_>) -> ProviderOutcome;
 
     /// Comprueba de nuevo la contraseña de una cuenta ya vinculada a este proveedor, cuando el
@@ -480,16 +551,16 @@ pub(crate) fn active_sources() -> &'static [Source] {
     SOURCES.get().map_or(&[Source::Local], Vec::as_slice)
 }
 
-/// Proveedores activos (los de `sources`), en su orden.
-pub fn active_providers() -> impl Iterator<Item = &'static dyn AuthProvider> {
+// Proveedores activos (los de `sources`), en su orden.
+pub(crate) fn active_providers() -> impl Iterator<Item = &'static dyn AuthProvider> {
     active_sources().iter().filter_map(|source| match source {
         Source::Provider(provider) => Some(*provider),
         Source::Local => None,
     })
 }
 
-/// Proveedor activo con ese identificador.
-pub fn active_provider(id: &str) -> Option<&'static dyn AuthProvider> {
+// Proveedor activo con ese identificador.
+pub(crate) fn active_provider(id: &str) -> Option<&'static dyn AuthProvider> {
     active_providers().find(|provider| provider.id() == id)
 }
 
@@ -710,5 +781,19 @@ mod tests {
             names(&login_chain(&only_fake, Admins, Some(&plain), true)),
             ["local", "fake"]
         );
+    }
+
+    #[pagetop::test]
+    async fn an_attempt_refused_once_stays_refused() {
+        // There is no database here: counting it again is refused without touching it, whatever the
+        // account or the attempts it has counted by now.
+        let password = util::SecretStr::new("secret");
+        let pending = Mutex::new(PendingAttempt::refused());
+        let attempt = LoginAttempt::new("ana", &password, None, None, &pending);
+        assert!(matches!(
+            attempt.count_against(2).await,
+            Err(AuthError::AccountLocked)
+        ));
+        assert!(attempt.is_refused());
     }
 }

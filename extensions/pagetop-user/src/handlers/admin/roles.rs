@@ -7,6 +7,7 @@ use pagetop_htmx::prelude::*;
 
 use crate::ADMIN_ROLES_PATH;
 use crate::LOCALES_USER;
+use crate::actions::RoleRecord;
 use crate::component::admin::{
     PermissionGroups, RoleForm, RoleFormMode, RolePermissionsForm, RoleTable,
 };
@@ -154,23 +155,14 @@ pub(crate) async fn edit_get(
         return Err(ErrorPage::AccessDenied(request));
     }
 
-    let page = Page::admin(request);
-
-    let title = Lc::t("title-admin-role-edit", &LOCALES_USER);
-    Ok(page
-        .with_title(title)
-        .with_child(
-            RoleForm::new()
-                .with_mode(RoleFormMode::Edit)
-                .with_role_id(Some(id))
-                .with_machine_name(role.machine_name)
-                .with_label(role.label)
-                .with_description(role.description.unwrap_or_default())
-                .with_weight(role.weight),
-        )
-        .render()
-        .await
-        .into_response())
+    let form = RoleForm::new()
+        .with_mode(RoleFormMode::Edit)
+        .with_role_id(Some(id))
+        .with_machine_name(role.machine_name)
+        .with_label(role.label)
+        .with_description(role.description.unwrap_or_default())
+        .with_weight(role.weight);
+    Ok(render_edit_page(request, id, form).await)
 }
 
 #[derive(Deserialize)]
@@ -213,7 +205,6 @@ pub(crate) async fn edit_post(
                 .await
                 .map(|role| role.machine_name)
                 .unwrap_or_default();
-            let page = Page::admin(request);
             let form_component = RoleForm::new()
                 .with_mode(RoleFormMode::Edit)
                 .with_role_id(Some(id))
@@ -222,15 +213,27 @@ pub(crate) async fn edit_post(
                 .with_description(form.description)
                 .with_weight(weight)
                 .with_error(map_auth_error(&err));
-            let title = Lc::t("title-admin-role-edit", &LOCALES_USER);
-            Ok(page
-                .with_title(title)
-                .with_child(form_component)
-                .render()
-                .await
-                .into_response())
+            Ok(render_edit_page(request, id, form_component).await)
         }
     }
+}
+
+// Pantalla de edición del rol `id` con `form` ya relleno, sea con los datos guardados o con los
+// enviados que no se pudieron guardar, y lo que aporten otras extensiones a la ficha
+// (`RoleRecord`): sus botones en una fila tras el formulario, que lleva los suyos dentro, y su
+// contenido después.
+async fn render_edit_page(request: HttpRequest, id: i32, form: RoleForm) -> Response {
+    let (extra_content, extra_actions) =
+        action::record::RecordParts::collect(&RoleRecord::new(id)).into_parts();
+    let title = Lc::t("title-admin-role-edit", &LOCALES_USER);
+    Page::admin(request)
+        .with_title(title)
+        .with_child(form)
+        .with_child(Flex::buttons().with_child(ChildOp::AddMany(extra_actions)))
+        .with_child(ChildOp::AddMany(extra_content))
+        .render()
+        .await
+        .into_response()
 }
 
 // **< view_get >***********************************************************************************
@@ -260,6 +263,10 @@ pub(crate) async fn view_get(
     for group_block in role_view_permissions(&groups) {
         page = page.with_child(group_block);
     }
+    // Lo que aporten otras extensiones a la ficha: su contenido tras los permisos y sus botones en
+    // la fila de botones, tras «Historial» y antes de «Volver».
+    let (extra_content, extra_actions) =
+        action::record::RecordParts::collect(&RoleRecord::new(id)).into_parts();
     let mut buttons = Flex::buttons();
     // Un rol del sistema no se edita (sí sus permisos, en su propia pantalla).
     if !role.locked {
@@ -268,9 +275,13 @@ pub(crate) async fn view_get(
     if let Some(history) = history_button(role_path(id, "history")) {
         buttons = buttons.with_child(history);
     }
+    let buttons = buttons
+        .with_child(ChildOp::AddMany(extra_actions))
+        .with_child(Button::back(back_href));
 
     Ok(page
-        .with_child(buttons.with_child(Button::back(back_href)))
+        .with_child(ChildOp::AddMany(extra_content))
+        .with_child(buttons)
         .render()
         .await
         .into_response())

@@ -469,8 +469,39 @@ async fn failed_logins_lock_the_account(client: &Client) {
     for _ in 0..3 {
         assert_eq!(client.login("carla", "wrong-password").await, None);
     }
-    // Locked: even the right password is rejected until the lock expires.
-    assert_eq!(client.login("carla", "carla-password").await, None);
+    // Locked: even the right password is rejected until the lock expires. Through the email, so
+    // that it is the account that rejects it and not the limit of the identifier.
+    let fields = form(&[
+        ("username", "carla@example.com"),
+        ("password", "carla-password"),
+    ]);
+    let reply = client.post("/user/login", &fields, None).await;
+    assert!(reply.body.contains("Too many failed attempts"));
+
+    // Insisting checks no password, so it does not count for the identifier, which would stay
+    // refused after the lock of the account; it does count for the address.
+    let from = |ip: [u8; 4]| {
+        web::test::TestRequest::post()
+            .with_extension(web::ConnectInfo(SocketAddr::from((ip, 4711))))
+            .uri("/user/login")
+            .form(&fields)
+    };
+    for _ in 0..3 {
+        let reply = client.send(from([192, 0, 2, 30])).await;
+        assert!(
+            reply.body.contains("Too many failed attempts"),
+            "{}",
+            reply.body
+        );
+    }
+    let reply = client.send(from([192, 0, 2, 30])).await;
+    assert!(reply.body.contains("Too many requests"), "{}", reply.body);
+    let reply = client.send(from([192, 0, 2, 31])).await;
+    assert!(
+        reply.body.contains("Too many failed attempts"),
+        "{}",
+        reply.body
+    );
 
     // Resetting the password lifts the lock.
     client

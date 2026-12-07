@@ -240,8 +240,8 @@ pub(crate) async fn create_user(
         None
     };
     validate_display_name(data.display_name)?;
-    ensure_username_available(&username, None).await?;
-    ensure_email_available(&email, None).await?;
+    ensure_username_available(dbconn(), &username, None).await?;
+    ensure_email_available(dbconn(), &email, None).await?;
 
     let hash = match data.password {
         Some((plain, _)) => password::hash_password_async(plain).await?,
@@ -275,30 +275,29 @@ pub(crate) async fn create_user(
         .link_provider
         .map(|provider| (provider.to_owned(), username.value().to_owned()));
 
-    let result = dbconn()
-        .transaction::<_, _, AuthError>(|txn| {
-            Box::pin(async move {
-                let user_id = user::Entity::insert(new_user)
+    let result = transaction_write::<_, _, AuthError>(|txn| {
+        Box::pin(async move {
+            let user_id = user::Entity::insert(new_user)
+                .exec(txn)
+                .await?
+                .last_insert_id;
+            insert_user_roles(txn, user_id, role_ids).await?;
+            if let Some((provider, expected)) = link {
+                let identity = crate::provider::pending_identity(user_id, &provider, &expected);
+                crate::entity::user_identity::Entity::insert(identity)
                     .exec(txn)
-                    .await?
-                    .last_insert_id;
-                insert_user_roles(txn, user_id, role_ids).await?;
-                if let Some((provider, expected)) = link {
-                    let identity = crate::provider::pending_identity(user_id, &provider, &expected);
-                    crate::entity::user_identity::Entity::insert(identity)
-                        .exec(txn)
-                        .await?;
-                }
-                let after = UserState::read(txn, user_id).await?;
-                let change = trail::user_change(None, &after);
-                trail::deliver(txn, Some(acting_user_id), change).await?;
-                Ok(user_id)
-            })
+                    .await?;
+            }
+            let after = UserState::read(txn, user_id).await?;
+            let change = trail::user_change(None, &after);
+            trail::deliver(txn, Some(acting_user_id), change).await?;
+            Ok(user_id)
         })
-        .await
-        .map_err(flatten_txn_err);
+    })
+    .await
+    .map_err(flatten_txn_err);
     match result {
-        Err(err) => Err(taken_on_conflict(err, Some(&username), &email, None).await),
+        Err(err) => Err(taken_on_conflict(dbconn(), err, Some(&username), &email, None).await),
         ok => ok,
     }
 }
@@ -411,8 +410,8 @@ pub(crate) async fn update_user(
     // el formulario sí admitió.
     let about = data.about.map(|about| about.replace("\r\n", "\n"));
     validate_about(about.as_deref())?;
-    ensure_username_available(&username, Some(user_id)).await?;
-    ensure_email_available(&email, Some(user_id)).await?;
+    ensure_username_available(dbconn(), &username, Some(user_id)).await?;
+    ensure_email_available(dbconn(), &email, Some(user_id)).await?;
 
     let now = Utc::now();
     let mut model = user::ActiveModel {
@@ -442,35 +441,36 @@ pub(crate) async fn update_user(
         (assignable_roles(&chosen), roles.managed.to_vec())
     });
 
-    let result = dbconn()
-        .transaction::<_, _, AuthError>(|txn| {
-            Box::pin(async move {
-                let before = UserState::locked(txn, user_id).await?;
-                ensure_manageable(txn, &before, acting_user_id).await?;
-                model.update(txn).await?;
-                if email_changed {
-                    crate::auth::cancel_email_change(txn, user_id).await?;
-                    crate::auth::revoke_address_tokens(txn, user_id).await?;
+    let result = transaction_write::<_, _, AuthError>(|txn| {
+        Box::pin(async move {
+            let before = UserState::locked(txn, user_id).await?;
+            ensure_manageable(txn, &before, acting_user_id).await?;
+            model.update(txn).await?;
+            if email_changed {
+                crate::auth::cancel_email_change(txn, user_id).await?;
+                crate::auth::revoke_address_tokens(txn, user_id).await?;
+            }
+            if let Some((role_ids, managed)) = roles {
+                let mut stale =
+                    user_role::Entity::delete_many().filter(user_role::Column::UserId.eq(user_id));
+                if !managed.is_empty() {
+                    stale = stale.filter(user_role::Column::RoleId.is_not_in(managed));
                 }
-                if let Some((role_ids, managed)) = roles {
-                    let mut stale = user_role::Entity::delete_many()
-                        .filter(user_role::Column::UserId.eq(user_id));
-                    if !managed.is_empty() {
-                        stale = stale.filter(user_role::Column::RoleId.is_not_in(managed));
-                    }
-                    stale.exec(txn).await?;
-                    insert_user_roles(txn, user_id, role_ids).await?;
-                }
-                let after = UserState::read(txn, user_id).await?;
-                let change = trail::user_change(Some(&before), &after);
-                trail::deliver(txn, Some(acting_user_id), change).await?;
-                Ok(())
-            })
+                stale.exec(txn).await?;
+                insert_user_roles(txn, user_id, role_ids).await?;
+            }
+            let after = UserState::read(txn, user_id).await?;
+            let change = trail::user_change(Some(&before), &after);
+            trail::deliver(txn, Some(acting_user_id), change).await?;
+            Ok(())
         })
-        .await
-        .map_err(flatten_txn_err);
+    })
+    .await
+    .map_err(flatten_txn_err);
     match result {
-        Err(err) => Err(taken_on_conflict(err, Some(&username), &email, Some(user_id)).await),
+        Err(err) => {
+            Err(taken_on_conflict(dbconn(), err, Some(&username), &email, Some(user_id)).await)
+        }
         ok => ok,
     }
 }
@@ -525,33 +525,32 @@ pub(crate) async fn set_user_status(
 
     let now = Utc::now();
     let blocking = new_status == UserStatus::Blocked;
-    let before = dbconn()
-        .transaction::<_, _, AuthError>(|txn| {
-            Box::pin(async move {
-                if blocking {
-                    ensure_not_last_administrator(txn, user_id).await?;
-                }
-                let before = UserState::locked(txn, user_id).await?;
-                ensure_manageable(txn, &before, acting_user_id).await?;
-                user::ActiveModel {
-                    id: Set(user_id),
-                    status: Set(new_status.as_i16()),
-                    updated_at: Set(now),
-                    ..Default::default()
-                }
-                .update(txn)
-                .await?;
-                if blocking {
-                    session::destroy_user_sessions(txn, user_id).await?;
-                }
-                let after = UserState::read(txn, user_id).await?;
-                let change = trail::user_change(Some(&before), &after);
-                trail::deliver(txn, Some(acting_user_id), change).await?;
-                Ok(before.status())
-            })
+    let before = transaction_write::<_, _, AuthError>(|txn| {
+        Box::pin(async move {
+            if blocking {
+                ensure_not_last_administrator(txn, user_id).await?;
+            }
+            let before = UserState::locked(txn, user_id).await?;
+            ensure_manageable(txn, &before, acting_user_id).await?;
+            user::ActiveModel {
+                id: Set(user_id),
+                status: Set(new_status.as_i16()),
+                updated_at: Set(now),
+                ..Default::default()
+            }
+            .update(txn)
+            .await?;
+            if blocking {
+                session::destroy_user_sessions(txn, user_id).await?;
+            }
+            let after = UserState::read(txn, user_id).await?;
+            let change = trail::user_change(Some(&before), &after);
+            trail::deliver(txn, Some(acting_user_id), change).await?;
+            Ok(before.status())
         })
-        .await
-        .map_err(flatten_txn_err)?;
+    })
+    .await
+    .map_err(flatten_txn_err)?;
     if before != new_status {
         crate::actions::AfterUserStatusChanged::dispatch(user_id, before, new_status);
     }
@@ -587,33 +586,32 @@ pub(crate) async fn set_user_admin(
     }
 
     let now = Utc::now();
-    dbconn()
-        .transaction::<_, _, AuthError>(|txn| {
-            Box::pin(async move {
-                if !is_admin {
-                    ensure_not_last_administrator(txn, user_id).await?;
-                }
-                // Con la cuenta bloqueada, ningún proveedor la vincula entretanto.
-                let before = UserState::locked(txn, user_id).await?;
-                if is_admin && before.is_linked() {
-                    return Err(AuthError::ProtectedAccount);
-                }
-                user::ActiveModel {
-                    id: Set(user_id),
-                    is_admin: Set(is_admin),
-                    updated_at: Set(now),
-                    ..Default::default()
-                }
-                .update(txn)
-                .await?;
-                let after = UserState::read(txn, user_id).await?;
-                let change = trail::user_change(Some(&before), &after);
-                trail::deliver(txn, Some(acting_user_id), change).await?;
-                Ok(())
-            })
+    transaction_write::<_, _, AuthError>(|txn| {
+        Box::pin(async move {
+            if !is_admin {
+                ensure_not_last_administrator(txn, user_id).await?;
+            }
+            // Con la cuenta bloqueada, ningún proveedor la vincula entretanto.
+            let before = UserState::locked(txn, user_id).await?;
+            if is_admin && before.is_linked() {
+                return Err(AuthError::ProtectedAccount);
+            }
+            user::ActiveModel {
+                id: Set(user_id),
+                is_admin: Set(is_admin),
+                updated_at: Set(now),
+                ..Default::default()
+            }
+            .update(txn)
+            .await?;
+            let after = UserState::read(txn, user_id).await?;
+            let change = trail::user_change(Some(&before), &after);
+            trail::deliver(txn, Some(acting_user_id), change).await?;
+            Ok(())
         })
-        .await
-        .map_err(flatten_txn_err)
+    })
+    .await
+    .map_err(flatten_txn_err)
 }
 
 // **< admin_reset_password >***********************************************************************
@@ -636,35 +634,34 @@ pub(crate) async fn admin_reset_password(
     let hash = password::hash_password_async(new_password).await?;
 
     let now = Utc::now();
-    dbconn()
-        .transaction::<_, _, AuthError>(|txn| {
-            Box::pin(async move {
-                let before = UserState::locked(txn, user_id).await?;
-                ensure_manageable(txn, &before, acting_user_id).await?;
-                user::ActiveModel {
-                    id: Set(user_id),
-                    password_hash: Set(hash),
-                    failed_login_count: Set(0),
-                    failed_login_at: Set(None),
-                    locked_until: Set(None),
-                    updated_at: Set(now),
-                    ..Default::default()
-                }
-                .update(txn)
+    transaction_write::<_, _, AuthError>(|txn| {
+        Box::pin(async move {
+            let before = UserState::locked(txn, user_id).await?;
+            ensure_manageable(txn, &before, acting_user_id).await?;
+            user::ActiveModel {
+                id: Set(user_id),
+                password_hash: Set(hash),
+                failed_login_count: Set(0),
+                failed_login_at: Set(None),
+                locked_until: Set(None),
+                updated_at: Set(now),
+                ..Default::default()
+            }
+            .update(txn)
+            .await?;
+            session::destroy_user_sessions(txn, user_id).await?;
+            crate::auth::cancel_email_change(txn, user_id).await?;
+            // Un enlace de recuperación pedido antes no debe deshacer el cambio.
+            crate::token::revoke_tokens(txn, user_id, crate::token::TokenKind::PasswordReset)
                 .await?;
-                session::destroy_user_sessions(txn, user_id).await?;
-                crate::auth::cancel_email_change(txn, user_id).await?;
-                // Un enlace de recuperación pedido antes no debe deshacer el cambio.
-                crate::token::revoke_tokens(txn, user_id, crate::token::TokenKind::PasswordReset)
-                    .await?;
-                let after = UserState::read(txn, user_id).await?;
-                let change = trail::user_change(Some(&before), &after);
-                trail::deliver(txn, Some(acting_user_id), change).await?;
-                Ok(())
-            })
+            let after = UserState::read(txn, user_id).await?;
+            let change = trail::user_change(Some(&before), &after);
+            trail::deliver(txn, Some(acting_user_id), change).await?;
+            Ok(())
         })
-        .await
-        .map_err(flatten_txn_err)?;
+    })
+    .await
+    .map_err(flatten_txn_err)?;
     crate::throttle::forget_account(&user_model.username, &user_model.email);
     Ok(user_model)
 }
@@ -730,6 +727,7 @@ fn keep_current_timezone<'a>(
 // Comprueba que no exista otra cuenta con el mismo nombre de usuario o con uno que se confunda con
 // él: los dos casos comparten el esqueleto.
 pub(crate) async fn ensure_username_available(
+    db: &impl ConnectionTrait,
     username: &Username,
     exclude_id: Option<i32>,
 ) -> Result<(), AuthError> {
@@ -738,7 +736,7 @@ pub(crate) async fn ensure_username_available(
     if let Some(id) = exclude_id {
         query = query.filter(user::Column::Id.ne(id));
     }
-    if query.one(dbconn()).await?.is_some() {
+    if query.one(db).await?.is_some() {
         return Err(AuthError::UsernameTaken);
     }
     Ok(())
@@ -746,6 +744,7 @@ pub(crate) async fn ensure_username_available(
 
 // Comprueba que no exista otra cuenta con el mismo email, sin distinguir mayúsculas.
 pub(crate) async fn ensure_email_available(
+    db: &impl ConnectionTrait,
     email: &Email,
     exclude_id: Option<i32>,
 ) -> Result<(), AuthError> {
@@ -753,17 +752,20 @@ pub(crate) async fn ensure_email_available(
     if let Some(id) = exclude_id {
         query = query.filter(user::Column::Id.ne(id));
     }
-    if query.one(dbconn()).await?.is_some() {
+    if query.one(db).await?.is_some() {
         return Err(AuthError::EmailTaken);
     }
     Ok(())
 }
 
-// Traduce el error al guardar una cuenta si otra petición ha ocupado el nombre de usuario o el email
-// entre la comprobación (`ensure_username_available()`, `ensure_email_available()`) y la escritura.
-// Ante la violación de un índice único repite la comprobación, para devolver `UsernameTaken` o
-// `EmailTaken` en lugar de un error interno; cualquier otro error se devuelve tal cual.
+// Traduce el error al guardar una cuenta si otra petición ha ocupado el nombre de usuario o el
+// email entre la comprobación (`ensure_username_available()`, `ensure_email_available()`) y la
+// escritura. Ante la violación de un índice único repite la comprobación, para devolver
+// `UsernameTaken` o `EmailTaken` en lugar de un error interno; cualquier otro error se devuelve tal
+// cual. La repite con `db`: `dbconn()` si la transacción de la escritura ya se ha deshecho, o esa
+// transacción si sigue abierta (sólo se deshizo el paso que falló).
 pub(crate) async fn taken_on_conflict(
+    db: &impl ConnectionTrait,
     err: AuthError,
     username: Option<&Username>,
     email: &Email,
@@ -776,11 +778,11 @@ pub(crate) async fn taken_on_conflict(
         return err;
     }
     if let Some(username) = username
-        && let Err(taken) = ensure_username_available(username, exclude_id).await
+        && let Err(taken) = ensure_username_available(db, username, exclude_id).await
     {
         return taken;
     }
-    match ensure_email_available(email, exclude_id).await {
+    match ensure_email_available(db, email, exclude_id).await {
         Err(taken) => taken,
         Ok(()) => err,
     }

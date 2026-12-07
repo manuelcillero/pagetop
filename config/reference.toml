@@ -330,12 +330,13 @@ identity_policy            = "strict"  # Nombres de usuario que se aceptan:
                                        # nombres que se confundan con otro existente.
 
 max_failed_logins        = 5           # Intentos fallidos seguidos que bloquean la cuenta, también
-                                       # los de la contraseña actual al cambiar la contraseña o el
-                                       # email. Limita también los fallos de cada identificador
-                                       # tecleado, exista o no la cuenta. Con un proveedor externo
-                                       # (LDAP...), debe ser menor que su propio umbral de bloqueo.
-                                       # 0 -> nunca.
-failed_login_window_secs = 900         # Segundos desde el último fallo en los que el siguiente se
+                                       # los de la contraseña actual al cambiar contraseña o email,
+                                       # o al confirmarla con 'password::confirm_password()'. Los
+                                       # intentos en curso cuentan hasta que terminan. Limita
+                                       # también los fallos de cada identificador tecleado, exista o
+                                       # no la cuenta. Con un proveedor externo (LDAP...), debe ser
+                                       # menor que su propio umbral de bloqueo. 0 -> nunca.
+failed_login_window_secs = 900         # Segundos desde el último intento en los que un fallo se
                                        # suma al recuento (15 minutos); si no, empieza de nuevo.
 locked_for_secs          = 600         # Duración del bloqueo de la cuenta en segundos (10 minutos).
                                        # Después se dispone otra vez de todos los intentos.

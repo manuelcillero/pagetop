@@ -3,8 +3,8 @@
 //! Todas son síncronas, como el resto de acciones de PageTop: la que necesite hacer E/S debe
 //! lanzar su propia tarea o, si pinta algo, aportar un componente que la haga al renderizarse.
 //!
-//! Incluye también la ficha de un usuario en la administración, [`UserRecord`], a la que otras
-//! extensiones aportan contenido con
+//! Incluye también las fichas de un usuario y de un rol en la administración, [`UserRecord`] y
+//! [`RoleRecord`], a las que otras extensiones aportan contenido con
 //! [`ExtendRecord`](pagetop::base::action::record::ExtendRecord).
 //!
 //! La acción para declarar proveedores de autenticación,
@@ -145,5 +145,42 @@ pub struct UserRecord {
 impl UserRecord {
     pub(crate) fn new(id: i32) -> Self {
         UserRecord { id }
+    }
+}
+
+// **< RoleRecord >*********************************************************************************
+
+/// Ficha de un rol en la administración, en su consulta y en su edición.
+///
+/// Otras extensiones le aportan bloques de contenido y botones con
+/// [`ExtendRecord<RoleRecord>`](pagetop::base::action::record::ExtendRecord), por ejemplo un dato
+/// propio que la aplicación asocia a cada rol, con el botón que lleva a cambiarlo. En la consulta,
+/// el contenido se pinta tras los permisos del rol, y los botones en la fila de botones, antes de
+/// «Volver»; en la edición, tras el formulario, primero los botones y después el contenido. Los
+/// roles de sistema no se editan, pero su consulta también la reciben.
+///
+/// # Ejemplo
+///
+/// ```rust,no_run
+/// # use pagetop::prelude::*;
+/// use pagetop_user::actions::RoleRecord;
+///
+/// fn role_parts(parts: &mut action::record::RecordParts, role: &RoleRecord) {
+///     let id = role.id();
+///     parts.add_content(Html::with(move |_| html! { p { "Role " (id) } }));
+/// }
+/// // En Extension::actions():
+/// // action::record::ExtendRecord::<RoleRecord>::new(role_parts)
+/// ```
+#[derive(Clone, Copy, Debug, Getters)]
+pub struct RoleRecord {
+    /// Devuelve el identificador del rol de la ficha.
+    #[getters(copy)]
+    id: i32,
+}
+
+impl RoleRecord {
+    pub(crate) fn new(id: i32) -> Self {
+        RoleRecord { id }
     }
 }

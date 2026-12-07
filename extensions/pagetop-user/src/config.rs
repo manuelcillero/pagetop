@@ -52,17 +52,25 @@ pub struct UserSettings {
     pub identity_policy: IdentityPolicy,
 
     /// Intentos fallidos de acceso seguidos que bloquean temporalmente la cuenta. Cuentan también
-    /// los fallos de la contraseña actual al cambiar la contraseña o el email: así nadie con una
-    /// sesión robada puede adivinarla desde esos formularios.
+    /// los fallos de la contraseña actual al cambiar la contraseña o el email, o al confirmarla con
+    /// [`confirm_password()`](crate::password::confirm_password): así nadie con una sesión robada
+    /// puede adivinarla desde esos formularios.
+    ///
+    /// Los intentos en curso cuentan como fallos hasta que terminan: si junto a los fallos ya suman
+    /// el máximo, el siguiente se rechaza sin comprobar la contraseña. Así nunca se comprueban más
+    /// contraseñas que este número antes del bloqueo, tampoco con intentos simultáneos. Con un
+    /// identificador que no es el nombre ni el email de la cuenta y que sólo reconoce un
+    /// proveedor, lo garantiza el proveedor si antes anota el intento en la cuenta
+    /// ([`LoginAttempt::count_against()`](crate::provider::LoginAttempt::count_against)).
     ///
     /// Un fallo se suma a los anteriores si llega antes de
-    /// [`failed_login_window_secs`](Self::failed_login_window_secs) desde el último; si no, el
-    /// recuento empieza de nuevo. Un acceso correcto o una recuperación de contraseña lo ponen a
-    /// cero, y al bloquear también vuelve a cero, así que pasado el bloqueo se dispone otra vez de
-    /// todos los intentos. Con `0` no se bloquea nunca.
+    /// [`failed_login_window_secs`](Self::failed_login_window_secs) desde el último intento; si
+    /// no, el recuento empieza de nuevo. Un acceso correcto o una recuperación de contraseña lo
+    /// ponen a cero, y al bloquear también vuelve a cero, así que pasado el bloqueo se dispone otra
+    /// vez de todos los intentos. Con `0` no se bloquea nunca.
     #[default = 5]
     pub max_failed_logins: i32,
-    /// Segundos desde el último intento fallido en los que el siguiente se suma al recuento.
+    /// Segundos desde el último intento en los que un fallo se suma al recuento.
     #[default = 900]
     pub failed_login_window_secs: i64,
     /// Duración del bloqueo de la cuenta, en segundos. Durante el bloqueo se rechaza el acceso

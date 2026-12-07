@@ -1,4 +1,4 @@
-//! Errores de `pagetop-user`.
+//! Errores de la extensión.
 
 use pagetop_seaorm::db::*;
 
@@ -28,7 +28,8 @@ pub enum AuthError {
     #[error("account is pending email verification")]
     AccountPending,
 
-    /// La cuenta está bloqueada temporalmente por demasiados intentos fallidos.
+    /// La cuenta está bloqueada temporalmente por demasiados intentos fallidos, o sus fallos
+    /// recientes y los intentos en curso ya suman el máximo.
     #[error("account is temporarily locked due to too many failed login attempts")]
     AccountLocked,
 

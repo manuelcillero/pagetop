@@ -13,12 +13,14 @@
 //!
 //! Para modificar una fila, el bloqueo no espera por las claves ajenas que la referencian (en
 //! PostgreSQL, ver `modify_lock()`); para borrar un rol, sí (ver `RoleState::locked_for_delete()`).
+//! SQLite no bloquea filas: las transacciones que escriben toman al abrirse la escritura de toda
+//! la base de datos (ver `pagetop_seaorm::db::begin_write()`).
 //!
 //! De una cuenta se auditan sus datos, su estado, `is_admin`, sus roles (por su nombre técnico) y
 //! sus vínculos con proveedores; de su contraseña, sólo si la tiene y si cambia, nunca su *hash*.
-//! No se auditan los inicios de sesión, las sesiones, los enlaces de un solo uso, los contadores
-//! ni los instantes de acceso, que no son cambios de la cuenta. De un rol se auditan sus datos y
-//! sus permisos.
+//! No se auditan los inicios de sesión, las sesiones, los enlaces de un solo uso, el recuento de
+//! intentos ni los instantes de acceso, que no son cambios de la cuenta. De un rol se auditan sus
+//! datos y sus permisos.
 
 use pagetop_seaorm::db::*;
 
@@ -50,7 +52,8 @@ pub(crate) async fn deliver(
 /// (`FOR KEY SHARE`). Con `FOR UPDATE`, una pista de auditoría con clave ajena hacia quien actúa
 /// interbloquea a dos administradores que se modifican a la vez el uno al otro. Sólo un cambio del
 /// nombre o del email (columnas con índice único) vuelve a tomar `FOR UPDATE`, en el propio
-/// `UPDATE`. MySQL no tiene nada equivalente, y SQLite no bloquea filas.
+/// `UPDATE`. MySQL no tiene nada equivalente, y SQLite no bloquea filas (ver
+/// [`begin_write()`]).
 pub(crate) fn modify_lock(backend: DbBackend) -> query::LockType {
     match backend {
         DbBackend::Postgres => query::LockType::NoKeyUpdate,

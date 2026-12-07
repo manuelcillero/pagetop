@@ -1,4 +1,6 @@
-//! Hashing de contraseñas con Argon2id.
+//! Contraseñas: su *hash* con Argon2id y su confirmación.
+//!
+//! [`confirm_password()`] comprueba la contraseña de una cuenta antes de una operación delicada.
 
 use pagetop::prelude::*;
 
@@ -10,6 +12,7 @@ use rand_core::OsRng;
 
 use std::sync::LazyLock;
 
+use crate::account::UserStatus;
 use crate::config;
 use crate::error::AuthError;
 
@@ -49,9 +52,9 @@ pub fn verify_password(plain: &str, phc: &str) -> bool {
 }
 
 // Versiones de `hash_password()` y `verify_password()` para las peticiones: el cálculo se hace en
-// el *pool* de hilos bloqueantes de Tokio. Con los costes por defecto tarda decenas de milisegundos,
-// que retendrían un hilo del *runtime* asíncrono y retrasarían las demás peticiones (p. ej. durante
-// un intento de fuerza bruta contra el inicio de sesión).
+// el *pool* de hilos bloqueantes de Tokio. Con los costes por defecto tarda decenas de
+// milisegundos, que retendrían un hilo del *runtime* asíncrono y retrasarían las demás peticiones
+// (p. ej. durante un intento de fuerza bruta contra el inicio de sesión).
 //
 // La copia de la contraseña que viaja al hilo va en un `SecretStr`, que la borra al terminar.
 pub(crate) async fn hash_password_async(plain: &str) -> Result<String, AuthError> {
@@ -75,6 +78,42 @@ pub(crate) async fn verify_password_without_account(plain: &str) {
     static DUMMY_HASH: LazyLock<String> =
         LazyLock::new(|| hash_password("pagetop-user-dummy-password").unwrap_or_default());
     verify_password_async(plain, DUMMY_HASH.as_str()).await;
+}
+
+/// Comprueba que `password` es la contraseña de la cuenta `user_id`.
+///
+/// Sirve para que su titular confirme una operación delicada (p. ej. firmar un documento) aunque ya
+/// tenga la sesión iniciada.
+///
+/// Se comprueba como al cambiar la contraseña o el email desde el perfil: con el proveedor de
+/// autenticación que gestiona la cuenta, si lo hay
+/// ([`AuthProvider::reauthenticate()`](crate::provider::AuthProvider::reauthenticate)), y si no con
+/// su contraseña local. Los fallos cuentan para el bloqueo por intentos fallidos
+/// ([`max_failed_logins`](crate::config::UserSettings::max_failed_logins)), como los del inicio de
+/// sesión, y el propio intento cuenta mientras se comprueba, así que quien tenga una sesión robada
+/// no puede probar contraseñas sin límite, tampoco a la vez; un acierto no pone a cero el recuento
+/// de fallos. Sólo confirma una cuenta activa; como al iniciar sesión, que no lo está sólo se
+/// revela con la contraseña correcta.
+///
+/// Anota cada intento en la cuenta con su propia conexión a la base de datos, así que se llama
+/// antes de abrir la transacción de la operación que confirma, no dentro: si esa transacción tiene
+/// bloqueada la cuenta (con SQLite, basta con que esté abierta), la anotación se quedaría esperando
+/// a que terminara, y no terminaría mientras tanto.
+///
+/// Falla con [`AuthError::InvalidCredentials`] si la contraseña no es correcta,
+/// [`AuthError::AccountLocked`] si la cuenta está bloqueada por intentos fallidos (o sus fallos
+/// recientes y los intentos en curso ya suman el máximo), [`AuthError::AccountBlocked`],
+/// [`AuthError::AccountPending`] o [`AuthError::AccountAwaitingApproval`] si no está activa,
+/// [`AuthError::ExternalUnavailable`] si el proveedor no responde y [`AuthError::UserNotFound`] si
+/// la cuenta no existe.
+pub async fn confirm_password(user_id: i32, password: &util::SecretStr) -> Result<(), AuthError> {
+    let user = crate::auth::checked_user(user_id, password).await?;
+    match UserStatus::from_i16(user.status) {
+        UserStatus::Active => Ok(()),
+        UserStatus::Blocked => Err(AuthError::AccountBlocked),
+        UserStatus::Pending => Err(AuthError::AccountPending),
+        UserStatus::AwaitingApproval => Err(AuthError::AccountAwaitingApproval),
+    }
 }
 
 /// Indica si el hash necesita actualizarse.

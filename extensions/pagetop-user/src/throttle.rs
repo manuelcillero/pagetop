@@ -143,7 +143,8 @@ pub(crate) fn forget_login(keys: &LoginKeys) {
 }
 
 /// Retira el intento anotado por [`allow_login()`] para el identificador, pero no el de la
-/// dirección IP. Para un intento que no se ha podido comprobar (un proveedor que no responde).
+/// dirección IP. Para un intento que no ha servido para probar la contraseña: un proveedor que no
+/// responde, o una cuenta bloqueada o con el máximo de intentos ya anotado.
 pub(crate) fn forget_identifier(keys: &LoginKeys) {
     forget_at(&mut lock(&FAILED_IDENTIFIERS), &keys.identifier);
 }
@@ -262,7 +263,7 @@ mod tests {
     }
 
     #[pagetop::test]
-    async fn forgotten_requests_free_their_place() {
+    async fn forgotten_requests_stop_counting() {
         let start = Instant::now();
         let mut log = requests(start);
         assert!(allow_at(&mut log, ip("192.0.2.1"), start, 1, WINDOW));

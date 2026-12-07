@@ -36,9 +36,10 @@ pub struct Model {
     /// Último acceso: al iniciar sesión y al prorrogar la sesión, con la precisión de
     /// `user.session.write_interval_secs`.
     pub last_access_at: Option<DateTimeUtc>,
-    /// Intentos fallidos seguidos dentro de la ventana de recuento (`failed_login_window_secs`).
+    /// Intentos fallidos seguidos dentro de la ventana de recuento (`failed_login_window_secs`),
+    /// más los que están en curso.
     pub failed_login_count: i32,
-    /// Último intento fallido, para saber si el siguiente cae dentro de la misma ventana.
+    /// Último intento de los contados, para saber si el siguiente cae dentro de la misma ventana.
     pub failed_login_at: Option<DateTimeUtc>,
     pub locked_until: Option<DateTimeUtc>,
     /// Acceso total al sistema, sin pasar por roles ni permisos.
