@@ -277,11 +277,12 @@ resultado es `NULL`.
 ## Campos de otras extensiones
 
 Una extensión que guarda datos propios de cada rol, como el importe máximo de `approval_limits` del
-ejemplo anterior, puede pedirlos en el formulario del rol en el panel, en lugar de en una pantalla
-aparte, implementando [`fields::RecordFields`]. Se comprueban antes de escribir nada y se guardan en
-la misma transacción que el rol, así que un fallo no deja nada a medias; se auditan como columnas
-del propio rol, y aparecen con sus datos en su consulta y en su historial. La extensión puede exigir
-un permiso propio para cambiarlos. Ver el módulo [`fields`].
+ejemplo anterior, o de cada cuenta, puede pedirlos en el formulario del rol o de la cuenta en el
+panel, en lugar de en una pantalla aparte, implementando [`fields::RecordFields`]. Se comprueban
+antes de escribir nada y se guardan en la misma transacción que el registro, así que un fallo no
+deja nada a medias; se auditan como columnas del propio registro, y aparecen con sus datos en su
+consulta y en su historial. La extensión puede exigir un permiso propio para cambiarlos. Ver el
+módulo [`fields`].
 
 ## Datos de sesión
 

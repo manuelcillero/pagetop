@@ -6,9 +6,11 @@ use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
 use crate::account::UserStatus;
+use crate::actions::UserRecord;
 use crate::config;
 use crate::entity::{role, user, user_role};
 use crate::error::AuthError;
+use crate::fields::FormFields;
 use crate::identity::{self, Email, Username};
 use crate::password;
 use crate::session;
@@ -205,12 +207,14 @@ pub(crate) struct NewUserData<'a> {
 /// activo y con el email verificado de inmediato (lo crea un administrador de confianza), y admite
 /// asignar roles iniciales (los de sistema se descartan, ver [`UserRoles`]).
 ///
-/// El usuario, sus roles y, con `link_provider`, la marca de vinculación se crean en una sola
-/// transacción, en la que se entrega el alta a los auditores como hecha por `acting_user_id`: si
-/// falla cualquier inserción (p. ej. porque se ha eliminado uno de los roles mientras tanto) o un
-/// auditor, no se crea nada.
+/// El usuario, sus roles, con `link_provider` la marca de vinculación y los campos de otras
+/// extensiones de `fields` (ya comprobados) se crean en una sola transacción, en la que se entrega
+/// el alta a los auditores como hecha por `acting_user_id`: si falla cualquier inserción (p. ej.
+/// porque se ha eliminado uno de los roles mientras tanto), una extensión o un auditor, no se crea
+/// nada.
 pub(crate) async fn create_user(
     data: NewUserData<'_>,
+    fields: &FormFields<UserRecord>,
     acting_user_id: i32,
 ) -> Result<i32, AuthError> {
     if data.link_provider.is_some() && data.is_admin {
@@ -274,6 +278,7 @@ pub(crate) async fn create_user(
     let link = data
         .link_provider
         .map(|provider| (provider.to_owned(), username.value().to_owned()));
+    let fields = fields.clone();
 
     let result = transaction_write::<_, _, AuthError>(|txn| {
         Box::pin(async move {
@@ -288,6 +293,7 @@ pub(crate) async fn create_user(
                     .exec(txn)
                     .await?;
             }
+            fields.save(txn, &UserRecord::new(user_id)).await?;
             let after = UserState::read(txn, user_id).await?;
             let change = trail::user_change(None, &after);
             trail::deliver(txn, Some(acting_user_id), change).await?;
@@ -364,13 +370,15 @@ pub(crate) struct UserRoles<'a> {
 /// cambiarla, el enlace de esa petición no debe deshacer la corrección. También anula los enlaces
 /// enviados a la dirección anterior (ver `auth::revoke_address_tokens()`).
 ///
-/// Los datos, los roles (con `roles`) y lo que descarta un email nuevo se guardan en una sola
-/// transacción, en la que se entrega lo que cambia a los auditores como hecho por `acting_user_id`
-/// (un administrador o el propio usuario): si algo falla, la cuenta queda como estaba. La cuenta de
-/// un administrador sólo la cambia otro ([`AuthError::AdministratorAccount`]).
+/// Los datos, los roles (con `roles`), los campos de otras extensiones de `fields` (ya comprobados;
+/// `None` en el perfil propio, que no los pide) y lo que descarta un email nuevo se guardan en una
+/// sola transacción, en la que se entrega lo que cambia a los auditores como hecho por
+/// `acting_user_id` (un administrador o el propio usuario): si algo falla, la cuenta queda como
+/// estaba. La cuenta de un administrador sólo la cambia otro ([`AuthError::AdministratorAccount`]).
 pub(crate) async fn update_user(
     user_id: i32,
     data: UserUpdateData<'_>,
+    fields: Option<&FormFields<UserRecord>>,
     acting_user_id: i32,
 ) -> Result<(), AuthError> {
     // Un nombre que no cambia no se valida de nuevo con la política (ver `identity::username()`).
@@ -440,6 +448,7 @@ pub(crate) async fn update_user(
             .collect();
         (assignable_roles(&chosen), roles.managed.to_vec())
     });
+    let fields = fields.cloned();
 
     let result = transaction_write::<_, _, AuthError>(|txn| {
         Box::pin(async move {
@@ -458,6 +467,9 @@ pub(crate) async fn update_user(
                 }
                 stale.exec(txn).await?;
                 insert_user_roles(txn, user_id, role_ids).await?;
+            }
+            if let Some(fields) = &fields {
+                fields.save(txn, &UserRecord::new(user_id)).await?;
             }
             let after = UserState::read(txn, user_id).await?;
             let change = trail::user_change(Some(&before), &after);

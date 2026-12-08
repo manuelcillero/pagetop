@@ -114,7 +114,7 @@ pub(crate) async fn profile_get(request: HttpRequest) -> Response {
         && editable(AccountPolicy::password);
 
     let mut page = Page::new(request);
-    let details_block = user_details(&user, page.context_mut()).await;
+    let details_block = user_details(&user, Vec::new(), page.context_mut()).await;
     let roles_block = profile_roles(&roles, page.context_mut()).await;
     let actions = profile_actions(
         can_edit,
@@ -416,6 +416,7 @@ pub(crate) async fn profile_edit_post(
             theme: field(UserField::Theme, &form.theme),
             roles: None,
         },
+        None,
         id,
     )
     .await;
@@ -435,7 +436,7 @@ pub(crate) async fn profile_edit_post(
                 .with_language(form.language)
                 .with_timezone(form.timezone)
                 .with_theme(form.theme)
-                .with_error(map_auth_error(&err));
+                .with_errors(vec![map_auth_error(&err)]);
             Ok(render_profile_edit(request, form).await)
         }
     }

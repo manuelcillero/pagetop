@@ -1,14 +1,15 @@
-//! Campos de otras extensiones en el formulario de alta y edición de un rol.
+//! Campos de otras extensiones en el formulario de alta y edición de un rol o de una cuenta.
 //!
-//! Una extensión que guarda sus propios datos sobre cada rol, en una tabla propia con clave ajena
-//! al rol y borrado en cascada (así se borran con él, y el borrado audita lo que tenían), puede
-//! pedirlos en el mismo formulario del panel con el que se crea y se edita, y guardarlos en la
-//! misma transacción: el rol nace con sus datos, y un fallo no deja nada a medias. Es lo que hacen
-//! los *inlines* del admin de Django o los campos que otro módulo añade a una entidad en Drupal.
+//! Una extensión que guarda sus propios datos sobre cada rol o cada cuenta, en una tabla propia con
+//! clave ajena al registro y borrado en cascada (así se borran con él; el borrado de un rol audita
+//! lo que tenían, y las cuentas no se borran, se bloquean), puede pedirlos en el mismo formulario
+//! del panel con el que se crea y se edita, y guardarlos en la misma transacción: el registro nace
+//! con sus datos, y un fallo no deja nada a medias. Es lo que hacen los *inlines* del admin de
+//! Django o los campos que otro módulo añade a una entidad en Drupal.
 //!
 //! La extensión implementa [`RecordFields<R>`] para las fichas de tipo `R` y lo declara con
-//! [`DeclareRecordFields<R>`]. Por ahora sólo los roles tienen estos campos
-//! ([`RoleRecord`](crate::actions::RoleRecord)). En cada formulario:
+//! [`DeclareRecordFields<R>`]: los roles son [`RoleRecord`](crate::actions::RoleRecord) y las
+//! cuentas, [`UserRecord`](crate::actions::UserRecord). En cada formulario:
 //!
 //! 1. Su [control](RecordFields::control) se pinta dentro del `<form>`, tras los campos propios,
 //!    con los valores guardados ([`load()`](RecordFields::load)) o, tras un error, con los
@@ -16,15 +17,15 @@
 //! 2. Al enviarlo, se [comprueban](RecordFields::check) los valores de todas las extensiones antes
 //!    de escribir nada. Si alguna no los acepta, el formulario vuelve con todos sus mensajes, sin
 //!    intentar guardarlo (si alguna no ha podido comprobarlos, sólo con el mensaje genérico); los
-//!    errores del propio rol (un nombre técnico ya usado) se ven al enviarlo de nuevo.
-//! 3. Se [guardan](RecordFields::save) en la transacción que escribe el rol, con su fila ya
+//!    errores del propio registro (un nombre ya usado) se ven al enviarlo de nuevo.
+//! 3. Se [guardan](RecordFields::save) en la transacción que escribe el registro, con su fila ya
 //!    bloqueada y escrita (en un alta, recién creada).
 //!
-//! Sus columnas se auditan como del propio rol ([`columns()`](RecordFields::columns)): se leen
-//! antes y después de cada escritura que se audita, también al cambiar sus permisos y al borrarlo.
-//! La consulta del rol y su historial las muestran con su nombre
-//! ([`column_label()`](RecordFields::column_label)) a quien puede verlos, tenga o no el permiso de
-//! los campos.
+//! Sus columnas se auditan como del propio registro ([`columns()`](RecordFields::columns)): se leen
+//! antes y después de cada escritura que se audita, también las que no pasan por el formulario (los
+//! permisos de un rol, o el estado o la contraseña de una cuenta). La consulta del registro en el
+//! panel y su historial las muestran con su nombre ([`column_label()`](RecordFields::column_label))
+//! a quien puede verlos, tenga o no el permiso de los campos.
 //!
 //! # Nombres
 //!
@@ -43,19 +44,26 @@
 //!
 //! # Permisos
 //!
-//! El formulario del rol ya exige `user:admin_roles`. Una extensión puede exigir además un permiso
-//! propio ([`permission()`](RecordFields::permission)): sin él, sus campos ni se pintan en el
-//! formulario, ni se comprueban, ni se guardan, y lo que llegue con sus nombres se ignora. Debe
-//! exigirlo si sus datos dan poder (un importe que aprobar, un nivel que permite saltarse un
-//! bloqueo): quien tiene `user:admin_roles` puede editar cualquier rol que no sea de sistema,
-//! también el suyo. El permiso protege los datos de cada rol, no a quién se asigna: quien tiene
-//! `user:admin_users` puede asignar cualquier rol, también a su propia cuenta. Tampoco oculta sus
-//! columnas, que la consulta y el historial del rol muestran a quien puede verlos.
+//! El formulario ya exige el permiso de su pantalla: `user:admin_roles` el de un rol y
+//! `user:admin_users` el de una cuenta. Una extensión puede exigir además un permiso propio
+//! ([`permission()`](RecordFields::permission)): sin él, sus campos ni se pintan en el formulario,
+//! ni se comprueban, ni se guardan, y lo que llegue con sus nombres se ignora. Debe exigirlo si sus
+//! datos dan poder (un importe que aprobar, un nivel que permite saltarse un bloqueo): quien tiene
+//! `user:admin_roles` puede editar cualquier rol que no sea de sistema, y quien tiene
+//! `user:admin_users`, cualquier cuenta que no sea de administrador; en los dos casos, también los
+//! suyos. El permiso protege los datos de cada registro, no a quién se asigna un rol: quien tiene
+//! `user:admin_users` puede asignar cualquier rol, también a su propia cuenta. Así que, frente a
+//! quien tiene `user:admin_users`, el permiso propio separa funciones, pero no es una barrera:
+//! puede darse un rol que lo incluya y cambiar después los campos (con un auditor, los dos pasos
+//! quedan registrados). Tampoco oculta sus columnas, que la consulta y el historial muestran a
+//! quien puede verlos.
 //!
-//! Los roles de sistema («anonymous» y «authenticated») no se editan, así que estos campos no se
-//! piden para ellos (su consulta sí muestra sus columnas). Un rol sin datos de la extensión (creado
-//! por quien no tiene su permiso, o antes de instalarla) tiene el significado por defecto, que debe
-//! ser el de menos privilegio.
+//! Sólo se piden en el panel. Los roles de sistema («anonymous» y «authenticated») no se editan,
+//! así que estos campos no se piden para ellos (su consulta sí muestra sus columnas). El usuario no
+//! los ve al editar su propio perfil, ni al registrarse. Un registro sin datos de la extensión
+//! (creado por quien no tiene su permiso, antes de instalarla, al registrarse el usuario o por un
+//! proveedor de autenticación) tiene el significado por defecto, que debe ser el de menos
+//! privilegio.
 //!
 //! # Ejemplo
 //!
@@ -181,8 +189,10 @@ use std::collections::HashMap;
 /// editar la ficha; en [`check()`](Self::check), guardarla (el formulario vuelve con el mensaje
 /// genérico); y en [`save()`](Self::save) o [`columns()`](Self::columns), deshace todo lo escrito.
 /// Las columnas se leen en cada escritura que se audita y en la consulta, así que si fallan no se
-/// puede cambiar ni consultar la ficha (en un rol, tampoco cambiar sus permisos ni borrarlo),
-/// aunque quien lo intenta no tenga el [permiso](Self::permission) de estos campos.
+/// puede cambiar ni consultar la ficha, aunque quien lo intenta no tenga el
+/// [permiso](Self::permission) de estos campos: en un rol, tampoco cambiar sus permisos ni
+/// borrarlo; en una cuenta, nada que la cambie, tampoco lo que hace su dueño (su contraseña, su
+/// email) ni lo que actualiza un proveedor al iniciar sesión.
 #[async_trait]
 pub trait RecordFields<R: Sync>: Send + Sync {
     /// Permiso que exigen estos campos, además del de la pantalla. Sin él, ni se pintan en el
@@ -204,8 +214,9 @@ pub trait RecordFields<R: Sync>: Send + Sync {
 
     /// Comprueba los valores enviados y los normaliza en `values` si hace falta, antes de abrir la
     /// transacción (así que lo que dependa de otras filas puede cambiar antes de guardar: ver
-    /// [`save()`](Self::save)). `record` es `None` en un alta; al editar, puede ser un rol que
-    /// después no se deja modificar (de sistema, o que ya no existe), y entonces no se guarda nada.
+    /// [`save()`](Self::save)). `record` es `None` en un alta; al editar, puede ser uno que después
+    /// no se deja modificar (un rol de sistema, la cuenta de un administrador si quien la edita no
+    /// lo es, o uno que ya no existe), y entonces no se guarda nada.
     /// Devuelve los mensajes para el usuario si no son válidos (ninguno si lo son). Un campo que la
     /// petición no envía no está en `values`: la extensión decide si es un error o si deja el valor
     /// guardado como estaba (lo prudente si da poder).
@@ -237,6 +248,11 @@ pub trait RecordFields<R: Sync>: Send + Sync {
     /// También se muestran en la consulta del registro, con su [nombre](Self::column_label) y el
     /// valor como en su historial. Sólo lee, sin bloquear filas ni escribir: en la consulta, `txn`
     /// es de sólo lectura.
+    ///
+    /// Los valores se muestran tal cual a quien puede ver la ficha y llegan así a los auditores:
+    /// nunca un secreto (un *hash*, un PIN, un *token*), que debe guardarse aparte, sin auditarse
+    /// como columna. Cada columna sale de un solo campo: si dos devuelven la misma, el cambio de la
+    /// segunda se pierde.
     async fn columns(
         &self,
         txn: &DatabaseTransaction,
@@ -384,11 +400,19 @@ pub(crate) async fn audited_columns<R: Sync + 'static>(
 }
 
 // Con el prefijo propio, las columnas de otra extensión no se confunden con las del registro, que
-// no llevan punto.
+// no llevan punto; y cada una sale de un solo campo, porque al emparejarlas por su nombre el cambio
+// de la segunda se perdería.
 fn debug_assert_prefixed(columns: &[(&'static str, Json)]) {
     debug_assert!(
         columns.iter().all(|(column, _)| column.contains('.')),
         "every column of RecordFields needs the prefix of its extension (e.g. `approval.amount`)"
+    );
+    debug_assert!(
+        columns
+            .iter()
+            .enumerate()
+            .all(|(i, (column, _))| columns[..i].iter().all(|(other, _)| other != column)),
+        "two RecordFields return the same column"
     );
 }
 
@@ -434,5 +458,15 @@ mod tests {
     #[should_panic(expected = "needs the prefix of its extension")]
     async fn columns_without_prefix_are_rejected() {
         debug_assert_prefixed(&[("approval.max_amount", Json::Null), ("label", Json::Null)]);
+    }
+
+    #[pagetop::test]
+    #[should_panic(expected = "two RecordFields return the same column")]
+    async fn repeated_columns_are_rejected() {
+        debug_assert_prefixed(&[
+            ("approval.max_amount", Json::Null),
+            ("approval.region", Json::Null),
+            ("approval.max_amount", Json::Null),
+        ]);
     }
 }

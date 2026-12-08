@@ -17,8 +17,12 @@ use crate::component::user_details;
 use crate::config;
 use crate::entity::{role, user};
 use crate::error::AuthError;
+use crate::fields::{self, FormFields};
 use crate::handlers::account::managed_or;
-use crate::handlers::admin::{acting_user_id, history_button, history_page, map_auth_error};
+use crate::handlers::admin::{
+    acting_user_id, check_fields, fields_error, history_button, history_page, map_auth_error,
+    parse_form,
+};
 use crate::mail::{Notice, send_notice};
 use crate::password;
 use crate::permission::UserPermission;
@@ -171,6 +175,7 @@ pub(crate) async fn new_get(
     // permiso del catálogo (igual que conceder/revocar en la edición, ver `set_user_admin`). Una
     // cuenta de proveedor nunca puede serlo.
     let viewer_is_admin = request.extension::<Account>().is_some_and(|a| a.is_admin());
+    let fields = FormFields::<UserRecord>::editable(&request);
     let page = Page::admin(request);
     let provider = external_provider(query.provider.as_deref(), page.context());
     let allow_admin_field = provider.is_none() && viewer_is_admin;
@@ -182,7 +187,8 @@ pub(crate) async fn new_get(
                 .with_mode(UserFormMode::New)
                 .with_roles(roles)
                 .with_allow_admin_field(allow_admin_field)
-                .with_provider(provider),
+                .with_provider(provider)
+                .with_fields(fields.controls()),
         )
         .render()
         .await
@@ -213,16 +219,17 @@ pub(crate) struct NewUserFormData {
     is_admin: bool,
 }
 
-/// POST /admin/user/users/new - Crea un usuario.
+/// POST /admin/user/users/new - Crea un usuario, con los campos de otras extensiones.
 ///
 /// Usa `web::RawForm` + `serde_qs` en lugar de `web::Form` (basado en `serde_urlencoded`, que no
-/// deserializa claves repetidas como `role_ids=2&role_ids=3` en un `Vec<T>`).
+/// deserializa claves repetidas como `role_ids=2&role_ids=3` en un `Vec<T>`). Del cuerpo salen
+/// también, por su nombre, los valores de los campos de otras extensiones (ver `crate::fields`).
 pub(crate) async fn new_post(
     request: HttpRequest,
     raw: web::RawForm,
 ) -> Result<Response, ErrorPage> {
     let acting = acting_user_id(&request)?;
-    let Ok(form) = serde_qs::from_bytes::<NewUserFormData>(&raw.0) else {
+    let Some((form, values)) = parse_form::<NewUserFormData>(&raw) else {
         return Err(ErrorPage::BadRequest(request));
     };
     let cx = Context::admin(request.clone());
@@ -243,29 +250,37 @@ pub(crate) async fn new_post(
     let password = provider
         .is_none()
         .then(|| (form.password.expose(), form.confirm_password.expose()));
-    let result = user_admin::create_user(
-        user_admin::NewUserData {
-            username: &form.username,
-            email: &form.email,
-            password,
-            link_provider: provider.as_ref().map(|(id, _)| id.as_str()),
-            display_name: util::non_blank(&form.display_name),
-            language: util::non_blank(&form.language),
-            timezone: util::non_blank(&form.timezone),
-            theme: util::non_blank(&form.theme),
-            initial_role_ids: &role_ids,
-            is_admin,
-        },
-        acting,
-    )
-    .await;
+    let mut fields = FormFields::<UserRecord>::editable(&request).with_values(values);
+    let errors = check_fields(&mut fields, None).await;
+    let result = if errors.is_empty() {
+        user_admin::create_user(
+            user_admin::NewUserData {
+                username: &form.username,
+                email: &form.email,
+                password,
+                link_provider: provider.as_ref().map(|(id, _)| id.as_str()),
+                display_name: util::non_blank(&form.display_name),
+                language: util::non_blank(&form.language),
+                timezone: util::non_blank(&form.timezone),
+                theme: util::non_blank(&form.theme),
+                initial_role_ids: &role_ids,
+                is_admin,
+            },
+            &fields,
+            acting,
+        )
+        .await
+        .map_err(|err| vec![map_auth_error(&err)])
+    } else {
+        Err(errors)
+    };
 
     match result {
         Ok(_) => {
             let target = cx.route(ADMIN_USERS_PATH.as_str());
             Ok(Redirect::see_other(target).into_response())
         }
-        Err(err) => {
+        Err(errors) => {
             let roles = available_roles(&role_ids).await.unwrap_or_default();
             let page = Page::admin(request);
             let form_component = UserForm::new()
@@ -280,7 +295,8 @@ pub(crate) async fn new_post(
                 .with_roles(roles)
                 .with_allow_admin_field(allow_admin_field)
                 .with_is_admin(is_admin)
-                .with_error(map_auth_error(&err));
+                .with_fields(fields.controls())
+                .with_errors(errors);
             let title = Lc::t("title-admin-user-new", &LOCALES_USER);
             Ok(page
                 .with_title(title)
@@ -294,7 +310,8 @@ pub(crate) async fn new_post(
 
 // **< edit_get / edit_post >***********************************************************************
 
-// Pantalla de edición con el formulario relleno con los datos guardados del usuario.
+// Pantalla de edición con el formulario relleno con los datos guardados del usuario, también los de
+// los campos de otras extensiones.
 async fn render_user_edit(request: HttpRequest, id: i32, error: Option<Lc>) -> Response {
     let user = match user_admin::find_user(id).await {
         Ok(user) => user,
@@ -307,6 +324,13 @@ async fn render_user_edit(request: HttpRequest, id: i32, error: Option<Lc>) -> R
     let roles = match available_roles(&current).await {
         Ok(roles) => roles,
         Err(_) => return ErrorPage::InternalError(request).into_response(),
+    };
+    let fields = match FormFields::<UserRecord>::editable(&request)
+        .load(&UserRecord::new(id))
+        .await
+    {
+        Ok(fields) => fields,
+        Err(err) => return fields_error(request, err).into_response(),
     };
     let policy = provider::account_policy(&user).await;
     let status = UserStatus::from_i16(user.status);
@@ -322,7 +346,8 @@ async fn render_user_edit(request: HttpRequest, id: i32, error: Option<Lc>) -> R
         .with_timezone(user.timezone.unwrap_or_default())
         .with_theme(user.theme.unwrap_or_default())
         .with_roles(roles)
-        .with_error(error);
+        .with_fields(fields.controls())
+        .with_errors(error.into_iter().collect());
     render_edit_page(request, id, &username, status, is_admin, form).await
 }
 
@@ -575,9 +600,10 @@ pub(crate) struct EditUserFormData {
     role_ids: Vec<String>,
 }
 
-/// POST /admin/user/users/{id}/edit - Actualiza los datos de perfil y los roles de un usuario.
+/// POST /admin/user/users/{id}/edit - Actualiza los datos de perfil y los roles de un usuario, con
+/// los campos de otras extensiones.
 ///
-/// Usa `RawForm` + `serde_qs` por los roles, igual que `new_post`.
+/// Lee el cuerpo en bruto, igual que `new_post`.
 pub(crate) async fn edit_post(
     request: HttpRequest,
     web::Path(id): web::Path<i32>,
@@ -585,7 +611,7 @@ pub(crate) async fn edit_post(
 ) -> Result<Response, ErrorPage> {
     let user = require_manageable(&request, id).await?;
     let acting = acting_user_id(&request)?;
-    let Ok(form) = serde_qs::from_bytes::<EditUserFormData>(&raw.0) else {
+    let Some((form, values)) = parse_form::<EditUserFormData>(&raw) else {
         return Err(ErrorPage::BadRequest(request));
     };
     let role_ids = parse_role_ids(&form.role_ids);
@@ -606,24 +632,33 @@ pub(crate) async fn edit_post(
         &user.email,
     );
     let field = |field, submitted| managed_or(policy.as_ref(), field, submitted, &user);
-    let result = user_admin::update_user(
-        id,
-        user_admin::UserUpdateData {
-            username: &username,
-            email: &email,
-            display_name: field(UserField::DisplayName, &form.display_name),
-            about: field(UserField::About, &form.about),
-            language: field(UserField::Language, &form.language),
-            timezone: field(UserField::Timezone, &form.timezone),
-            theme: field(UserField::Theme, &form.theme),
-            roles: Some(user_admin::UserRoles {
-                role_ids: &role_ids,
-                managed: policy.as_ref().map_or(&[][..], |p| p.managed_roles()),
-            }),
-        },
-        acting,
-    )
-    .await;
+    let record = UserRecord::new(id);
+    let mut fields = FormFields::<UserRecord>::editable(&request).with_values(values);
+    let errors = check_fields(&mut fields, Some(&record)).await;
+    let result = if errors.is_empty() {
+        user_admin::update_user(
+            id,
+            user_admin::UserUpdateData {
+                username: &username,
+                email: &email,
+                display_name: field(UserField::DisplayName, &form.display_name),
+                about: field(UserField::About, &form.about),
+                language: field(UserField::Language, &form.language),
+                timezone: field(UserField::Timezone, &form.timezone),
+                theme: field(UserField::Theme, &form.theme),
+                roles: Some(user_admin::UserRoles {
+                    role_ids: &role_ids,
+                    managed: policy.as_ref().map_or(&[][..], |p| p.managed_roles()),
+                }),
+            },
+            Some(&fields),
+            acting,
+        )
+        .await
+        .map_err(|err| vec![map_auth_error(&err)])
+    } else {
+        Err(errors)
+    };
 
     match result {
         Ok(()) => {
@@ -631,7 +666,7 @@ pub(crate) async fn edit_post(
             let target = cx.route(ADMIN_USERS_PATH.as_str());
             Ok(Redirect::see_other(target).into_response())
         }
-        Err(err) => {
+        Err(errors) => {
             let roles = available_roles(&role_ids).await.unwrap_or_default();
             let status = UserStatus::from_i16(user.status);
             let form = UserForm::new()
@@ -644,7 +679,8 @@ pub(crate) async fn edit_post(
                 .with_timezone(form.timezone)
                 .with_theme(form.theme)
                 .with_roles(roles)
-                .with_error(map_auth_error(&err));
+                .with_fields(fields.controls())
+                .with_errors(errors);
             Ok(render_edit_page(request, id, &user.username, status, user.is_admin, form).await)
         }
     }
@@ -653,7 +689,7 @@ pub(crate) async fn edit_post(
 // **< view_get >***********************************************************************************
 
 /// GET /admin/user/users/{id}/view - Pantalla de sólo lectura con todos los datos del usuario,
-/// incluidos los roles asignados.
+/// incluidos los roles asignados y las columnas de los campos de otras extensiones.
 pub(crate) async fn view_get(
     request: HttpRequest,
     web::Path(id): web::Path<i32>,
@@ -666,13 +702,17 @@ pub(crate) async fn view_get(
         Ok(roles) => roles,
         Err(_) => return Err(ErrorPage::InternalError(request)),
     };
+    let extra = match fields::display_columns(&UserRecord::new(id)).await {
+        Ok(extra) => extra,
+        Err(err) => return Err(fields_error(request, err)),
+    };
 
     // Como en el listado: la cuenta de un administrador sólo la edita otro (ver
     // `require_manageable()`).
     let can_edit = !user.is_admin || request.extension::<Account>().is_some_and(|a| a.is_admin());
     let mut page = Page::admin(request);
     let back_href = page.route(ADMIN_USERS_PATH.as_str());
-    let details_block = user_details(&user, page.context_mut()).await;
+    let details_block = user_details(&user, extra, page.context_mut()).await;
     let roles_block = user_view_roles(&roles, user.is_admin, page.context_mut()).await;
 
     // Lo que aporten otras extensiones a la ficha: su contenido tras los roles y sus botones en la
@@ -790,7 +830,8 @@ pub(crate) async fn history_get(
     .await
 }
 
-// Nombre visible de una columna del historial de una cuenta.
+// Nombre visible de una columna del historial de una cuenta: las suyas, o las de los campos de
+// otras extensiones con el nombre que les den.
 fn history_column_label(column: &str) -> Lc {
     let key = match column {
         "username" => "field-username-admin",
@@ -806,7 +847,10 @@ fn history_column_label(column: &str) -> Lc {
         "password" => "field-password",
         "roles" => "field-roles",
         "identities" => "field-origin",
-        _ => return Lc::n(column.to_owned()),
+        _ => {
+            return fields::column_label::<UserRecord>(column)
+                .unwrap_or_else(|| Lc::n(column.to_owned()));
+        }
     };
     Lc::t(key, &LOCALES_USER)
 }

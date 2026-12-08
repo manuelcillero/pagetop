@@ -17,20 +17,21 @@
 //! SQLite no bloquea filas: las transacciones que escriben toman al abrirse la escritura de toda
 //! la base de datos (ver `pagetop_seaorm::db::begin_write()`).
 //!
-//! De una cuenta se auditan sus datos, su estado, `is_admin`, sus roles (por su nombre técnico) y
-//! sus vínculos con proveedores; de su contraseña, sólo si la tiene y si cambia, nunca su *hash*.
-//! No se auditan los inicios de sesión, las sesiones, los enlaces de un solo uso, el recuento de
-//! intentos ni los instantes de acceso, que no son cambios de la cuenta. De un rol se auditan sus
-//! datos, sus permisos, sus bloques de permisos (por su nombre técnico) y las columnas de los
-//! campos de otras extensiones (ver `fields`); de un bloque, sus datos y sus permisos. Los permisos
-//! efectivos de cada rol no se auditan: salen de los dos historiales.
+//! De una cuenta se auditan sus datos, su estado, `is_admin`, sus roles (por su nombre técnico),
+//! sus vínculos con proveedores y las columnas de los campos de otras extensiones (ver `fields`);
+//! de su contraseña, sólo si la tiene y si cambia, nunca su *hash*. No se auditan los inicios de
+//! sesión, las sesiones, los enlaces de un solo uso, el recuento de intentos ni los instantes de
+//! acceso, que no son cambios de la cuenta. De un rol se auditan sus datos, sus permisos, sus
+//! bloques de permisos (por su nombre técnico) y las columnas de los campos de otras extensiones
+//! (ver `fields`); de un bloque, sus datos y sus permisos. Los permisos efectivos de cada rol no se
+//! auditan: salen de los dos historiales.
 
 use pagetop_seaorm::db::*;
 
 use serde_json::{Map, Value as Json};
 
 use crate::account::UserStatus;
-use crate::actions::RoleRecord;
+use crate::actions::{RoleRecord, UserRecord};
 use crate::entity::{
     bundle_permission, permission_bundle, role, role_bundle, role_permission, user, user_identity,
     user_role,
@@ -95,13 +96,17 @@ fn names(values: &[String]) -> Json {
 
 // **< Cuentas >************************************************************************************
 
-/// Lo que se audita de una cuenta: sus columnas, sus roles y sus vínculos con proveedores.
+/// Lo que se audita de una cuenta: sus columnas, sus roles, sus vínculos con proveedores y las
+/// columnas de los campos de otras extensiones.
 pub(crate) struct UserState {
     model: user::Model,
     // Nombres técnicos de sus roles, en orden.
     roles: Vec<String>,
     // Por proveedor, `{"linked": <identificador externo>}` o `{"pending": <persona esperada>}`.
     identities: Map<String, Json>,
+    // Columnas de los campos de otras extensiones (`prefijo.columna`), en el orden de sus campos en
+    // el formulario.
+    fields: Vec<(&'static str, Json)>,
 }
 
 impl UserState {
@@ -158,10 +163,12 @@ impl UserState {
             entry.insert(state.to_owned(), optional(&value));
             identities.insert(identity.provider, Json::Object(entry));
         }
+        let fields = fields::audited_columns(txn, &UserRecord::new(model.id)).await?;
         Ok(UserState {
             model,
             roles,
             identities,
+            fields,
         })
     }
 
@@ -290,6 +297,10 @@ pub(crate) fn user_change(before: Option<&UserState>, after: &UserState) -> Opti
         before.map_or(Json::Null, UserState::identities),
         after.identities(),
     );
+    let extra = |state: Option<&UserState>| state.map(|state| state.fields.clone());
+    for (column, before, after) in paired_columns(extra(before), extra(Some(after))) {
+        push(&mut fields, column, before, after);
+    }
 
     if before.is_some() && fields.is_empty() {
         return None;
@@ -538,10 +549,9 @@ pub(crate) fn bundle_change(
 type Columns = Vec<(&'static str, Json)>;
 
 // Cambio del registro `id` de `entity`, con su nombre técnico `code`, de las columnas `before`
-// (`None`, si es un alta) a `after` (`None`, si es un borrado). Las columnas se emparejan por su
-// nombre, y una que falta en una de las dos listas vale `null` en ella: las de los campos de otras
-// extensiones no tienen por qué estar siempre, y un cambio suyo nunca se pierde. El nombre técnico
-// no cambia, así que sólo se entrega en el alta y en el borrado.
+// (`None`, si es un alta) a `after` (`None`, si es un borrado), emparejadas por su nombre (ver
+// `paired_columns()`). El nombre técnico no cambia, así que sólo se entrega en el alta y en el
+// borrado.
 fn record_change(
     entity: &'static str,
     id: i32,
@@ -554,31 +564,12 @@ fn record_change(
         (Some(_), None) => audit::AuditAction::Delete,
         _ => audit::AuditAction::Update,
     };
-    let value = |state: &Option<Columns>, column: &str| {
-        state
-            .iter()
-            .flatten()
-            .find(|(name, _)| *name == column)
-            .map_or(Json::Null, |(_, value)| value.clone())
-    };
-    // Las de `before` en su orden, y después las que sólo están en `after`.
-    let mut columns: Vec<&'static str> = Vec::new();
-    for (column, _) in before.iter().flatten().chain(after.iter().flatten()) {
-        if !columns.contains(column) {
-            columns.push(*column);
-        }
-    }
     let mut fields = Vec::new();
-    for column in columns {
+    for (column, before, after) in paired_columns(before, after) {
         if column == "machine_name" && action == audit::AuditAction::Update {
             continue;
         }
-        push(
-            &mut fields,
-            column,
-            value(&before, column),
-            value(&after, column),
-        );
+        push(&mut fields, column, before, after);
     }
 
     if action == audit::AuditAction::Update && fields.is_empty() {
@@ -589,6 +580,33 @@ fn record_change(
             .with_code(code.to_owned())
             .with_fields(fields),
     )
+}
+
+// Las columnas de `before` y de `after` emparejadas por su nombre, con su valor antes y después:
+// las de `before` en su orden, y después las que sólo están en `after`. Una que falta en una de las
+// dos listas (o la lista entera, en un alta o un borrado) vale `null` en ella: las de los campos de
+// otras extensiones no tienen por qué estar siempre, y un cambio suyo nunca se pierde.
+fn paired_columns(
+    before: Option<Columns>,
+    after: Option<Columns>,
+) -> Vec<(&'static str, Json, Json)> {
+    let value = |state: &Option<Columns>, column: &str| {
+        state
+            .iter()
+            .flatten()
+            .find(|(name, _)| *name == column)
+            .map_or(Json::Null, |(_, value)| value.clone())
+    };
+    let mut columns: Vec<&'static str> = Vec::new();
+    for (column, _) in before.iter().flatten().chain(after.iter().flatten()) {
+        if !columns.contains(column) {
+            columns.push(*column);
+        }
+    }
+    columns
+        .into_iter()
+        .map(|column| (column, value(&before, column), value(&after, column)))
+        .collect()
 }
 
 #[cfg(test)]

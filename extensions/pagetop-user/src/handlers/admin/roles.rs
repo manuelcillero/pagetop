@@ -2,11 +2,8 @@
 
 use serde::Deserialize;
 
-use std::collections::HashMap;
-
 use pagetop::prelude::*;
 use pagetop_htmx::prelude::*;
-use pagetop_seaorm::db::*;
 
 use crate::ADMIN_ROLES_PATH;
 use crate::LOCALES_USER;
@@ -17,8 +14,8 @@ use crate::entity::role;
 use crate::error::AuthError;
 use crate::fields::{self, FormFields};
 use crate::handlers::admin::{
-    acting_user_id, history_button, history_page, map_auth_error, permission_blocks,
-    permission_groups,
+    acting_user_id, check_fields, fields_error, history_button, history_page, map_auth_error,
+    parse_form, permission_blocks, permission_groups,
 };
 use crate::permission::UserPermission;
 use crate::role_path;
@@ -161,36 +158,6 @@ async fn render_new_page(request: HttpRequest, form: RoleForm) -> Response {
         .render()
         .await
         .into_response()
-}
-
-// Los datos propios de un formulario de rol, `T`, y los valores de los campos de otras extensiones,
-// por su nombre: sólo los nombres con punto (ver `crate::fields`), para no retener ni llevar a la
-// transacción el resto del cuerpo. `None` si el cuerpo no es un formulario válido.
-fn parse_form<T: serde::de::DeserializeOwned>(
-    raw: &web::RawForm,
-) -> Option<(T, HashMap<String, String>)> {
-    let values = serde_qs::from_bytes::<HashMap<String, String>>(&raw.0)
-        .ok()?
-        .into_iter()
-        .filter(|(name, _)| name.contains('.'))
-        .collect();
-    Some((serde_qs::from_bytes(&raw.0).ok()?, values))
-}
-
-// Comprueba los campos de otras extensiones: los mensajes de los que no son válidos o, si no se han
-// podido comprobar, el genérico, como un error de la base de datos al guardar (con el motivo en las
-// trazas), para repintar el formulario sin perder lo enviado.
-async fn check_fields(fields: &mut FormFields<RoleRecord>, record: Option<&RoleRecord>) -> Vec<Lc> {
-    match fields.check(record).await {
-        Ok(errors) => errors,
-        Err(err) => vec![map_auth_error(&AuthError::from(err))],
-    }
-}
-
-// Un error de la base de datos al leer los campos de otras extensiones: no se puede mostrar el rol.
-fn fields_error(request: HttpRequest, err: DbErr) -> ErrorPage {
-    trace::error!("Cannot read the fields of other extensions in a role: {err}");
-    ErrorPage::InternalError(request)
 }
 
 // **< edit_get / edit_post >***********************************************************************

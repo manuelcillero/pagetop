@@ -114,8 +114,13 @@ pub(crate) fn profile_form_actions(submit: Button, cx: &Context) -> Flex {
 }
 
 // Bloque de sólo lectura con los datos de perfil de un usuario, para «Mi cuenta» y para la ficha de
-// administración.
-pub(crate) async fn user_details(user: &user::Model, cx: &mut Context) -> Block {
+// administración, que añade las columnas de los campos de otras extensiones (`extra`, con su nombre
+// y su valor).
+pub(crate) async fn user_details(
+    user: &user::Model,
+    extra: Vec<(Lc, Lc)>,
+    cx: &mut Context,
+) -> Block {
     let status = UserStatus::from_i16(user.status);
     let mut table = Table::new()
         .with_prop(PropsOp::add_classes("user-details-table"))
@@ -185,6 +190,10 @@ pub(crate) async fn user_details(user: &user::Model, cx: &mut Context) -> Block 
                 .with_cell(Lc::t("field-origin", &LOCALES_USER))
                 .with_cell(account_origin(user.id, cx).await),
         );
+    }
+
+    for (label, value) in extra {
+        table = table.with_row(table::Row::new().with_cell(label).with_cell(value));
     }
 
     if user.is_admin {

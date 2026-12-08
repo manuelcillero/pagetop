@@ -122,6 +122,10 @@ impl AfterUserStatusChanged {
 /// tras los datos y los roles de la cuenta, y los botones en una fila propia antes de «Volver»; en
 /// la edición, los botones tras los de la propia edición y el contenido después.
 ///
+/// Para editar un dato propio en el formulario de la cuenta del panel, y guardarlo en su misma
+/// transacción, la extensión le añade campos con
+/// [`RecordFields<UserRecord>`](crate::fields::RecordFields).
+///
 /// # Ejemplo
 ///
 /// ```rust,no_run

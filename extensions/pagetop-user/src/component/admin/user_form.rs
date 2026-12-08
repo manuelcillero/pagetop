@@ -26,7 +26,7 @@ pub(crate) enum UserFormMode {
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub(crate) struct UserForm {
     mode: UserFormMode,
-    error: Option<Lc>,
+    errors: Vec<Lc>,
     user_id: Option<i32>,
     username: String,
     email: String,
@@ -48,6 +48,9 @@ pub(crate) struct UserForm {
     policy: Option<AccountPolicy>,
     /// En modo `New`, el proveedor con el que entrará la cuenta (`(id, nombre)`): sin contraseña.
     provider: Option<(String, String)>,
+    // Controles de los campos de otras extensiones (ver `crate::fields`), tras los propios; sólo en
+    // el alta y la edición.
+    fields: Vec<Child>,
 }
 
 #[async_trait]
@@ -194,7 +197,7 @@ impl Component for UserForm {
             .with_id(USER_ADMIN_FORM_ID)
             .with_action(action)
             .with_method(form::Method::Post)
-            .with_child(error_banner(self.error().cloned()));
+            .with_child(error_banner(self.errors().to_vec()));
 
         // En el alta y la edición, los campos de la cuenta van en su propio grupo, sin leyenda,
         // como los roles que les siguen; el perfil propio no tiene roles y los muestra sueltos.
@@ -224,6 +227,10 @@ impl Component for UserForm {
             );
         }
 
+        if *self.mode() != UserFormMode::Profile {
+            form = form.with_child(ChildOp::AddMany(self.fields().to_vec()));
+        }
+
         // En modo `Edit`, "Guardar" y "Cancelar" se renderizan fuera del formulario, junto al resto
         // de acciones de la pantalla (ver `USER_ADMIN_FORM_ID`).
         let save = Button::save();
@@ -251,8 +258,8 @@ impl UserForm {
         self
     }
 
-    pub(crate) fn with_error(mut self, error: impl Into<Option<Lc>>) -> Self {
-        self.error = error.into();
+    pub(crate) fn with_errors(mut self, errors: Vec<Lc>) -> Self {
+        self.errors = errors;
         self
     }
 
@@ -323,6 +330,11 @@ impl UserForm {
 
     pub(crate) fn with_provider(mut self, provider: Option<(String, String)>) -> Self {
         self.provider = provider;
+        self
+    }
+
+    pub(crate) fn with_fields(mut self, fields: Vec<Child>) -> Self {
+        self.fields = fields;
         self
     }
 }

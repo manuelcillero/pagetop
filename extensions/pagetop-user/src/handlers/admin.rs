@@ -13,10 +13,13 @@ pub(crate) mod users;
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
+use std::collections::HashMap;
+
 use crate::LOCALES_USER;
 use crate::account::Account;
 use crate::component::admin::{PermissionGroups, PermissionItem};
 use crate::error::AuthError;
+use crate::fields::FormFields;
 use crate::service::MACHINE_NAME_MAX_CHARS;
 use crate::service::role_admin::RoleBundle;
 
@@ -27,6 +30,41 @@ pub(crate) fn acting_user_id(request: &HttpRequest) -> Result<i32, ErrorPage> {
         .extension::<Account>()
         .map(Account::id)
         .ok_or_else(|| ErrorPage::AccessDenied(request.clone()))
+}
+
+// Los datos propios de un formulario de un rol o de una cuenta, `T`, y los valores de los campos de
+// otras extensiones, por su nombre: sólo los nombres con punto (ver `crate::fields`), para no
+// retener ni llevar a la transacción el resto del cuerpo. `None` si el cuerpo no es un formulario
+// válido.
+pub(crate) fn parse_form<T: serde::de::DeserializeOwned>(
+    raw: &web::RawForm,
+) -> Option<(T, HashMap<String, String>)> {
+    let values = serde_qs::from_bytes::<HashMap<String, String>>(&raw.0)
+        .ok()?
+        .into_iter()
+        .filter(|(name, _)| name.contains('.'))
+        .collect();
+    Some((serde_qs::from_bytes(&raw.0).ok()?, values))
+}
+
+// Comprueba los campos de otras extensiones: los mensajes de los que no son válidos o, si no se han
+// podido comprobar, el genérico, como un error de la base de datos al guardar (con el motivo en las
+// trazas), para repintar el formulario sin perder lo enviado.
+pub(crate) async fn check_fields<R: Sync + 'static>(
+    fields: &mut FormFields<R>,
+    record: Option<&R>,
+) -> Vec<Lc> {
+    match fields.check(record).await {
+        Ok(errors) => errors,
+        Err(err) => vec![map_auth_error(&AuthError::from(err))],
+    }
+}
+
+// Un error de la base de datos al leer los campos de otras extensiones: no se puede mostrar la
+// ficha.
+pub(crate) fn fields_error(request: HttpRequest, err: DbErr) -> ErrorPage {
+    trace::error!("Cannot read the fields of other extensions in a record: {err}");
+    ErrorPage::InternalError(request)
 }
 
 // Botón «Historial» de una ficha, que lleva a `path`, si la aplicación declara una fuente del

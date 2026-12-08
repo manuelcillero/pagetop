@@ -1,8 +1,8 @@
-// Fields of other extensions in the form of a role: they are painted inside the form, checked
-// before anything is written and saved in the transaction of the role, and their columns are
-// audited as the role's own. `config/common.toml` gives these tests an in-memory SQLite database
-// with a single connection; every scenario shares it, so they run one after another in a single
-// test.
+// Fields of other extensions in the form of a role or of an account: they are painted inside the
+// form, checked before anything is written and saved in the transaction of the record, and their
+// columns are audited as the record's own. `config/common.toml` gives these tests an in-memory
+// SQLite database with a single connection; every scenario shares it, so they run one after another
+// in a single test.
 //
 // Two sets of fields: the tier of a role (`tier.level`, from 0 to 5), with a permission of its own,
 // and its motto (`motto.text`), without one, trimmed on checking. The motto has no column at all
@@ -10,10 +10,13 @@
 // ("unreadable"), it cannot be saved ("fail"), or it breaks a unique key when saved ("twice"), to
 // prove that nothing is left half written and that each failure is reported as what it is. It also
 // tells which role it checks ("which").
+//
+// An account has a nickname (`nick.name`), with the same failures on purpose ("which", "fail",
+// "twice", "unreadable"): it is asked only in the administration, never in the profile of the user.
 
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
-use pagetop_user::actions::RoleRecord;
+use pagetop_user::actions::{RoleRecord, UserRecord};
 use pagetop_user::fields::{DeclareRecordFields, RecordFields, RecordFieldsBag};
 
 use serde_json::Value as Json;
@@ -37,6 +40,7 @@ impl Extension for TestApp {
             // The motto after the tier, though declared first.
             DeclareRecordFields::<RoleRecord>::new(declare_motto).with_weight(10),
             DeclareRecordFields::<RoleRecord>::new(declare_tier),
+            DeclareRecordFields::<UserRecord>::new(declare_nick),
         ]
     }
 
@@ -46,6 +50,8 @@ impl Extension for TestApp {
              REFERENCES roles (id) ON DELETE CASCADE, level INTEGER NOT NULL)",
             "CREATE TABLE IF NOT EXISTS role_mottos (role_id INTEGER PRIMARY KEY \
              REFERENCES roles (id) ON DELETE CASCADE, text TEXT NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS user_nicks (user_id INTEGER PRIMARY KEY \
+             REFERENCES users (id) ON DELETE CASCADE, name TEXT NOT NULL)",
         ] {
             dbconn().execute_unprepared(sql).await?;
         }
@@ -269,6 +275,111 @@ fn declare_motto(bag: &mut RecordFieldsBag<RoleRecord>) {
     bag.add(&Motto);
 }
 
+const NICK: &str = "nick.name";
+
+// The nickname of the account `user`, if it has one.
+async fn nick_of<C: ConnectionTrait>(conn: &C, user: i32) -> Result<Option<String>, DbErr> {
+    let sql = "SELECT name FROM user_nicks WHERE user_id = ?";
+    match conn.query_one(statement(sql, vec![user.into()])).await? {
+        Some(row) => Ok(Some(row.try_get_by_index(0)?)),
+        None => Ok(None),
+    }
+}
+
+struct Nick;
+
+#[async_trait]
+impl RecordFields<UserRecord> for Nick {
+    async fn load(
+        &self,
+        user: &UserRecord,
+        values: &mut HashMap<String, String>,
+    ) -> Result<(), DbErr> {
+        if let Some(name) = nick_of(dbconn(), user.id()).await? {
+            values.insert(NICK.to_owned(), name);
+        }
+        Ok(())
+    }
+
+    fn control(&self, values: &HashMap<String, String>) -> Child {
+        let field = form::input::Field::text()
+            .with_name(NICK)
+            .with_label(Lc::n("Nickname"));
+        Child::with(match values.get(NICK) {
+            Some(name) => field.with_value(name),
+            None => field,
+        })
+    }
+
+    async fn check(
+        &self,
+        values: &mut HashMap<String, String>,
+        user: Option<&UserRecord>,
+    ) -> Result<Vec<Lc>, DbErr> {
+        // Not sent: the nickname is not changed.
+        let Some(name) = values.get(NICK).map(|name| name.trim().to_owned()) else {
+            return Ok(Vec::new());
+        };
+        if name == "which" {
+            let user = user.map(UserRecord::id);
+            return Ok(vec![Lc::n(format!("Checked for {user:?}."))]);
+        }
+        if name.chars().count() > 20 {
+            return Ok(vec![Lc::n("The nickname has at most 20 characters.")]);
+        }
+        values.insert(NICK.to_owned(), name);
+        Ok(Vec::new())
+    }
+
+    async fn save(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &UserRecord,
+        values: &HashMap<String, String>,
+    ) -> Result<(), DbErr> {
+        let Some(name) = values.get(NICK) else {
+            return Ok(());
+        };
+        if name == "fail" {
+            return Err(DbErr::Custom("the nickname cannot be saved".to_owned()));
+        }
+        let mut values: Vec<Value> = vec![user.id().into()];
+        let sql = if name.is_empty() {
+            "DELETE FROM user_nicks WHERE user_id = ?"
+        } else {
+            values.push(name.as_str().into());
+            "INSERT INTO user_nicks (user_id, name) VALUES (?, ?) \
+             ON CONFLICT (user_id) DO UPDATE SET name = excluded.name"
+        };
+        txn.execute(statement(sql, values.clone())).await?;
+        if name == "twice" {
+            let sql = "INSERT INTO user_nicks (user_id, name) VALUES (?, ?)";
+            txn.execute(statement(sql, values)).await?;
+        }
+        Ok(())
+    }
+
+    async fn columns(
+        &self,
+        txn: &DatabaseTransaction,
+        user: &UserRecord,
+    ) -> Result<Vec<(&'static str, Json)>, DbErr> {
+        let name = nick_of(txn, user.id()).await?;
+        if name.as_deref() == Some("unreadable") {
+            return Err(DbErr::Custom("the nickname cannot be read".to_owned()));
+        }
+        Ok(vec![(NICK, Json::from(name))])
+    }
+
+    fn column_label(&self, column: &str) -> Option<Lc> {
+        (column == NICK).then(|| Lc::n("Nickname"))
+    }
+}
+
+fn declare_nick(bag: &mut RecordFieldsBag<UserRecord>) {
+    bag.add(&Nick);
+}
+
 // **< The auditor >********************************************************************************
 
 // Changes received, one line per record: "<user> <entity> <id> <code> <action>", and then
@@ -461,6 +572,7 @@ async fn record_fields() {
     fields_need_their_own_permission(&client, &admin).await;
     columns_that_cannot_be_read_stop_the_role(&client, &admin).await;
     the_history_and_the_deletion_include_the_fields(&client, &admin, by).await;
+    fields_are_saved_with_the_account(&client, &admin, by).await;
 }
 
 async fn fields_are_saved_with_the_role(client: &Client, admin: &str, by: i64) {
@@ -944,6 +1056,229 @@ async fn the_history_and_the_deletion_include_the_fields(client: &Client, admin:
             "{by} roles {clerks} clerks delete machine_name=\"clerks\"->null \
              label=\"Clerks\"->null weight=0->null tier.level=4->null \
              motto.text=\"Again\"->null"
+        )]
+    );
+}
+
+async fn user_id(username: &str) -> Option<i64> {
+    query_i64(&format!(
+        "SELECT id FROM users WHERE username_key = '{username}'"
+    ))
+    .await
+}
+
+async fn nick(user: i64) -> Option<String> {
+    query_text(&format!(
+        "SELECT name FROM user_nicks WHERE user_id = {user}"
+    ))
+    .await
+}
+
+// Whether the control `name` is inside the form of the account, the one the browser sends: in the
+// edit, its buttons and the forms of the other actions are outside it.
+fn in_account_form(body: &str, name: &str) -> bool {
+    let Some(start) = body.find(r#"id="user-admin-form""#) else {
+        return false;
+    };
+    let Some(end) = body[start..].find("</form>") else {
+        return false;
+    };
+    body[start..start + end].contains(&format!(r#"name="{name}""#))
+}
+
+async fn fields_are_saved_with_the_account(client: &Client, admin: &str, by: i64) {
+    changes();
+
+    // The new account form has the field inside the form; the profile of the user, never.
+    let reply = client.get("/admin/user/users/new", admin).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(in_account_form(&reply.body, "nick.name"), "{}", reply.body);
+    let reply = client.get("/user/edit", admin).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(!reply.body.contains("nick.name"), "{}", reply.body);
+
+    // A wrong nickname writes nothing, and the form keeps what was sent; so does one that cannot
+    // be saved, or that breaks a unique key, which is not taken for a user name already used.
+    let account = |nick: &'static str| {
+        [
+            ("username", "ana"),
+            ("email", "ana@example.com"),
+            ("password", "ana-password"),
+            ("confirm_password", "ana-password"),
+            ("display_name", "Ana"),
+            ("nick.name", nick),
+        ]
+    };
+    let long = "A nickname far too long to fit";
+    let reply = client
+        .post("/admin/user/users/new", &account(long), admin)
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply
+            .body
+            .contains("The nickname has at most 20 characters."),
+        "{}",
+        reply.body
+    );
+    assert!(reply.body.contains(r#"value="ana""#), "{}", reply.body);
+    assert!(
+        reply
+            .body
+            .contains(&format!(r#"name="nick.name" value="{long}""#)),
+        "{}",
+        reply.body
+    );
+    let reply = client
+        .post("/admin/user/users/new", &account("which"), admin)
+        .await;
+    assert!(reply.body.contains("Checked for None."), "{}", reply.body);
+    for failing in ["fail", "twice"] {
+        let reply = client
+            .post("/admin/user/users/new", &account(failing), admin)
+            .await;
+        assert_eq!(reply.status, Status::OK);
+        assert!(
+            reply.body.contains("An unexpected error occurred"),
+            "{}",
+            reply.body
+        );
+        let kept = format!(r#"name="nick.name" value="{failing}""#);
+        assert!(reply.body.contains(&kept), "{}", reply.body);
+    }
+    assert_eq!(user_id("ana").await, None);
+    assert_eq!(query_i64("SELECT COUNT(*) FROM user_nicks").await, Some(0));
+    assert_eq!(changes(), Vec::<String>::new());
+
+    // Saved with the account and audited as one of its columns.
+    let reply = client
+        .post("/admin/user/users/new", &account("  Annie  "), admin)
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    let ana = user_id("ana").await.unwrap();
+    assert_eq!(nick(ana).await.as_deref(), Some("Annie"));
+    let created = changes();
+    assert_eq!(created.len(), 1, "{created:?}");
+    assert!(
+        created[0].starts_with(&format!("{by} users {ana} ana create "))
+            && created[0].ends_with(r#" nick.name=null->"Annie""#),
+        "{created:?}"
+    );
+
+    // The edit form shows what was saved; what is sent is checked for the account, and nothing is
+    // written while it is wrong or cannot be saved.
+    let edit = format!("/admin/user/users/{ana}/edit");
+    let reply = client.get(&edit, admin).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(in_account_form(&reply.body, "nick.name"), "{}", reply.body);
+    assert!(
+        reply.body.contains(r#"name="nick.name" value="Annie""#),
+        "{}",
+        reply.body
+    );
+    let edited = |display_name: &'static str, nick: &'static str| {
+        [
+            ("username", "ana"),
+            ("email", "ana@example.com"),
+            ("display_name", display_name),
+            ("nick.name", nick),
+        ]
+    };
+    let reply = client.post(&edit, &edited("Ana B", "which"), admin).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply.body.contains(&format!("Checked for Some({ana}).")),
+        "{}",
+        reply.body
+    );
+    assert!(reply.body.contains(r#"value="Ana B""#), "{}", reply.body);
+    assert!(
+        reply.body.contains(r#"name="nick.name" value="which""#),
+        "{}",
+        reply.body
+    );
+    // A unique key broken by the field is not taken for the user name of the account itself.
+    for failing in ["fail", "twice"] {
+        let reply = client.post(&edit, &edited("Ana B", failing), admin).await;
+        assert_eq!(reply.status, Status::OK);
+        assert!(
+            reply.body.contains("An unexpected error occurred"),
+            "{}",
+            reply.body
+        );
+        let kept = format!(r#"name="nick.name" value="{failing}""#);
+        assert!(reply.body.contains(&kept), "{}", reply.body);
+    }
+    let display_name =
+        query_text(&format!("SELECT display_name FROM users WHERE id = {ana}")).await;
+    assert_eq!(display_name.as_deref(), Some("Ana"));
+    assert_eq!(nick(ana).await.as_deref(), Some("Annie"));
+    assert_eq!(changes(), Vec::<String>::new());
+
+    // Only what changes is audited.
+    let reply = client.post(&edit, &edited("Ana", "Ann"), admin).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(
+        changes(),
+        [format!(
+            r#"{by} users {ana} ana update nick.name="Annie"->"Ann""#
+        )]
+    );
+
+    // Its owner cannot change it from the profile, even sending it by hand.
+    let session = client.login("ana", "ana-password").await;
+    let fields = [("display_name", "Ana C"), ("nick.name", "Mine")];
+    let reply = client.post("/user/edit", &fields, &session).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(nick(ana).await.as_deref(), Some("Ann"));
+    assert_eq!(
+        changes(),
+        [format!(
+            r#"{ana} users {ana} ana update display_name="Ana"->"Ana C""#
+        )]
+    );
+
+    // The record of the account and its history show the column with its name.
+    let reply = client
+        .get(&format!("/admin/user/users/{ana}/view"), admin)
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply.body.contains("<td>Nickname</td><td>Ann</td>"),
+        "{}",
+        reply.body
+    );
+    let reply = client
+        .get(&format!("/admin/user/users/{ana}/history"), admin)
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(reply.body.contains("Nickname"), "{}", reply.body);
+    assert!(!reply.body.contains("nick.name"), "{}", reply.body);
+
+    // Other writes of the account read the column too: while it cannot be read, the account cannot
+    // be blocked; once it can, the column is left out while it does not change.
+    let status_sql = format!("SELECT status FROM users WHERE id = {ana}");
+    let status = || query_i64(&status_sql);
+    let active = status().await;
+    let set_nick =
+        |name: &str| format!("UPDATE user_nicks SET name = '{name}' WHERE user_id = {ana}");
+    let block = [("status", "blocked")];
+    let path = format!("/admin/user/users/{ana}/status");
+    dbconn()
+        .execute_unprepared(&set_nick("unreadable"))
+        .await
+        .unwrap();
+    let reply = client.post(&path, &block, admin).await;
+    assert_ne!(reply.status, Status::SEE_OTHER);
+    assert_eq!(status().await, active);
+    assert_eq!(changes(), Vec::<String>::new());
+    dbconn().execute_unprepared(&set_nick("Ann")).await.unwrap();
+    let reply = client.post(&path, &block, admin).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(
+        changes(),
+        [format!(
+            r#"{by} users {ana} ana deactivate status="active"->"blocked""#
         )]
     );
 }
