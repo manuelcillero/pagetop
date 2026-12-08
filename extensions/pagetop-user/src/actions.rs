@@ -154,10 +154,13 @@ impl UserRecord {
 ///
 /// Otras extensiones le aportan bloques de contenido y botones con
 /// [`ExtendRecord<RoleRecord>`](pagetop::base::action::record::ExtendRecord), por ejemplo un dato
-/// propio que la aplicación asocia a cada rol, con el botón que lleva a cambiarlo. En la consulta,
-/// el contenido se pinta tras los permisos del rol, y los botones en la fila de botones, antes de
-/// «Volver»; en la edición, tras el formulario, primero los botones y después el contenido. Los
-/// roles de sistema no se editan, pero su consulta también la reciben.
+/// propio que la aplicación asocia a cada rol. En la consulta, el contenido se pinta tras los
+/// permisos del rol, y los botones en la fila de botones, antes de «Volver»; en la edición, tras el
+/// formulario, primero los botones y después el contenido. Los roles de sistema no se editan, pero
+/// su consulta también la reciben.
+///
+/// Para editar ese dato en el propio formulario del rol, y guardarlo en su misma transacción, la
+/// extensión le añade campos con [`RecordFields<RoleRecord>`](crate::fields::RecordFields).
 ///
 /// # Ejemplo
 ///

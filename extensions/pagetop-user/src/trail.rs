@@ -21,19 +21,22 @@
 //! sus vínculos con proveedores; de su contraseña, sólo si la tiene y si cambia, nunca su *hash*.
 //! No se auditan los inicios de sesión, las sesiones, los enlaces de un solo uso, el recuento de
 //! intentos ni los instantes de acceso, que no son cambios de la cuenta. De un rol se auditan sus
-//! datos, sus permisos y sus bloques de permisos (por su nombre técnico); de un bloque, sus datos y
-//! sus permisos. Los permisos efectivos de cada rol no se auditan: salen de los dos historiales.
+//! datos, sus permisos, sus bloques de permisos (por su nombre técnico) y las columnas de los
+//! campos de otras extensiones (ver `fields`); de un bloque, sus datos y sus permisos. Los permisos
+//! efectivos de cada rol no se auditan: salen de los dos historiales.
 
 use pagetop_seaorm::db::*;
 
 use serde_json::{Map, Value as Json};
 
 use crate::account::UserStatus;
+use crate::actions::RoleRecord;
 use crate::entity::{
     bundle_permission, permission_bundle, role, role_bundle, role_permission, user, user_identity,
     user_role,
 };
 use crate::error::AuthError;
+use crate::fields;
 use crate::password::UNUSABLE_HASH;
 
 /// Entidad de los cambios de las cuentas, su tabla.
@@ -310,13 +313,17 @@ pub(crate) fn user_change(before: Option<&UserState>, after: &UserState) -> Opti
 
 // **< Roles y bloques de permisos >****************************************************************
 
-/// Lo que se audita de un rol: sus columnas, sus permisos y sus bloques de permisos.
+/// Lo que se audita de un rol: sus columnas, sus permisos, sus bloques de permisos y las columnas
+/// de los campos de otras extensiones.
 pub(crate) struct RoleState {
     model: role::Model,
     // Claves de sus permisos, en orden.
     permissions: Vec<String>,
     // Nombres técnicos de sus bloques, en orden.
     bundles: Vec<String>,
+    // Columnas de los campos de otras extensiones (`prefijo.columna`), en el orden de sus campos
+    // en el formulario.
+    fields: Vec<(&'static str, Json)>,
 }
 
 impl RoleState {
@@ -384,10 +391,12 @@ impl RoleState {
             .into_tuple()
             .all(txn)
             .await?;
+        let fields = fields::audited_columns(txn, &RoleRecord::new(model.id)).await?;
         Ok(RoleState {
             model,
             permissions,
             bundles,
+            fields,
         })
     }
 
@@ -404,7 +413,7 @@ impl RoleState {
     // Columnas que se auditan, en el orden en que se entregan.
     fn columns(&self) -> Columns {
         let model = &self.model;
-        [
+        let mut columns: Columns = [
             ("machine_name", Json::String(model.machine_name.clone())),
             ("label", Json::String(model.label.clone())),
             ("description", optional(&model.description)),
@@ -412,7 +421,9 @@ impl RoleState {
             ("permissions", names(&self.permissions)),
             ("bundles", names(&self.bundles)),
         ]
-        .into()
+        .into();
+        columns.extend(self.fields.iter().cloned());
+        columns
     }
 }
 
@@ -527,9 +538,10 @@ pub(crate) fn bundle_change(
 type Columns = Vec<(&'static str, Json)>;
 
 // Cambio del registro `id` de `entity`, con su nombre técnico `code`, de las columnas `before`
-// (`None`, si es un alta) a `after` (`None`, si es un borrado): las dos listas tienen las mismas
-// columnas en el mismo orden. El nombre técnico no cambia, así que sólo se entrega en el alta y en
-// el borrado.
+// (`None`, si es un alta) a `after` (`None`, si es un borrado). Las columnas se emparejan por su
+// nombre, y una que falta en una de las dos listas vale `null` en ella: las de los campos de otras
+// extensiones no tienen por qué estar siempre, y un cambio suyo nunca se pierde. El nombre técnico
+// no cambia, así que sólo se entrega en el alta y en el borrado.
 fn record_change(
     entity: &'static str,
     id: i32,
@@ -542,17 +554,31 @@ fn record_change(
         (Some(_), None) => audit::AuditAction::Delete,
         _ => audit::AuditAction::Update,
     };
-    let value = |state: &Option<Columns>, i: usize| {
+    let value = |state: &Option<Columns>, column: &str| {
         state
-            .as_ref()
-            .map_or(Json::Null, |columns| columns[i].1.clone())
+            .iter()
+            .flatten()
+            .find(|(name, _)| *name == column)
+            .map_or(Json::Null, |(_, value)| value.clone())
     };
+    // Las de `before` en su orden, y después las que sólo están en `after`.
+    let mut columns: Vec<&'static str> = Vec::new();
+    for (column, _) in before.iter().flatten().chain(after.iter().flatten()) {
+        if !columns.contains(column) {
+            columns.push(*column);
+        }
+    }
     let mut fields = Vec::new();
-    for (i, (column, _)) in before.as_ref().or(after.as_ref())?.iter().enumerate() {
-        if *column == "machine_name" && action == audit::AuditAction::Update {
+    for column in columns {
+        if column == "machine_name" && action == audit::AuditAction::Update {
             continue;
         }
-        push(&mut fields, column, value(&before, i), value(&after, i));
+        push(
+            &mut fields,
+            column,
+            value(&before, column),
+            value(&after, column),
+        );
     }
 
     if action == audit::AuditAction::Update && fields.is_empty() {

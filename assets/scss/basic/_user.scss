@@ -38,6 +38,12 @@
     border-radius: 0.375rem;
 }
 
+// Several errors, one per item.
+.user-form-error ul {
+    margin: 0;
+    padding-left: 1.25rem;
+}
+
 .user-register-link,
 .user-reset-link {
     margin-top: 1rem;

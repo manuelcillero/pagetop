@@ -166,7 +166,7 @@ impl HistoryTable {
         self.value
             .as_ref()
             .and_then(|f| f(column, value, cx))
-            .unwrap_or_else(|| plain_value(value))
+            .unwrap_or_else(|| display_value(value))
     }
 }
 
@@ -174,9 +174,13 @@ fn t(key: &'static str) -> Lc {
     Lc::t(key, &LOCALES_SEAORM)
 }
 
-// Un valor como texto: `-` si no lo hay, sí o no, un secreto como oculto, los elementos de una
-// lista separados por comas y las claves de un objeto con sus valores.
-fn plain_value(value: &Json) -> Lc {
+/// Un valor de una columna como texto, tal como lo muestra el historial ([`HistoryTable`]) cuando
+/// la extensión no da el suyo: `-` si no lo hay, sí o no, un secreto como oculto, los elementos de
+/// una lista separados por comas y las claves de un objeto con sus valores.
+///
+/// Sirve para mostrar en otra pantalla un valor que también se audita, con el mismo aspecto que en
+/// su historial (p. ej. `["north", "south"]` como «north, south»).
+pub fn display_value(value: &Json) -> Lc {
     match value {
         Json::Null => Lc::n("-"),
         Json::Bool(yes) => t(if *yes { "value-yes" } else { "value-no" }),

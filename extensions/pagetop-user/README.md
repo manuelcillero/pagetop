@@ -207,10 +207,10 @@ una cuenta, de un rol o de un bloque de permisos le llega dentro de la transacci
 con quién lo hizo: si el auditor falla, el cambio se deshace. De una cuenta se entregan su alta, sus
 datos, su estado (bloquearla es una desactivación, y volver a activarla, una reactivación), el
 acceso total, sus roles (por su nombre técnico) y sus vínculos con proveedores de autenticación; de
-su contraseña, sólo si la tiene y si cambia, nunca su *hash*. De un rol, sus datos, sus permisos y
-sus bloques de permisos (por su nombre técnico); de un bloque, sus datos y sus permisos. Los inicios
-de sesión, las sesiones, los enlaces de un solo uso y el recuento de intentos no son cambios de la
-cuenta y no se entregan.
+su contraseña, sólo si la tiene y si cambia, nunca su *hash*. De un rol, sus datos, sus permisos,
+sus bloques de permisos (por su nombre técnico) y los campos que le añaden otras extensiones; de un
+bloque, sus datos y sus permisos. Los inicios de sesión, las sesiones, los enlaces de un solo uso y
+el recuento de intentos no son cambios de la cuenta y no se entregan.
 
 Lo que hace un administrador queda a su nombre; lo que hace la propia cuenta (registrarse, su
 perfil, su contraseña, un enlace que confirma), al de la cuenta; y lo que trae un proveedor de
@@ -269,6 +269,15 @@ fn max_amount_query(user_id: i32) -> query::SelectStatement {
 
 Una cuenta con los dos roles puede aprobar hasta 10.000 €; si ninguno de sus roles tiene importe, el
 resultado es `NULL`.
+
+## Campos de otras extensiones
+
+Una extensión que guarda datos propios de cada rol, como el importe máximo de `approval_limits` del
+ejemplo anterior, puede pedirlos en el formulario del rol en el panel, en lugar de en una pantalla
+aparte, implementando `fields::RecordFields`. Se comprueban antes de escribir nada y se guardan en
+la misma transacción que el rol, así que un fallo no deja nada a medias; se auditan como columnas
+del propio rol, y aparecen con sus datos en su consulta y en su historial. La extensión puede exigir
+un permiso propio para cambiarlos. Ver el módulo `fields`.
 
 ## Datos de sesión
 

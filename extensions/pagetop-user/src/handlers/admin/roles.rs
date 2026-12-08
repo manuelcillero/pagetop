@@ -2,8 +2,11 @@
 
 use serde::Deserialize;
 
+use std::collections::HashMap;
+
 use pagetop::prelude::*;
 use pagetop_htmx::prelude::*;
+use pagetop_seaorm::db::*;
 
 use crate::ADMIN_ROLES_PATH;
 use crate::LOCALES_USER;
@@ -12,6 +15,7 @@ use crate::component::admin::{RoleForm, RoleFormMode, RolePermissionsForm, RoleT
 use crate::config;
 use crate::entity::role;
 use crate::error::AuthError;
+use crate::fields::{self, FormFields};
 use crate::handlers::admin::{
     acting_user_id, history_button, history_page, map_auth_error, permission_blocks,
     permission_groups,
@@ -78,14 +82,11 @@ pub(crate) async fn list_get(
 
 /// GET /admin/user/roles/new - Formulario de alta de rol.
 pub(crate) async fn new_get(request: HttpRequest) -> Result<Response, ErrorPage> {
-    let page = Page::admin(request);
-    let title = Lc::t("title-admin-role-new", &LOCALES_USER);
-    Ok(page
-        .with_title(title)
-        .with_child(RoleForm::new().with_mode(RoleFormMode::New))
-        .render()
-        .await
-        .into_response())
+    let fields = FormFields::<RoleRecord>::editable(&request);
+    let form = RoleForm::new()
+        .with_mode(RoleFormMode::New)
+        .with_fields(fields.controls());
+    Ok(render_new_page(request, form).await)
 }
 
 #[derive(Deserialize)]
@@ -98,24 +99,38 @@ pub(crate) struct NewRoleFormData {
     weight: String,
 }
 
-/// POST /admin/user/roles/new - Crea un rol.
+/// POST /admin/user/roles/new - Crea un rol, con los campos de otras extensiones.
+///
+/// Lee el cuerpo en bruto (`web::RawForm`): de él salen los datos del rol y, por su nombre, los
+/// valores de los campos de otras extensiones (ver `crate::fields`).
 pub(crate) async fn new_post(
     request: HttpRequest,
-    web::Form(form): web::Form<NewRoleFormData>,
+    raw: web::RawForm,
 ) -> Result<Response, ErrorPage> {
     let acting = acting_user_id(&request)?;
+    let Some((form, values)) = parse_form::<NewRoleFormData>(&raw) else {
+        return Err(ErrorPage::BadRequest(request));
+    };
     let weight: i32 = form.weight.trim().parse().unwrap_or(0);
 
-    let result = role_admin::create_role(
-        role_admin::NewRoleData {
-            machine_name: form.machine_name.trim(),
-            label: &form.label,
-            description: util::non_blank(&form.description),
-            weight,
-        },
-        acting,
-    )
-    .await;
+    let mut fields = FormFields::<RoleRecord>::editable(&request).with_values(values);
+    let errors = check_fields(&mut fields, None).await;
+    let result = if errors.is_empty() {
+        role_admin::create_role(
+            role_admin::NewRoleData {
+                machine_name: form.machine_name.trim(),
+                label: &form.label,
+                description: util::non_blank(&form.description),
+                weight,
+            },
+            &fields,
+            acting,
+        )
+        .await
+        .map_err(|err| vec![map_auth_error(&err)])
+    } else {
+        Err(errors)
+    };
 
     match result {
         Ok(_) => {
@@ -123,24 +138,59 @@ pub(crate) async fn new_post(
             let target = cx.route(ADMIN_ROLES_PATH.as_str());
             Ok(Redirect::see_other(target).into_response())
         }
-        Err(err) => {
-            let page = Page::admin(request);
+        Err(errors) => {
             let form_component = RoleForm::new()
                 .with_mode(RoleFormMode::New)
                 .with_machine_name(form.machine_name)
                 .with_label(form.label)
                 .with_description(form.description)
                 .with_weight(weight)
-                .with_error(map_auth_error(&err));
-            let title = Lc::t("title-admin-role-new", &LOCALES_USER);
-            Ok(page
-                .with_title(title)
-                .with_child(form_component)
-                .render()
-                .await
-                .into_response())
+                .with_fields(fields.controls())
+                .with_errors(errors);
+            Ok(render_new_page(request, form_component).await)
         }
     }
+}
+
+// Pantalla de alta de rol con `form`, vacío o con los datos enviados que no se pudieron guardar.
+async fn render_new_page(request: HttpRequest, form: RoleForm) -> Response {
+    let title = Lc::t("title-admin-role-new", &LOCALES_USER);
+    Page::admin(request)
+        .with_title(title)
+        .with_child(form)
+        .render()
+        .await
+        .into_response()
+}
+
+// Los datos propios de un formulario de rol, `T`, y los valores de los campos de otras extensiones,
+// por su nombre: sólo los nombres con punto (ver `crate::fields`), para no retener ni llevar a la
+// transacción el resto del cuerpo. `None` si el cuerpo no es un formulario válido.
+fn parse_form<T: serde::de::DeserializeOwned>(
+    raw: &web::RawForm,
+) -> Option<(T, HashMap<String, String>)> {
+    let values = serde_qs::from_bytes::<HashMap<String, String>>(&raw.0)
+        .ok()?
+        .into_iter()
+        .filter(|(name, _)| name.contains('.'))
+        .collect();
+    Some((serde_qs::from_bytes(&raw.0).ok()?, values))
+}
+
+// Comprueba los campos de otras extensiones: los mensajes de los que no son válidos o, si no se han
+// podido comprobar, el genérico, como un error de la base de datos al guardar (con el motivo en las
+// trazas), para repintar el formulario sin perder lo enviado.
+async fn check_fields(fields: &mut FormFields<RoleRecord>, record: Option<&RoleRecord>) -> Vec<Lc> {
+    match fields.check(record).await {
+        Ok(errors) => errors,
+        Err(err) => vec![map_auth_error(&AuthError::from(err))],
+    }
+}
+
+// Un error de la base de datos al leer los campos de otras extensiones: no se puede mostrar el rol.
+fn fields_error(request: HttpRequest, err: DbErr) -> ErrorPage {
+    trace::error!("Cannot read the fields of other extensions in a role: {err}");
+    ErrorPage::InternalError(request)
 }
 
 // **< edit_get / edit_post >***********************************************************************
@@ -157,6 +207,13 @@ pub(crate) async fn edit_get(
     if role.locked {
         return Err(ErrorPage::AccessDenied(request));
     }
+    let fields = match FormFields::<RoleRecord>::editable(&request)
+        .load(&RoleRecord::new(id))
+        .await
+    {
+        Ok(fields) => fields,
+        Err(err) => return Err(fields_error(request, err)),
+    };
 
     let form = RoleForm::new()
         .with_mode(RoleFormMode::Edit)
@@ -164,7 +221,8 @@ pub(crate) async fn edit_get(
         .with_machine_name(role.machine_name)
         .with_label(role.label)
         .with_description(role.description.unwrap_or_default())
-        .with_weight(role.weight);
+        .with_weight(role.weight)
+        .with_fields(fields.controls());
     Ok(render_edit_page(request, id, form).await)
 }
 
@@ -177,25 +235,40 @@ pub(crate) struct EditRoleFormData {
     weight: String,
 }
 
-/// POST /admin/user/roles/{id}/edit - Actualiza un rol (rechazado si está bloqueado).
+/// POST /admin/user/roles/{id}/edit - Actualiza un rol (rechazado si está bloqueado), con los
+/// campos de otras extensiones.
+///
+/// Lee el cuerpo en bruto, igual que `new_post`.
 pub(crate) async fn edit_post(
     request: HttpRequest,
     web::Path(id): web::Path<i32>,
-    web::Form(form): web::Form<EditRoleFormData>,
+    raw: web::RawForm,
 ) -> Result<Response, ErrorPage> {
     let acting = acting_user_id(&request)?;
+    let Some((form, values)) = parse_form::<EditRoleFormData>(&raw) else {
+        return Err(ErrorPage::BadRequest(request));
+    };
     let weight: i32 = form.weight.trim().parse().unwrap_or(0);
 
-    let result = role_admin::update_role(
-        id,
-        role_admin::RoleUpdateData {
-            label: &form.label,
-            description: util::non_blank(&form.description),
-            weight,
-        },
-        acting,
-    )
-    .await;
+    let record = RoleRecord::new(id);
+    let mut fields = FormFields::<RoleRecord>::editable(&request).with_values(values);
+    let errors = check_fields(&mut fields, Some(&record)).await;
+    let result = if errors.is_empty() {
+        role_admin::update_role(
+            id,
+            role_admin::RoleUpdateData {
+                label: &form.label,
+                description: util::non_blank(&form.description),
+                weight,
+            },
+            &fields,
+            acting,
+        )
+        .await
+        .map_err(|err| vec![map_auth_error(&err)])
+    } else {
+        Err(errors)
+    };
 
     match result {
         Ok(()) => {
@@ -203,7 +276,7 @@ pub(crate) async fn edit_post(
             let target = cx.route(ADMIN_ROLES_PATH.as_str());
             Ok(Redirect::see_other(target).into_response())
         }
-        Err(err) => {
+        Err(errors) => {
             let machine_name = role_admin::find_role(id)
                 .await
                 .map(|role| role.machine_name)
@@ -215,7 +288,8 @@ pub(crate) async fn edit_post(
                 .with_label(form.label)
                 .with_description(form.description)
                 .with_weight(weight)
-                .with_error(map_auth_error(&err));
+                .with_fields(fields.controls())
+                .with_errors(errors);
             Ok(render_edit_page(request, id, form_component).await)
         }
     }
@@ -255,11 +329,15 @@ pub(crate) async fn view_get(
         Ok(grants) => grants,
         Err(_) => return Err(ErrorPage::InternalError(request)),
     };
+    let extra = match fields::display_columns(&RoleRecord::new(id)).await {
+        Ok(extra) => extra,
+        Err(err) => return Err(fields_error(request, err)),
+    };
     let mut page = Page::admin(request);
 
     let groups = permission_groups(&granted, &bundles, page.context());
     let back_href = page.route(ADMIN_ROLES_PATH.as_str());
-    let details_block = role_view_details(&role, &bundles, page.context_mut()).await;
+    let details_block = role_view_details(&role, &bundles, extra, page.context_mut()).await;
     let empty = Lc::t("empty-role-permissions", &LOCALES_USER);
     let permission_blocks = permission_blocks(&groups, !bundles.is_empty(), empty, page.context());
 
@@ -300,8 +378,14 @@ async fn role_grants(id: i32) -> Result<(Vec<String>, Vec<RoleBundle>), AuthErro
     ))
 }
 
-// Bloque de sólo lectura con los datos del rol y, si tiene, sus bloques de permisos.
-async fn role_view_details(role: &role::Model, bundles: &[RoleBundle], cx: &mut Context) -> Block {
+// Bloque de sólo lectura con los datos del rol, sus bloques de permisos si tiene y las columnas de
+// los campos de otras extensiones (`extra`, con su nombre y su valor).
+async fn role_view_details(
+    role: &role::Model,
+    bundles: &[RoleBundle],
+    extra: Vec<(Lc, Lc)>,
+    cx: &mut Context,
+) -> Block {
     let mut table = Table::new()
         .with_prop(PropsOp::add_classes("user-admin-table"))
         .with_row(
@@ -330,6 +414,9 @@ async fn role_view_details(role: &role::Model, bundles: &[RoleBundle], cx: &mut 
                 .with_cell(Lc::t("field-bundles", &LOCALES_USER))
                 .with_cell(bundle_labels(bundles)),
         );
+    }
+    for (label, value) in extra {
+        table.alter_row(table::Row::new().with_cell(label).with_cell(value));
     }
 
     if role.locked {
@@ -384,7 +471,8 @@ pub(crate) async fn history_get(
     .await
 }
 
-// Nombre visible de una columna del historial de un rol.
+// Nombre visible de una columna del historial de un rol: las suyas, o las de los campos de otras
+// extensiones con el nombre que les den.
 fn history_column_label(column: &str) -> Lc {
     let key = match column {
         "machine_name" => "field-machine-name",
@@ -393,7 +481,10 @@ fn history_column_label(column: &str) -> Lc {
         "weight" => "field-weight",
         "permissions" => "field-permissions",
         "bundles" => "field-bundles",
-        _ => return Lc::n(column.to_owned()),
+        _ => {
+            return fields::column_label::<RoleRecord>(column)
+                .unwrap_or_else(|| Lc::n(column.to_owned()));
+        }
     };
     Lc::t(key, &LOCALES_USER)
 }

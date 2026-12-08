@@ -5,11 +5,13 @@ use std::collections::{HashMap, HashSet};
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
+use crate::actions::RoleRecord;
 use crate::entity::{
     bundle_permission, permission_bundle, role, role_bundle, role_effective_permission,
     role_permission, user_role,
 };
 use crate::error::AuthError;
+use crate::fields::FormFields;
 use crate::service::{
     PageParams, SortField, grants, is_valid_machine_name, known_permission_keys, order,
     validate_label,
@@ -159,10 +161,11 @@ pub(crate) struct NewRoleData<'a> {
     pub weight: i32,
 }
 
-/// Crea un rol, y entrega el alta a los auditores como hecha por `acting_user_id` en su misma
-/// transacción.
+/// Crea un rol con los campos de otras extensiones de `fields` (ya comprobados), y entrega el alta
+/// a los auditores como hecha por `acting_user_id` en su misma transacción.
 pub(crate) async fn create_role(
     data: NewRoleData<'_>,
+    fields: &FormFields<RoleRecord>,
     acting_user_id: i32,
 ) -> Result<i32, AuthError> {
     if !is_valid_machine_name(data.machine_name) {
@@ -190,12 +193,19 @@ pub(crate) async fn create_role(
         created_at: Set(now),
         updated_at: Set(now),
     };
-    let result = transaction_write::<_, _, AuthError>(|txn| {
+    let fields = fields.clone();
+    transaction_write::<_, _, AuthError>(|txn| {
         Box::pin(async move {
-            let role_id = role::Entity::insert(new_role)
-                .exec(txn)
-                .await?
-                .last_insert_id;
+            // Si otra petición ha ocupado el nombre técnico entretanto, lo detecta su índice único.
+            // Sólo el de esta inserción: el de una extensión al guardar sus campos es otro error.
+            let role_id = match role::Entity::insert(new_role).exec(txn).await {
+                Ok(inserted) => inserted.last_insert_id,
+                Err(err) if err.is_unique_violation() => {
+                    return Err(AuthError::RoleMachineNameTaken);
+                }
+                Err(err) => return Err(err.into()),
+            };
+            fields.save(txn, &RoleRecord::new(role_id)).await?;
             let after = RoleState::read(txn, role_id).await?;
             let change = trail::role_change(None, Some(&after));
             trail::deliver(txn, Some(acting_user_id), change).await?;
@@ -203,14 +213,7 @@ pub(crate) async fn create_role(
         })
     })
     .await
-    .map_err(flatten_txn_err);
-    // Si otra petición ha ocupado el nombre técnico entretanto, lo detecta su índice único.
-    match result {
-        Err(AuthError::Database(err)) if err.is_unique_violation() => {
-            Err(AuthError::RoleMachineNameTaken)
-        }
-        result => result,
-    }
+    .map_err(flatten_txn_err)
 }
 
 // **< update_role >********************************************************************************
@@ -221,16 +224,19 @@ pub(crate) struct RoleUpdateData<'a> {
     pub weight: i32,
 }
 
-/// Modifica un rol que no sea de sistema, y entrega lo que cambia a los auditores como hecho por
-/// `acting_user_id` en su misma transacción.
+/// Modifica un rol que no sea de sistema y los campos de otras extensiones de `fields` (ya
+/// comprobados), y entrega lo que cambia a los auditores como hecho por `acting_user_id` en su
+/// misma transacción.
 pub(crate) async fn update_role(
     role_id: i32,
     data: RoleUpdateData<'_>,
+    fields: &FormFields<RoleRecord>,
     acting_user_id: i32,
 ) -> Result<(), AuthError> {
     let label = validate_label(data.label, AuthError::InvalidRoleLabel)?.to_owned();
     let description = data.description.map(str::to_owned);
     let weight = data.weight;
+    let fields = fields.clone();
 
     let now = Utc::now();
     transaction_write::<_, _, AuthError>(|txn| {
@@ -249,6 +255,7 @@ pub(crate) async fn update_role(
             }
             .update(txn)
             .await?;
+            fields.save(txn, &RoleRecord::new(role_id)).await?;
             let after = RoleState::read(txn, role_id).await?;
             let change = trail::role_change(Some(&before), Some(&after));
             trail::deliver(txn, Some(acting_user_id), change).await?;

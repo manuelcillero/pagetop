@@ -20,12 +20,14 @@ pub(crate) enum RoleFormMode {
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub(crate) struct RoleForm {
     mode: RoleFormMode,
-    error: Option<Lc>,
+    errors: Vec<Lc>,
     role_id: Option<i32>,
     machine_name: String,
     label: String,
     description: String,
     weight: i32,
+    // Controles de los campos de otras extensiones (ver `crate::fields`), tras los propios.
+    fields: Vec<Child>,
 }
 
 #[async_trait]
@@ -45,7 +47,7 @@ impl Component for RoleForm {
         if is_new {
             suggest_machine_name(cx, ROLE_FORM_ID);
         }
-        let fields = name_fieldset(
+        let fieldset = name_fieldset(
             is_new,
             self.machine_name(),
             self.label(),
@@ -57,8 +59,9 @@ impl Component for RoleForm {
             .with_id(ROLE_FORM_ID)
             .with_action(action)
             .with_method(form::Method::Post)
-            .with_child(error_banner(self.error().cloned()))
-            .with_child(fields)
+            .with_child(error_banner(self.errors().to_vec()))
+            .with_child(fieldset)
+            .with_child(ChildOp::AddMany(self.fields().to_vec()))
             .with_child(form_actions(
                 Button::save(),
                 cx.route(ADMIN_ROLES_PATH.as_str()),
@@ -77,8 +80,8 @@ impl RoleForm {
         self
     }
 
-    pub(crate) fn with_error(mut self, error: impl Into<Option<Lc>>) -> Self {
-        self.error = error.into();
+    pub(crate) fn with_errors(mut self, errors: Vec<Lc>) -> Self {
+        self.errors = errors;
         self
     }
 
@@ -104,6 +107,11 @@ impl RoleForm {
 
     pub(crate) fn with_weight(mut self, weight: i32) -> Self {
         self.weight = weight;
+        self
+    }
+
+    pub(crate) fn with_fields(mut self, fields: Vec<Child>) -> Self {
+        self.fields = fields;
         self
     }
 }

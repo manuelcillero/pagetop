@@ -690,10 +690,15 @@ svg.icon {
   text-align: center;
 }
 
-// Form errors of pagetop-user, with the palette of Bootstrap's own alerts.
+// Form errors of pagetop-user, with the palette of Bootstrap's own alerts. Several errors come in a
+// list, without its bottom margin inside the alert.
 .user-form-error {
   @extend .alert;
   @extend .alert-danger;
+
+  ul {
+    margin-bottom: 0;
+  }
 }
 
 // Accent colors (`Accent`): every component that takes one adds the same `accent-<color>` class,

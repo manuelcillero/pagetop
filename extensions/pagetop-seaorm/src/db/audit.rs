@@ -112,7 +112,7 @@ use crate::LOCALES_SEAORM;
 use crate::db::*;
 
 mod history_table;
-pub use history_table::HistoryTable;
+pub use history_table::{HistoryTable, display_value};
 
 // Valor que sustituye al de un secreto en los cambios (ver `FieldChange::redacted()`).
 const REDACTED: &str = "[redacted]";

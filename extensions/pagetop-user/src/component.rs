@@ -78,12 +78,25 @@ pub(crate) fn theme_name(theme: Option<&str>) -> table::Cell {
         .into()
 }
 
-// Banner de error de formulario; se renderiza vacío si `error` es `None`. Compartido por los
+// Banner de error de formulario, con un mensaje (`Option<Lc>`) o varios (`Vec<Lc>`), cada uno en
+// una lista si son varios, como hacen Django o Rails; vacío si no hay ninguno. Compartido por los
 // formularios de autenticación y por los de administración.
-pub(crate) fn error_banner(error: Option<Lc>) -> Html {
-    Html::with(move |cx| match &error {
-        Some(e) => html! { div class="user-form-error" role="alert" { (e.clone().using(cx)) } },
-        None => html! {},
+pub(crate) fn error_banner(errors: impl IntoIterator<Item = Lc>) -> Html {
+    let errors: Vec<Lc> = errors.into_iter().collect();
+    Html::with(move |cx| match errors.as_slice() {
+        [] => html! {},
+        [error] => html! {
+            div class="user-form-error" role="alert" { (error.clone().using(cx)) }
+        },
+        errors => html! {
+            div class="user-form-error" role="alert" {
+                ul {
+                    @for error in errors {
+                        li { (error.clone().using(cx)) }
+                    }
+                }
+            }
+        },
     })
 }
 
