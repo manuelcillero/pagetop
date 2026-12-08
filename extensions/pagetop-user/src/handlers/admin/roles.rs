@@ -8,15 +8,18 @@ use pagetop_htmx::prelude::*;
 use crate::ADMIN_ROLES_PATH;
 use crate::LOCALES_USER;
 use crate::actions::RoleRecord;
-use crate::component::admin::{
-    PermissionGroups, RoleForm, RoleFormMode, RolePermissionsForm, RoleTable,
-};
+use crate::component::admin::{RoleForm, RoleFormMode, RolePermissionsForm, RoleTable};
 use crate::config;
 use crate::entity::role;
-use crate::handlers::admin::{acting_user_id, history_button, history_page, map_auth_error};
+use crate::error::AuthError;
+use crate::handlers::admin::{
+    acting_user_id, history_button, history_page, map_auth_error, permission_blocks,
+    permission_groups,
+};
 use crate::permission::UserPermission;
 use crate::role_path;
-use crate::service::role_admin::{self, RolePageParams, RoleSortField};
+use crate::service::role_admin::{self, RoleBundle};
+use crate::service::{PageParams, SortField, bundle_admin};
 use crate::trail;
 
 #[derive(Deserialize)]
@@ -36,8 +39,8 @@ pub(crate) async fn list_get(
     request: HttpRequest,
     web::Query(query): web::Query<RolesQuery>,
 ) -> Result<Response, ErrorPage> {
-    let params = RolePageParams {
-        sort: RoleSortField::from_query(query.sort.as_deref()),
+    let params = PageParams {
+        sort: SortField::from_query(query.sort.as_deref()),
         dir: SortDir::from_query(query.dir.as_deref()),
         page: query.page.unwrap_or(1).max(1),
         per_page: config::SETTINGS.admin.list_page_size,
@@ -238,8 +241,8 @@ async fn render_edit_page(request: HttpRequest, id: i32, form: RoleForm) -> Resp
 
 // **< view_get >***********************************************************************************
 
-/// GET /admin/user/roles/{id}/view - Pantalla de sólo lectura con los datos del rol y todos los
-/// permisos del catálogo, marcando los que tiene concedidos.
+/// GET /admin/user/roles/{id}/view - Pantalla de sólo lectura con los datos del rol, sus bloques de
+/// permisos y sus permisos, cada uno con su origen: propio o de qué bloques le llega.
 pub(crate) async fn view_get(
     request: HttpRequest,
     web::Path(id): web::Path<i32>,
@@ -248,20 +251,22 @@ pub(crate) async fn view_get(
         Ok(role) => role,
         Err(_) => return Err(ErrorPage::NotFound(request)),
     };
-    let selected = match role_admin::role_permission_keys(id).await {
-        Ok(keys) => keys,
+    let (granted, bundles) = match role_grants(id).await {
+        Ok(grants) => grants,
         Err(_) => return Err(ErrorPage::InternalError(request)),
     };
     let mut page = Page::admin(request);
 
-    let groups = build_permission_groups(&selected, page.context());
+    let groups = permission_groups(&granted, &bundles, page.context());
     let back_href = page.route(ADMIN_ROLES_PATH.as_str());
-    let details_block = role_view_details(&role, page.context_mut()).await;
+    let details_block = role_view_details(&role, &bundles, page.context_mut()).await;
+    let empty = Lc::t("empty-role-permissions", &LOCALES_USER);
+    let permission_blocks = permission_blocks(&groups, !bundles.is_empty(), empty, page.context());
 
     let title = Lc::t("title-admin-role-view", &LOCALES_USER);
     let mut page = page.with_title(title).with_child(details_block);
-    for group_block in role_view_permissions(&groups) {
-        page = page.with_child(group_block);
+    for block in permission_blocks {
+        page = page.with_child(block);
     }
     // Lo que aporten otras extensiones a la ficha: su contenido tras los permisos y sus botones en
     // la fila de botones, tras «Historial» y antes de «Volver».
@@ -287,8 +292,16 @@ pub(crate) async fn view_get(
         .into_response())
 }
 
-// Bloque de sólo lectura con los datos del rol.
-async fn role_view_details(role: &role::Model, cx: &mut Context) -> Block {
+// Permisos propios del rol y sus bloques de permisos, con los permisos de cada uno.
+async fn role_grants(id: i32) -> Result<(Vec<String>, Vec<RoleBundle>), AuthError> {
+    Ok((
+        role_admin::role_permission_keys(id).await?,
+        role_admin::role_bundles(id).await?,
+    ))
+}
+
+// Bloque de sólo lectura con los datos del rol y, si tiene, sus bloques de permisos.
+async fn role_view_details(role: &role::Model, bundles: &[RoleBundle], cx: &mut Context) -> Block {
     let mut table = Table::new()
         .with_prop(PropsOp::add_classes("user-admin-table"))
         .with_row(
@@ -311,6 +324,13 @@ async fn role_view_details(role: &role::Model, cx: &mut Context) -> Block {
                 .with_cell(Lc::t("field-weight", &LOCALES_USER))
                 .with_cell(role.weight.to_string()),
         );
+    if !bundles.is_empty() {
+        table.alter_row(
+            table::Row::new()
+                .with_cell(Lc::t("field-bundles", &LOCALES_USER))
+                .with_cell(bundle_labels(bundles)),
+        );
+    }
 
     if role.locked {
         let badge = Badge::warning(Lc::t("badge-system-role", &LOCALES_USER))
@@ -328,33 +348,16 @@ async fn role_view_details(role: &role::Model, cx: &mut Context) -> Block {
         .with_child(table)
 }
 
-// Un bloque por grupo del catálogo con los permisos concedidos al rol; los grupos sin ninguno no se
-// muestran. Si el rol no tiene ningún permiso, un único bloque lo indica.
-fn role_view_permissions(groups: &PermissionGroups) -> Vec<Block> {
-    let blocks: Vec<Block> = groups
-        .iter()
-        .filter(|(_, perms)| perms.iter().any(|(_, _, granted)| *granted))
-        .map(|(group_label, perms)| {
-            let mut table = Table::new().with_prop(PropsOp::add_classes("user-admin-table"));
-            for (_key, label, _) in perms.iter().filter(|(_, _, granted)| *granted) {
-                table = table.with_row(table::Row::new().with_cell(label.clone()));
-            }
-            Block::new()
-                .with_title(group_label.clone())
-                .with_child(table)
-        })
-        .collect();
-
-    if blocks.is_empty() {
-        return vec![
-            Block::new()
-                .with_title(Lc::t("title-admin-permissions", &LOCALES_USER))
-                .with_child(
-                    Table::new().with_empty(Lc::t("empty-role-permissions", &LOCALES_USER)),
-                ),
-        ];
+// Etiquetas de los bloques, separadas por comas.
+fn bundle_labels(bundles: &[RoleBundle]) -> String {
+    let mut text = String::new();
+    for role_bundle in bundles {
+        if !text.is_empty() {
+            text.push_str(", ");
+        }
+        text.push_str(&role_bundle.bundle.label);
     }
-    blocks
+    text
 }
 
 // **< history_get >********************************************************************************
@@ -389,6 +392,7 @@ fn history_column_label(column: &str) -> Lc {
         "description" => "field-description",
         "weight" => "field-weight",
         "permissions" => "field-permissions",
+        "bundles" => "field-bundles",
         _ => return Lc::n(column.to_owned()),
     };
     Lc::t(key, &LOCALES_USER)
@@ -410,8 +414,8 @@ pub(crate) async fn delete_post(
     let result = role_admin::delete_role(id, acting).await;
 
     if request.is_htmx() {
-        let params = RolePageParams {
-            sort: RoleSortField::from_query(query.sort.as_deref()),
+        let params = PageParams {
+            sort: SortField::from_query(query.sort.as_deref()),
             dir: SortDir::from_query(query.dir.as_deref()),
             page: query.page.unwrap_or(1).max(1),
             per_page: config::SETTINGS.admin.list_page_size,
@@ -438,7 +442,7 @@ pub(crate) async fn delete_post(
                     .route(ADMIN_ROLES_PATH.as_str())
                     .alter_param(
                         "sort",
-                        RoleSortField::from_query(query.sort.as_deref()).as_str(),
+                        SortField::from_query(query.sort.as_deref()).as_str(),
                     )
                     .alter_param("dir", SortDir::from_query(query.dir.as_deref()))
                     .alter_param("page", query.page.unwrap_or(1).max(1).to_string())
@@ -452,27 +456,47 @@ pub(crate) async fn delete_post(
 
 // **< permissions_get / permissions_post >*********************************************************
 
-fn build_permission_groups(selected: &[String], cx: &Context) -> PermissionGroups {
-    let registry = PermissionRegistry::global();
-    registry
-        .groups_sorted(cx)
+// Pantalla de los permisos del rol `id`, con los bloques de `bundle_ids` y los permisos propios de
+// `granted` marcados: los guardados o, tras un error, los enviados. Junto a cada permiso, los
+// bloques guardados del rol que lo incluyen.
+async fn render_permissions_page(
+    request: HttpRequest,
+    id: i32,
+    granted: &[String],
+    bundle_ids: &[i32],
+    error: Option<Lc>,
+) -> Result<Response, ErrorPage> {
+    let (Ok(all_bundles), Ok(saved)) = (
+        bundle_admin::all_bundles().await,
+        role_admin::role_bundles(id).await,
+    ) else {
+        return Err(ErrorPage::InternalError(request));
+    };
+    let page = Page::admin(request);
+    let bundles = all_bundles
         .into_iter()
-        .map(|(group, group_label)| {
-            let perms = registry
-                .by_group(group)
-                .map(|permission| {
-                    let key = permission.key();
-                    let checked = selected.iter().any(|k| k.as_str() == key);
-                    (key, permission.label(), checked)
-                })
-                .collect();
-            (group_label.clone(), perms)
-        })
-        .collect()
+        .map(|bundle| (bundle.id, bundle.label, bundle_ids.contains(&bundle.id)))
+        .collect();
+    let groups = permission_groups(granted, &saved, page.context());
+
+    let title = Lc::t("title-admin-role-permissions", &LOCALES_USER);
+    Ok(page
+        .with_title(title)
+        .with_child(
+            RolePermissionsForm::new()
+                .with_role_id(id)
+                .with_bundles(bundles)
+                .with_groups(groups)
+                .with_error(error),
+        )
+        .render()
+        .await
+        .into_response())
 }
 
-/// GET /admin/user/roles/{id}/permissions - Formulario de asignación de permisos de un rol.
-/// Permitido aunque el rol esté bloqueado: los roles de sistema también necesitan permisos.
+/// GET /admin/user/roles/{id}/permissions - Formulario de los bloques de permisos y los permisos
+/// propios de un rol. Permitido aunque el rol esté bloqueado: los roles de sistema también
+/// necesitan permisos.
 pub(crate) async fn permissions_get(
     request: HttpRequest,
     web::Path(id): web::Path<i32>,
@@ -482,34 +506,27 @@ pub(crate) async fn permissions_get(
     if role_admin::find_role(id).await.is_err() {
         return Err(ErrorPage::NotFound(request));
     }
-    let selected = match role_admin::role_permission_keys(id).await {
-        Ok(keys) => keys,
+    let (granted, bundles) = match role_grants(id).await {
+        Ok(grants) => grants,
         Err(_) => return Err(ErrorPage::InternalError(request)),
     };
-    let page = Page::admin(request);
-
-    let groups = build_permission_groups(&selected, page.context());
-
-    let title = Lc::t("title-admin-role-permissions", &LOCALES_USER);
-    Ok(page
-        .with_title(title)
-        .with_child(
-            RolePermissionsForm::new()
-                .with_role_id(id)
-                .with_groups(groups),
-        )
-        .render()
-        .await
-        .into_response())
+    let bundle_ids: Vec<i32> = bundles
+        .iter()
+        .map(|role_bundle| role_bundle.bundle.id)
+        .collect();
+    render_permissions_page(request, id, &granted, &bundle_ids, None).await
 }
 
 #[derive(Deserialize)]
 pub(crate) struct RolePermissionsFormData {
     #[serde(default)]
     permission_keys: Vec<String>,
+    #[serde(default)]
+    bundle_ids: Vec<i32>,
 }
 
-/// POST /admin/user/roles/{id}/permissions - Reemplaza el conjunto de permisos de un rol.
+/// POST /admin/user/roles/{id}/permissions - Reemplaza los bloques de permisos y los permisos
+/// propios de un rol.
 ///
 /// Usa `web::RawForm` + `serde_qs` en lugar de `web::Form` (basado en `serde_urlencoded`, que no
 /// deserializa claves repetidas como `permission_keys=a&permission_keys=b` en un `Vec<T>`).
@@ -525,27 +542,18 @@ pub(crate) async fn permissions_post(
     };
 
     let acting = acting_user_id(&request)?;
-    match role_admin::set_role_permissions(id, &form.permission_keys, acting).await {
+    let result =
+        role_admin::set_role_permissions(id, &form.permission_keys, &form.bundle_ids, acting).await;
+    match result {
         Ok(()) => {
             let cx = Context::admin(request);
             let target = cx.route(ADMIN_ROLES_PATH.as_str());
             Ok(Redirect::see_other(target).into_response())
         }
         Err(err) => {
-            let page = Page::admin(request);
-
-            let groups = build_permission_groups(&form.permission_keys, page.context());
-            let form_component = RolePermissionsForm::new()
-                .with_role_id(id)
-                .with_groups(groups)
-                .with_error(map_auth_error(&err));
-            let title = Lc::t("title-admin-role-permissions", &LOCALES_USER);
-            Ok(page
-                .with_title(title)
-                .with_child(form_component)
-                .render()
+            let error = Some(map_auth_error(&err));
+            render_permissions_page(request, id, &form.permission_keys, &form.bundle_ids, error)
                 .await
-                .into_response())
         }
     }
 }

@@ -183,28 +183,39 @@ title-admin-role-edit        = Editar rol
 title-admin-role-view        = Ver rol
 title-admin-role-permissions = Permisos del rol
 title-admin-role-history     = Historial de { $name }
+title-admin-bundles          = Bloques de permisos
+title-admin-bundle-new       = Nuevo bloque de permisos
+title-admin-bundle-edit      = Editar bloque de permisos
+title-admin-bundle-view      = Ver bloque de permisos
+title-admin-bundle-history   = Historial de { $name }
 title-admin-permissions      = Permisos
 title-user-details           = Datos del usuario
 title-role-details           = Datos del rol
+title-bundle-details         = Datos del bloque
 
 # **< Administración: descripciones de página >**
 
 description-admin-users       = Gestiona las cuentas de usuario y su acceso.
 description-admin-roles       = Gestiona los roles y sus permisos.
+description-admin-bundles     = Agrupa permisos para incluirlos en varios roles a la vez.
 description-admin-permissions = Consulta el catálogo de permisos por extensión.
 
 # **< Administración: columnas de tabla >**
 
-col-username     = Usuario
-col-email        = Email
-col-display-name = Nombre visible
-col-roles        = Roles
-col-status       = Estado
-col-actions      = Acciones
-col-machine-name = Nombre técnico
-col-label        = Etiqueta
-col-type         = Tipo
-col-users-count  = Usuarios
+col-username          = Usuario
+col-email             = Email
+col-display-name      = Nombre visible
+col-roles             = Roles
+col-status            = Estado
+col-actions           = Acciones
+col-machine-name      = Nombre técnico
+col-label             = Etiqueta
+col-type              = Tipo
+col-users-count       = Usuarios
+col-permissions-count = Permisos
+col-roles-count       = Roles
+col-permission        = Permiso
+col-origin            = Origen
 
 # **< Administración: etiquetas de campos >**
 
@@ -226,6 +237,10 @@ field-description           = Descripción
 field-weight                = Peso
 field-roles                 = Roles
 field-permissions           = Permisos
+field-bundles               = Bloques de permisos
+field-included-in           = Incluido en
+value-permission-own        = Propio
+value-permission-in-bundles = { $permission } - también en: { $bundles }
 field-email-verified        = Email verificado
 field-is-admin              = Administrador (acceso total)
 field-search-users          = Buscar por usuario, email o nombre...
@@ -262,10 +277,32 @@ help-admin-roles =
     Esta cuenta es de administrador y tiene todos los permisos. Estos roles se aplicarán si deja de
     serlo.
 
+help-role-bundles =
+    Los permisos de cada bloque se suman a los propios del rol, y un cambio en el bloque llega a
+    todos los roles que lo incluyen.
+
+bundle-reach-none = Este bloque no está incluido en ningún rol.
+bundle-reach =
+    Incluido en { $roles ->
+        [one] un rol
+       *[other] { $roles } roles
+    }, con { $users ->
+        [one] un usuario
+       *[other] { $users } usuarios
+    }. Los cambios en sus permisos les llegan al guardar.
+bundle-reach-all =
+    Incluido en { $roles ->
+        [one] el rol «Autenticado»
+       *[other] { $roles } roles, entre ellos «Autenticado»
+    }: llega a todas las cuentas. Los cambios en sus permisos les llegan al guardar.
+bundle-reach-anonymous =
+    También llega a quien no ha iniciado sesión, porque lo incluye «Anónimo».
+
 # **< Administración: botones y enlaces >**
 
 btn-create-user          = Nuevo usuario
 btn-create-role          = Nuevo rol
+btn-create-bundle        = Nuevo bloque
 btn-manage-permissions   = Gestionar permisos
 btn-reset-password       = Restablecer contraseña
 btn-block                = Bloquear
@@ -281,6 +318,7 @@ btn-history              = Historial
 # **< Administración: confirmaciones y distintivos >**
 
 confirm-delete-role        = ¿Eliminar el rol «{ $name }»? Esta acción no se puede deshacer.
+confirm-delete-bundle      = ¿Eliminar el bloque «{ $name }»? Esta acción no se puede deshacer.
 confirm-block-title        = Bloquear la cuenta
 confirm-block-account      = ¿Bloquear la cuenta «{ $name }»? Se cerrarán sus sesiones y no podrá iniciar sesión hasta que se active de nuevo.
 confirm-grant-admin-title  = Conceder acceso total
@@ -293,6 +331,8 @@ badge-no-permissions       = Sin permisos
 empty-users-list           = No se han encontrado usuarios.
 empty-roles-list           = No se han encontrado roles.
 empty-role-permissions     = Este rol no tiene permisos.
+empty-bundles-list         = No se han encontrado bloques de permisos.
+empty-bundle-permissions   = Este bloque no tiene permisos.
 
 # **< Administración: mensajes de error >**
 
@@ -302,6 +342,10 @@ error-invalid-machine-name         = El nombre técnico sólo admite minúsculas
 error-invalid-role-label           = La etiqueta no puede quedar vacía ni superar { $n } caracteres.
 error-role-locked                  = Este rol es de sistema y no se puede modificar.
 error-role-in-use                  = Este rol tiene usuarios asignados y no se puede eliminar.
+error-bundle-not-found             = Bloque de permisos no encontrado.
+error-bundle-machine-name-taken    = Este nombre técnico ya está en uso.
+error-invalid-bundle-label         = La etiqueta no puede quedar vacía ni superar { $n } caracteres.
+error-bundle-in-use                = Este bloque está incluido en algún rol y no se puede eliminar.
 error-last-administrator           = No se puede quitar al último administrador.
 error-cannot-block-self            = No puedes bloquear tu propia cuenta.
 error-cannot-modify-own-admin-flag = No puedes conceder ni revocar tu propio acceso total.

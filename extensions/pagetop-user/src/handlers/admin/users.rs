@@ -107,11 +107,7 @@ fn search_filter(current_query: Option<String>) -> ListFilter {
 
 // Roles asignables desde la UI de usuarios: todos salvo los de sistema, que nunca se asignan.
 async fn available_roles(selected: &[i32]) -> Result<Vec<(i32, String, bool)>, AuthError> {
-    let items = role_admin::list_roles(&role_admin::RoleListParams {
-        sort: role_admin::RoleSortField::Weight,
-        dir: SortDir::Asc,
-    })
-    .await?;
+    let items = role_admin::list_roles().await?;
     Ok(items
         .into_iter()
         .filter(|r| !crate::is_system_role(r.id))

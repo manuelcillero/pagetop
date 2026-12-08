@@ -14,6 +14,7 @@ use crate::permission::UserPermission;
 use crate::provider::{
     self, AuthProvider, LoginAttempt, LoginVia, ProviderOutcome, ReauthOutcome, Source, UserRef,
 };
+use crate::service::grants;
 use crate::service::user_admin::{
     ensure_email_available, ensure_username_available, find_user, taken_on_conflict,
 };
@@ -1106,9 +1107,11 @@ async fn do_seed(username: Username, email: Email) {
     });
     // En una sola transacción: si falla, no queda ningún usuario y el siguiente arranque lo vuelve
     // a intentar. Los permisos que el rol ya tenga (una base de datos que se ha quedado sin
-    // usuarios) no la hacen fallar.
+    // usuarios) no la hacen fallar. Como cualquier otro cambio de permisos, toma antes el bloqueo
+    // común y recalcula los permisos efectivos del rol.
     let result = transaction_write::<_, _, DbErr>(|txn| {
         Box::pin(async move {
+            grants::lock(txn).await?;
             user::Entity::insert(new_admin).exec(txn).await?;
             // `do_nothing()` genera en MySQL un SQL no válido (`ON DUPLICATE KEY IGNORE`);
             // `do_nothing_on()` es igual en el resto de motores.
@@ -1123,6 +1126,7 @@ async fn do_seed(username: Username, email: Email) {
                 )
                 .exec_without_returning(txn)
                 .await?;
+            grants::recompute(txn, &[crate::AUTHENTICATED_ROLE_ID]).await?;
             Ok(())
         })
     })

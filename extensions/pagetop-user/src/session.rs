@@ -15,7 +15,7 @@ use serde_json::{Map, Value};
 use crate::ANONYMOUS_ROLE_ID;
 use crate::account::{self, Account, PermissionSet, UserStatus};
 use crate::config;
-use crate::entity::{role_permission, session, user};
+use crate::entity::{role_effective_permission, session, user};
 use crate::error::AuthError;
 
 // **< Generación de session ID >*******************************************************************
@@ -120,15 +120,16 @@ pub(crate) async fn load_user_from_session(
     }
 
     // Un administrador tiene todos los permisos (ver `Account::has_permission`): no se cargan.
-    // Si no, se leen en una sola consulta los de sus roles (ver `account::in_account_roles()`).
+    // Si no, se leen en una sola consulta los de sus roles (ver `account::in_account_roles()`), ya
+    // con los de sus bloques (ver `service::grants`).
     let permissions = if user_model.is_admin {
         PermissionSet::default()
     } else {
-        let keys = role_permission::Entity::find()
+        let keys = role_effective_permission::Entity::find()
             .select_only()
-            .column(role_permission::Column::PermissionKey)
+            .column(role_effective_permission::Column::PermissionKey)
             .filter(account::in_account_roles(
-                role_permission::Column::RoleId,
+                role_effective_permission::Column::RoleId,
                 sess.user_id,
             ))
             .into_tuple::<String>()
@@ -427,10 +428,10 @@ pub(crate) async fn anonymous_permissions() -> Arc<PermissionSet> {
         cache.generation
     };
 
-    let keys = role_permission::Entity::find()
+    let keys = role_effective_permission::Entity::find()
         .select_only()
-        .column(role_permission::Column::PermissionKey)
-        .filter(role_permission::Column::RoleId.eq(ANONYMOUS_ROLE_ID))
+        .column(role_effective_permission::Column::PermissionKey)
+        .filter(role_effective_permission::Column::RoleId.eq(ANONYMOUS_ROLE_ID))
         .into_tuple::<String>()
         .all(dbconn())
         .await;
@@ -450,7 +451,8 @@ pub(crate) async fn anonymous_permissions() -> Arc<PermissionSet> {
 }
 
 /// Descarta los permisos de "anonymous" guardados en memoria, para que la siguiente petición sin
-/// sesión los vuelva a leer. Se llama al cambiar los permisos de ese rol.
+/// sesión los vuelva a leer. Se llama al cambiar los permisos de ese rol, también los de un bloque
+/// que incluye.
 pub(crate) fn invalidate_anonymous_permissions() {
     let mut cache = ANONYMOUS_CACHE.write().unwrap();
     cache.generation = cache.generation.wrapping_add(1);

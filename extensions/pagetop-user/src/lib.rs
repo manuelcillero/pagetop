@@ -23,7 +23,7 @@ configurables, basadas en HTML, CSS y JavaScript.
 Añade cuentas de usuario a una aplicación PageTop proporcionando registro, inicio de sesión con
 sesiones en la base de datos, perfil propio, recuperación de contraseña y verificación del email por
 correo, además de control de acceso con roles y permisos. Incluye las páginas de administración de
-usuarios, roles y permisos en el panel de administración del núcleo.
+usuarios, roles, bloques de permisos y permisos en el panel de administración del núcleo.
 
 ## Guía rápida
 
@@ -106,6 +106,7 @@ async fn dashboard(request: HttpRequest) -> Result<Markup, ErrorPage> {
 | `/user/password/reset`    | Recuperación de la contraseña por correo.                    |
 | `/admin/user/users`       | Administración de usuarios: alta, edición, roles, bloqueo... |
 | `/admin/user/roles`       | Administración de roles y de sus permisos.                   |
+| `/admin/user/bundles`     | Bloques de permisos, para incluirlos en los roles.           |
 | `/admin/user/permissions` | Catálogo de los permisos que declaran las extensiones.       |
 
 ## Nombres de usuario y email
@@ -205,13 +206,15 @@ ninguna. Detrás de un *proxy* inverso, los límites por IP requieren configurar
 
 ## Auditoría
 
-Si la aplicación declara un auditor (ver [`pagetop_seaorm::db::audit`]), cada cambio de una cuenta o
-de un rol le llega dentro de la transacción que lo escribe, con quién lo hizo: si el auditor falla,
-el cambio se deshace. De una cuenta se entregan su alta, sus datos, su estado (bloquearla es una
-desactivación, y volver a activarla, una reactivación), el acceso total, sus roles (por su nombre
-técnico) y sus vínculos con proveedores de autenticación; de su contraseña, sólo si la tiene y si
-cambia, nunca su *hash*. De un rol, sus datos y sus permisos. Los inicios de sesión, las sesiones,
-los enlaces de un solo uso y el recuento de intentos no son cambios de la cuenta y no se entregan.
+Si la aplicación declara un auditor (ver [`pagetop_seaorm::db::audit`]), cada cambio de una cuenta,
+de un rol o de un bloque de permisos le llega dentro de la transacción que lo escribe, con quién lo
+hizo: si el auditor falla, el cambio se deshace. De una cuenta se entregan su alta, sus datos, su
+estado (bloquearla es una desactivación, y volver a activarla, una reactivación), el acceso total,
+sus roles (por su nombre técnico) y sus vínculos con proveedores de autenticación; de su contraseña,
+sólo si la tiene y si cambia, nunca su *hash*. De un rol, sus datos, sus permisos y sus bloques de
+permisos (por su nombre técnico); de un bloque, sus datos y sus permisos. Los inicios de sesión, las
+sesiones, los enlaces de un solo uso y el recuento de intentos no son cambios de la cuenta y no se
+entregan.
 
 Lo que hace un administrador queda a su nombre; lo que hace la propia cuenta (registrarse, su
 perfil, su contraseña, un enlace que confirma), al de la cuenta; y lo que trae un proveedor de
@@ -219,8 +222,23 @@ autenticación, al del sistema (sin usuario), salvo desvincular una cuenta o dev
 proveedor, que decide un administrador. El primer administrador, el de `[user.seed]`, no se entrega:
 se crea al arrancar, cuando la pista de auditoría de la aplicación puede no existir todavía.
 
-Con una fuente del historial declarada, la ficha de cada cuenta y de cada rol en el panel lleva el
-botón «Historial».
+Con una fuente del historial declarada, la ficha de cada cuenta, de cada rol y de cada bloque en el
+panel lleva el botón «Historial».
+
+## Bloques de permisos
+
+Un bloque de permisos agrupa los que suelen concederse juntos («Gestión de pedidos», «Consulta de
+informes»), para incluirlo en varios roles en lugar de marcar en cada uno los mismos permisos. Un
+rol tiene sus propios permisos y los de los bloques que incluye, y a los usuarios sólo se les
+asignan roles; un bloque no incluye otros bloques. Cambiar los permisos de un bloque cambia los de
+todos los roles que lo incluyen: su página avisa de a cuántos roles y usuarios alcanza, y sólo se
+borra si ningún rol lo incluye. Si un rol incluye bloques, su ficha dice de dónde viene cada uno de
+sus permisos.
+
+Los bloques se gestionan en `/admin/user/bundles` con `user:admin_permissions`, el mismo permiso que
+pide incluir uno en un rol (además de `user:admin_roles`). Los permisos de cada rol, por una vía o
+por otra, se calculan al guardar, así que comprobarlos en cada petición cuesta lo mismo que sin
+bloques.
 
 ## Roles de una cuenta
 
@@ -396,6 +414,9 @@ static ADMIN_USERS_PATH: LazyLock<String> = LazyLock::new(|| admin_path(ADMIN_US
 // Listado, alta, edición, eliminación, asignación de permisos e historial de roles.
 const ADMIN_ROLES: &str = "user/roles";
 static ADMIN_ROLES_PATH: LazyLock<String> = LazyLock::new(|| admin_path(ADMIN_ROLES));
+// Listado, alta, edición, eliminación e historial de bloques de permisos.
+const ADMIN_BUNDLES: &str = "user/bundles";
+static ADMIN_BUNDLES_PATH: LazyLock<String> = LazyLock::new(|| admin_path(ADMIN_BUNDLES));
 // Catálogo de permisos registrados, agrupado por extensión (sólo lectura).
 const ADMIN_PERMISSIONS: &str = "user/permissions";
 
@@ -414,11 +435,18 @@ fn role_path(id: i32, tail: &str) -> String {
     util::join!(ADMIN_ROLES_PATH.as_str(), "/", id.to_string(), "/", tail)
 }
 
+// Ruta de una acción sobre el bloque de permisos `id`: `{ADMIN_BUNDLES_PATH}/{id}/{tail}`.
+fn bundle_path(id: i32, tail: &str) -> String {
+    util::join!(ADMIN_BUNDLES_PATH.as_str(), "/", id.to_string(), "/", tail)
+}
+
 // **< Páginas del panel de administración >********************************************************
 
-// Declara las páginas de usuarios, roles y permisos en el panel de administración, bajo la sección
-// integrada "people". Las rutas y sus handlers ya están registrados en `configure_router()`; esta
-// declaración sólo aporta el metadato (título, sección, permiso) para que aparezcan en el panel.
+// Declara las páginas de usuarios, roles, bloques de permisos y permisos en el panel de
+// administración, bajo la sección integrada "people". Las rutas y sus handlers ya están
+// registrados en `configure_router()`; esta declaración sólo aporta el metadato (título, sección,
+// permiso) para que aparezcan en el panel. Los bloques exigen el permiso de administrar permisos:
+// incluir uno en un rol o cambiar los suyos concede permisos.
 fn declare_admin_pages(bag: &mut AdminPageBag) {
     bag.add(
         AdminPage::new(
@@ -440,6 +468,17 @@ fn declare_admin_pages(bag: &mut AdminPageBag) {
         .with_description(Lc::t("description-admin-roles", &LOCALES_USER))
         .with_weight(10)
         .with_icon(Icon::with(icon::Core::Shield)),
+    );
+    bag.add(
+        AdminPage::new(
+            ADMIN_BUNDLES,
+            "people",
+            Lc::t("title-admin-bundles", &LOCALES_USER),
+            &permission::UserPermission::AdminPermissions,
+        )
+        .with_description(Lc::t("description-admin-bundles", &LOCALES_USER))
+        .with_weight(15)
+        .with_icon(Icon::with(icon::Core::Layers)),
     );
     bag.add(
         AdminPage::new(
@@ -515,7 +554,7 @@ impl Extension for User {
             action::auth::AnonymousDenied::new(handlers::account::offer_login),
             // Registra los permisos propios de la extensión.
             action::auth::DeclarePermissions::new(permission::declare_builtin_permissions),
-            // Declara las páginas de usuarios, roles y permisos en el panel de administración.
+            // Declara las páginas de usuarios, roles, bloques y permisos en el panel.
             action::admin::DeclareAdminPages::new(declare_admin_pages),
             // Declara las vistas previas de los correos de recuperación y verificación.
             pagetop_mail::DeclareMailPreviews::new(mail::declare_previews),
@@ -531,6 +570,10 @@ impl Extension for User {
             m20260629_000005_create_sessions,
             m20260629_000006_create_user_tokens,
             m20261111_000007_create_user_identities,
+            m20261207_000008_create_permission_bundles,
+            m20261207_000009_create_bundle_permissions,
+            m20261207_000010_create_role_bundles,
+            m20261207_000011_create_role_effective_permissions,
         )?;
         provider::initialize()?;
         // Los permisos de "anonymous" en memoria sobreviven a una nueva preparación en el mismo
@@ -663,6 +706,32 @@ impl Extension for User {
                 &format!("{ADMIN_ROLES}/{{id}}/permissions"),
                 web::get(handlers::admin::roles::permissions_get)
                     .post(handlers::admin::roles::permissions_post),
+            )
+            .admin_route(
+                ADMIN_BUNDLES,
+                web::remember_query(web::get(handlers::admin::bundles::list_get)),
+            )
+            .admin_route(
+                &format!("{ADMIN_BUNDLES}/new"),
+                web::get(handlers::admin::bundles::new_get)
+                    .post(handlers::admin::bundles::new_post),
+            )
+            .admin_route(
+                &format!("{ADMIN_BUNDLES}/{{id}}/edit"),
+                web::get(handlers::admin::bundles::edit_get)
+                    .post(handlers::admin::bundles::edit_post),
+            )
+            .admin_route(
+                &format!("{ADMIN_BUNDLES}/{{id}}/view"),
+                web::get(handlers::admin::bundles::view_get),
+            )
+            .admin_route(
+                &format!("{ADMIN_BUNDLES}/{{id}}/history"),
+                web::get(handlers::admin::bundles::history_get),
+            )
+            .admin_route(
+                &format!("{ADMIN_BUNDLES}/{{id}}/delete"),
+                web::post(handlers::admin::bundles::delete_post),
             )
             .admin_route(
                 ADMIN_PERMISSIONS,

@@ -1,10 +1,11 @@
-//! Handlers HTTP para el mantenimiento de usuarios, roles y permisos.
+//! Handlers HTTP para el mantenimiento de usuarios, roles, bloques de permisos y permisos.
 //!
-//! Las páginas de usuarios, roles y permisos se declaran en el panel de administración (ver
-//! `declare_admin_pages()`), y sus rutas exigen el permiso de su página, que PageTop comprueba
-//! antes de llegar al handler. Los handlers sólo comprueban los permisos más concretos (bloquear
-//! cuentas, asignar permisos a un rol).
+//! Las páginas de usuarios, roles, bloques de permisos y permisos se declaran en el panel de
+//! administración (ver `declare_admin_pages()`), y sus rutas exigen el permiso de su página, que
+//! PageTop comprueba antes de llegar al handler. Los handlers sólo comprueban los permisos más
+//! concretos (bloquear cuentas, asignar permisos a un rol).
 
+pub(crate) mod bundles;
 pub(crate) mod permissions;
 pub(crate) mod roles;
 pub(crate) mod users;
@@ -14,8 +15,10 @@ use pagetop_seaorm::db::*;
 
 use crate::LOCALES_USER;
 use crate::account::Account;
+use crate::component::admin::{PermissionGroups, PermissionItem};
 use crate::error::AuthError;
-use crate::service::role_admin::ROLE_MACHINE_NAME_MAX_CHARS;
+use crate::service::MACHINE_NAME_MAX_CHARS;
+use crate::service::role_admin::RoleBundle;
 
 // Cuenta de quien hace la petición, para auditar lo que cambia. Las rutas del panel sólo llegan a
 // sus handlers con sesión, así que sin ella se deniega el acceso.
@@ -67,6 +70,101 @@ pub(crate) async fn history_page(
         .into_response())
 }
 
+// Catálogo de permisos agrupado, con los de `granted` concedidos y, en cada permiso, las etiquetas
+// de los bloques de `bundles` que lo incluyen (los de un rol; ninguno en un bloque).
+pub(crate) fn permission_groups(
+    granted: &[String],
+    bundles: &[RoleBundle],
+    cx: &Context,
+) -> PermissionGroups {
+    let registry = PermissionRegistry::global();
+    registry
+        .groups_sorted(cx)
+        .into_iter()
+        .map(|(group, group_label)| {
+            let permissions = registry
+                .by_group(group)
+                .map(|permission| {
+                    let key = permission.key();
+                    let includes = |keys: &[String]| keys.iter().any(|k| k.as_str() == key);
+                    PermissionItem {
+                        granted: includes(granted),
+                        bundles: bundles
+                            .iter()
+                            .filter(|role_bundle| includes(&role_bundle.permission_keys))
+                            .map(|role_bundle| role_bundle.bundle.label.clone())
+                            .collect(),
+                        label: permission.label(),
+                        key,
+                    }
+                })
+                .collect();
+            (group_label.clone(), permissions)
+        })
+        .collect()
+}
+
+// Un bloque por grupo del catálogo con los permisos que se tienen, sin los grupos que no tienen
+// ninguno, o un único bloque con `empty` si no hay ninguno. Con `origin`, cada permiso dice de
+// dónde le llega al rol: si es propio y qué bloques lo incluyen.
+pub(crate) fn permission_blocks(
+    groups: &PermissionGroups,
+    origin: bool,
+    empty: Lc,
+    cx: &Context,
+) -> Vec<Block> {
+    let own = Lc::t("value-permission-own", &LOCALES_USER)
+        .lookup(cx)
+        .unwrap_or_default();
+    let blocks: Vec<Block> = groups
+        .iter()
+        .filter_map(|(group_label, permissions)| {
+            let mut table = Table::new().with_prop(PropsOp::add_classes("user-admin-table"));
+            if origin {
+                table = table
+                    .with_column(Lc::t("col-permission", &LOCALES_USER))
+                    .with_column(Lc::t("col-origin", &LOCALES_USER));
+            }
+            let mut any = false;
+            for permission in permissions {
+                if !permission.granted && permission.bundles.is_empty() {
+                    continue;
+                }
+                any = true;
+                let mut row = table::Row::new().with_cell(permission.label.clone());
+                if origin {
+                    let mut text = String::new();
+                    if permission.granted {
+                        text.push_str(&own);
+                    }
+                    for bundle in &permission.bundles {
+                        if !text.is_empty() {
+                            text.push_str(", ");
+                        }
+                        text.push_str(bundle);
+                    }
+                    row = row.with_cell(text);
+                }
+                table = table.with_row(row);
+            }
+            any.then(|| {
+                Block::new()
+                    .with_title(group_label.clone())
+                    .with_child(table)
+            })
+        })
+        .collect();
+
+    if blocks.is_empty() {
+        return vec![
+            Block::new()
+                .with_title(Lc::t("title-admin-permissions", &LOCALES_USER))
+                .with_child(Table::new().with_empty(empty)),
+        ];
+    }
+    blocks
+}
+
 // Traduce un `AuthError` a su clave Lc, para mostrarlo en el formulario que falló. Cubre tanto
 // los errores de autenticación existentes como los nuevos de administración.
 pub(crate) fn map_auth_error(err: &AuthError) -> Lc {
@@ -95,12 +193,20 @@ pub(crate) fn map_auth_error(err: &AuthError) -> Lc {
         AuthError::RoleNotFound => Lc::t("error-role-not-found", &LOCALES_USER),
         AuthError::RoleMachineNameTaken => Lc::t("error-role-machine-name-taken", &LOCALES_USER),
         AuthError::InvalidMachineName => Lc::t("error-invalid-machine-name", &LOCALES_USER)
-            .with_number("n", u32::from(ROLE_MACHINE_NAME_MAX_CHARS)),
+            .with_number("n", u32::from(MACHINE_NAME_MAX_CHARS)),
         AuthError::InvalidRoleLabel(n) => {
             Lc::t("error-invalid-role-label", &LOCALES_USER).with_arg("n", n.to_string())
         }
         AuthError::RoleLocked => Lc::t("error-role-locked", &LOCALES_USER),
         AuthError::RoleInUse => Lc::t("error-role-in-use", &LOCALES_USER),
+        AuthError::BundleNotFound => Lc::t("error-bundle-not-found", &LOCALES_USER),
+        AuthError::BundleMachineNameTaken => {
+            Lc::t("error-bundle-machine-name-taken", &LOCALES_USER)
+        }
+        AuthError::InvalidBundleLabel(n) => {
+            Lc::t("error-invalid-bundle-label", &LOCALES_USER).with_arg("n", n.to_string())
+        }
+        AuthError::BundleInUse => Lc::t("error-bundle-in-use", &LOCALES_USER),
         AuthError::LastAdministrator => Lc::t("error-last-administrator", &LOCALES_USER),
         AuthError::CannotBlockSelf => Lc::t("error-cannot-block-self", &LOCALES_USER),
         AuthError::CannotModifyOwnAdminFlag => {

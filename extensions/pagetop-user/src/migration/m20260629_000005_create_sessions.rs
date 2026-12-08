@@ -13,8 +13,9 @@ impl MigrationTrait for Migration {
                     // sid: 64 chars hex (32 bytes aleatorios)
                     .col(char_len(Sessions::Sid, 64).primary_key())
                     .col(integer(Sessions::UserId))
-                    // Datos que guardan otras extensiones, en JSON (`session::set_value()`).
-                    .col(text(Sessions::Data).default("{}"))
+                    // Datos que guardan otras extensiones, en JSON (`session::set_value()`). Sin
+                    // valor por defecto, que MySQL no admite en `TEXT`: el alta lo pone a `{}`.
+                    .col(text(Sessions::Data))
                     // Iniciada con "recordarme": determina el tiempo de inactividad permitido.
                     .col(boolean(Sessions::Remember).default(false))
                     .col(timestamp_null(Sessions::LastActivityAt))

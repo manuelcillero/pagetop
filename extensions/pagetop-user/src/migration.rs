@@ -7,3 +7,7 @@ pub mod m20260629_000004_create_role_permissions;
 pub mod m20260629_000005_create_sessions;
 pub mod m20260629_000006_create_user_tokens;
 pub mod m20261111_000007_create_user_identities;
+pub mod m20261207_000008_create_permission_bundles;
+pub mod m20261207_000009_create_bundle_permissions;
+pub mod m20261207_000010_create_role_bundles;
+pub mod m20261207_000011_create_role_effective_permissions;

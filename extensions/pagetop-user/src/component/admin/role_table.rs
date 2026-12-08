@@ -8,12 +8,13 @@ use crate::ADMIN_ROLES_PATH;
 use crate::LOCALES_USER;
 use crate::permission::UserPermission;
 use crate::role_path;
-use crate::service::role_admin::{RoleListItem, RoleSortField};
+use crate::service::SortField;
+use crate::service::role_admin::RoleListItem;
 
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub(crate) struct RoleTable {
     items: Vec<RoleListItem>,
-    sort: RoleSortField,
+    sort: SortField,
     dir: SortDir,
     page: u64,
     per_page: u64,
@@ -39,8 +40,8 @@ impl Component for RoleTable {
 
         let mut table = Table::new()
             .with_prop(PropsOp::add_classes("user-admin-table"))
-            .with_column(self.sort_column(cx, RoleSortField::MachineName, "col-machine-name"))
-            .with_column(self.sort_column(cx, RoleSortField::Label, "col-label"))
+            .with_column(self.sort_column(cx, SortField::MachineName, "col-machine-name"))
+            .with_column(self.sort_column(cx, SortField::Label, "col-label"))
             .with_column(Lc::t("col-type", &LOCALES_USER))
             .with_column(Lc::t("col-users-count", &LOCALES_USER))
             .with_column(Lc::t("col-actions", &LOCALES_USER))
@@ -114,7 +115,7 @@ impl RoleTable {
         self
     }
 
-    pub(crate) fn with_sort(mut self, sort: RoleSortField) -> Self {
+    pub(crate) fn with_sort(mut self, sort: SortField) -> Self {
         self.sort = sort;
         self
     }
@@ -145,7 +146,7 @@ impl RoleTable {
     fn sort_column(
         &self,
         cx: &Context,
-        field: RoleSortField,
+        field: SortField,
         label_key: &'static str,
     ) -> table::Column {
         let is_active = *self.sort() == field;
@@ -185,7 +186,7 @@ fn label_cell(role: &RoleListItem) -> Html {
 // marcado se genere cuando `Table` renderice la celda, no al construir la fila.
 async fn actions_cell(
     role: &RoleListItem,
-    sort: RoleSortField,
+    sort: SortField,
     dir: SortDir,
     page: u64,
     cx: &mut Context,

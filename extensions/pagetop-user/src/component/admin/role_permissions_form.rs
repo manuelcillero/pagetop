@@ -1,20 +1,22 @@
-//! Formulario de asignación de permisos a un rol, agrupados por categoría. Reemplaza siempre el
-//! conjunto completo. Permitido incluso en roles bloqueados (`locked`): los roles de sistema
-//! también necesitan permisos gestionables.
+//! Formulario de los permisos de un rol: sus bloques de permisos y sus permisos propios, agrupados
+//! por categoría. Reemplaza siempre los dos conjuntos completos. Permitido incluso en roles
+//! bloqueados (`locked`): los roles de sistema también necesitan permisos gestionables.
 
 use pagetop::prelude::*;
 
 use crate::ADMIN_ROLES_PATH;
-use crate::component::form_actions;
+use crate::LOCALES_USER;
 use crate::role_path;
 
-use crate::component::admin::PermissionGroups;
-use crate::component::error_banner;
+use crate::component::admin::{PermissionGroups, permission_fieldsets};
+use crate::component::{error_banner, form_actions};
 
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub(crate) struct RolePermissionsForm {
     role_id: i32,
     error: Option<Lc>,
+    // Todos los bloques de permisos: `(id, etiqueta, incluido en el rol)`.
+    bundles: Vec<(i32, String, bool)>,
     groups: PermissionGroups,
 }
 
@@ -34,20 +36,24 @@ impl Component for RolePermissionsForm {
             .with_method(form::Method::Post)
             .with_child(error_banner(self.error().cloned()));
 
-        for (idx, (group_label, perms)) in self.groups().iter().enumerate() {
+        // Sin bloques creados, no hay nada que elegir.
+        if !self.bundles().is_empty() {
             let mut field = form::check::Field::new()
-                .with_id(util::join!("permission-group-", idx.to_string()))
-                .with_name("permission_keys");
-            for (key, label, checked) in perms {
-                let text = label.lookup(cx).unwrap_or_default();
+                .with_name("bundle_ids")
+                .with_help(Lc::t("help-role-bundles", &LOCALES_USER));
+            for (id, label, checked) in self.bundles() {
                 field = field.with_item(
-                    form::check::Item::new(key, Lc::n(util::join!(text, " (", key, ")")))
+                    form::check::Item::new(id.to_string(), Lc::n(label.clone()))
                         .with_checked(*checked),
                 );
             }
-            let fieldset = form::Fieldset::new()
-                .with_legend(group_label.clone())
-                .with_child(field);
+            form = form.with_child(
+                form::Fieldset::new()
+                    .with_legend(Lc::t("field-bundles", &LOCALES_USER))
+                    .with_child(field),
+            );
+        }
+        for fieldset in permission_fieldsets(self.groups(), cx) {
             form = form.with_child(fieldset);
         }
 
@@ -71,6 +77,11 @@ impl RolePermissionsForm {
 
     pub(crate) fn with_error(mut self, error: impl Into<Option<Lc>>) -> Self {
         self.error = error.into();
+        self
+    }
+
+    pub(crate) fn with_bundles(mut self, bundles: Vec<(i32, String, bool)>) -> Self {
+        self.bundles = bundles;
         self
     }
 

@@ -1,15 +1,16 @@
-//! Los cambios de las cuentas y de los roles para los auditores de la aplicación (ver
-//! `pagetop_seaorm::db::audit`).
+//! Los cambios de las cuentas, de los roles y de los bloques de permisos para los auditores de la
+//! aplicación (ver `pagetop_seaorm::db::audit`).
 //!
 //! Cada operación que escribe lee en su transacción lo que había, bloqueando antes la fila de la
-//! cuenta o del rol (así dos operaciones simultáneas sobre la misma cuenta se suceden, y cada una
-//! entrega lo que de verdad cambió), y lo que queda tras escribir, y entrega las diferencias antes
-//! de confirmar. Las cuentas bloquean siempre primero su fila, antes que sus enlaces, sesiones o
-//! identidades, para que todas las operaciones sigan el mismo orden; sólo bloquear una cuenta o
-//! revocarle el acceso total bloquea antes, en orden, las filas de todos los administradores
-//! activos, para contarlos (ver `user_admin::ensure_not_last_administrator()`). Lo que decide si
-//! se puede hacer una operación con la cuenta (si es de administrador, si está vinculada a un
-//! proveedor) se comprueba tras bloquearla, para que no cambie entretanto.
+//! cuenta, del rol o del bloque (así dos operaciones simultáneas sobre la misma cuenta se suceden,
+//! y cada una entrega lo que de verdad cambió), y lo que queda tras escribir, y entrega las
+//! diferencias antes de confirmar. Las que cambian quién tiene qué permisos toman antes el bloqueo
+//! común (ver `service::grants::lock()`). Las cuentas bloquean siempre primero su fila, antes que
+//! sus enlaces, sesiones o identidades, para que todas las operaciones sigan el mismo orden; sólo
+//! bloquear una cuenta o revocarle el acceso total bloquea antes, en orden, las filas de todos los
+//! administradores activos, para contarlos (ver `user_admin::ensure_not_last_administrator()`). Lo
+//! que decide si se puede hacer una operación con la cuenta (si es de administrador, si está
+//! vinculada a un proveedor) se comprueba tras bloquearla, para que no cambie entretanto.
 //!
 //! Para modificar una fila, el bloqueo no espera por las claves ajenas que la referencian (en
 //! PostgreSQL, ver `modify_lock()`); para borrar un rol, sí (ver `RoleState::locked_for_delete()`).
@@ -20,14 +21,18 @@
 //! sus vínculos con proveedores; de su contraseña, sólo si la tiene y si cambia, nunca su *hash*.
 //! No se auditan los inicios de sesión, las sesiones, los enlaces de un solo uso, el recuento de
 //! intentos ni los instantes de acceso, que no son cambios de la cuenta. De un rol se auditan sus
-//! datos y sus permisos.
+//! datos, sus permisos y sus bloques de permisos (por su nombre técnico); de un bloque, sus datos y
+//! sus permisos. Los permisos efectivos de cada rol no se auditan: salen de los dos historiales.
 
 use pagetop_seaorm::db::*;
 
 use serde_json::{Map, Value as Json};
 
 use crate::account::UserStatus;
-use crate::entity::{role, role_permission, user, user_identity, user_role};
+use crate::entity::{
+    bundle_permission, permission_bundle, role, role_bundle, role_permission, user, user_identity,
+    user_role,
+};
 use crate::error::AuthError;
 use crate::password::UNUSABLE_HASH;
 
@@ -36,6 +41,9 @@ pub(crate) const USERS: &str = "users";
 
 /// Entidad de los cambios de los roles, su tabla.
 pub(crate) const ROLES: &str = "roles";
+
+/// Entidad de los cambios de los bloques de permisos, su tabla.
+pub(crate) const BUNDLES: &str = "permission_bundles";
 
 /// Entrega a los auditores el cambio `change`, si lo hay, como hecho por el usuario `user_id`.
 pub(crate) async fn deliver(
@@ -300,13 +308,15 @@ pub(crate) fn user_change(before: Option<&UserState>, after: &UserState) -> Opti
     )
 }
 
-// **< Roles >**************************************************************************************
+// **< Roles y bloques de permisos >****************************************************************
 
-/// Lo que se audita de un rol: sus columnas y sus permisos.
+/// Lo que se audita de un rol: sus columnas, sus permisos y sus bloques de permisos.
 pub(crate) struct RoleState {
     model: role::Model,
     // Claves de sus permisos, en orden.
     permissions: Vec<String>,
+    // Nombres técnicos de sus bloques, en orden.
+    bundles: Vec<String>,
 }
 
 impl RoleState {
@@ -365,7 +375,20 @@ impl RoleState {
             .into_tuple()
             .all(txn)
             .await?;
-        Ok(RoleState { model, permissions })
+        let bundles: Vec<String> = permission_bundle::Entity::find()
+            .select_only()
+            .column(permission_bundle::Column::MachineName)
+            .inner_join(role_bundle::Entity)
+            .filter(role_bundle::Column::RoleId.eq(model.id))
+            .order_by(permission_bundle::Column::MachineName, query::Order::Asc)
+            .into_tuple()
+            .all(txn)
+            .await?;
+        Ok(RoleState {
+            model,
+            permissions,
+            bundles,
+        })
     }
 
     /// El rol tal como está guardado.
@@ -373,9 +396,23 @@ impl RoleState {
         &self.model
     }
 
-    /// Claves de los permisos del rol, en orden.
+    /// Claves de los permisos propios del rol, en orden.
     pub(crate) fn permissions(&self) -> &[String] {
         &self.permissions
+    }
+
+    // Columnas que se auditan, en el orden en que se entregan.
+    fn columns(&self) -> Columns {
+        let model = &self.model;
+        [
+            ("machine_name", Json::String(model.machine_name.clone())),
+            ("label", Json::String(model.label.clone())),
+            ("description", optional(&model.description)),
+            ("weight", Json::from(model.weight)),
+            ("permissions", names(&self.permissions)),
+            ("bundles", names(&self.bundles)),
+        ]
+        .into()
     }
 }
 
@@ -385,54 +422,145 @@ pub(crate) fn role_change(
     before: Option<&RoleState>,
     after: Option<&RoleState>,
 ) -> Option<audit::Change> {
-    let (action, current) = match (before, after) {
-        (None, Some(after)) => (audit::AuditAction::Create, after),
-        (Some(before), None) => (audit::AuditAction::Delete, before),
-        (Some(_), Some(after)) => (audit::AuditAction::Update, after),
+    let (id, code) = match (before, after) {
+        (_, Some(state)) | (Some(state), None) => (state.model.id, &state.model.machine_name),
         (None, None) => return None,
     };
-    let value = |state: Option<&RoleState>, f: fn(&RoleState) -> Json| state.map_or(Json::Null, f);
-    let mut fields = Vec::new();
-    // El nombre técnico no cambia: sólo en el alta y en el borrado.
-    if action != audit::AuditAction::Update {
-        push(
-            &mut fields,
-            "machine_name",
-            value(before, |s| Json::String(s.model.machine_name.clone())),
-            value(after, |s| Json::String(s.model.machine_name.clone())),
-        );
+    record_change(
+        ROLES,
+        id,
+        code,
+        before.map(RoleState::columns),
+        after.map(RoleState::columns),
+    )
+}
+
+/// Lo que se audita de un bloque de permisos: sus columnas y sus permisos.
+pub(crate) struct BundleState {
+    model: permission_bundle::Model,
+    // Claves de sus permisos, en orden.
+    permissions: Vec<String>,
+}
+
+impl BundleState {
+    /// Estado del bloque `bundle_id`, tras bloquear su fila hasta el final de la transacción.
+    /// Falla con [`AuthError::BundleNotFound`] si no existe.
+    pub(crate) async fn locked(
+        txn: &DatabaseTransaction,
+        bundle_id: i32,
+    ) -> Result<BundleState, AuthError> {
+        let model = permission_bundle::Entity::find_by_id(bundle_id)
+            .lock(modify_lock(txn.get_database_backend()))
+            .one(txn)
+            .await?
+            .ok_or(AuthError::BundleNotFound)?;
+        Ok(Self::of(txn, model).await?)
     }
-    push(
-        &mut fields,
-        "label",
-        value(before, |s| Json::String(s.model.label.clone())),
-        value(after, |s| Json::String(s.model.label.clone())),
-    );
-    push(
-        &mut fields,
-        "description",
-        value(before, |s| optional(&s.model.description)),
-        value(after, |s| optional(&s.model.description)),
-    );
-    push(
-        &mut fields,
-        "weight",
-        value(before, |s| Json::from(s.model.weight)),
-        value(after, |s| Json::from(s.model.weight)),
-    );
-    push(
-        &mut fields,
-        "permissions",
-        value(before, |s| names(&s.permissions)),
-        value(after, |s| names(&s.permissions)),
-    );
+
+    /// Estado del bloque `bundle_id` tras escribir en la transacción, que ya lo tiene bloqueado o
+    /// acaba de crearlo.
+    pub(crate) async fn read(
+        txn: &DatabaseTransaction,
+        bundle_id: i32,
+    ) -> Result<BundleState, AuthError> {
+        let model = permission_bundle::Entity::find_by_id(bundle_id)
+            .one(txn)
+            .await?
+            .ok_or(AuthError::BundleNotFound)?;
+        Ok(Self::of(txn, model).await?)
+    }
+
+    async fn of(
+        txn: &DatabaseTransaction,
+        model: permission_bundle::Model,
+    ) -> Result<BundleState, DbErr> {
+        let permissions: Vec<String> = bundle_permission::Entity::find()
+            .select_only()
+            .column(bundle_permission::Column::PermissionKey)
+            .filter(bundle_permission::Column::BundleId.eq(model.id))
+            .order_by(bundle_permission::Column::PermissionKey, query::Order::Asc)
+            .into_tuple()
+            .all(txn)
+            .await?;
+        Ok(BundleState { model, permissions })
+    }
+
+    /// Claves de los permisos del bloque, en orden.
+    pub(crate) fn permissions(&self) -> &[String] {
+        &self.permissions
+    }
+
+    // Columnas que se auditan, en el orden en que se entregan.
+    fn columns(&self) -> Columns {
+        let model = &self.model;
+        [
+            ("machine_name", Json::String(model.machine_name.clone())),
+            ("label", Json::String(model.label.clone())),
+            ("description", optional(&model.description)),
+            ("weight", Json::from(model.weight)),
+            ("permissions", names(&self.permissions)),
+        ]
+        .into()
+    }
+}
+
+/// Cambio del bloque de `before` (`None`, si es un alta) a `after` (`None`, si es un borrado), o
+/// `None` si no cambia nada de lo que se audita. Un borrado entrega lo que tenía el bloque.
+pub(crate) fn bundle_change(
+    before: Option<&BundleState>,
+    after: Option<&BundleState>,
+) -> Option<audit::Change> {
+    let (id, code) = match (before, after) {
+        (_, Some(state)) | (Some(state), None) => (state.model.id, &state.model.machine_name),
+        (None, None) => return None,
+    };
+    record_change(
+        BUNDLES,
+        id,
+        code,
+        before.map(BundleState::columns),
+        after.map(BundleState::columns),
+    )
+}
+
+// Columnas auditadas de un rol o de un bloque, con su valor.
+type Columns = Vec<(&'static str, Json)>;
+
+// Cambio del registro `id` de `entity`, con su nombre técnico `code`, de las columnas `before`
+// (`None`, si es un alta) a `after` (`None`, si es un borrado): las dos listas tienen las mismas
+// columnas en el mismo orden. El nombre técnico no cambia, así que sólo se entrega en el alta y en
+// el borrado.
+fn record_change(
+    entity: &'static str,
+    id: i32,
+    code: &str,
+    before: Option<Columns>,
+    after: Option<Columns>,
+) -> Option<audit::Change> {
+    let action = match (&before, &after) {
+        (None, Some(_)) => audit::AuditAction::Create,
+        (Some(_), None) => audit::AuditAction::Delete,
+        _ => audit::AuditAction::Update,
+    };
+    let value = |state: &Option<Columns>, i: usize| {
+        state
+            .as_ref()
+            .map_or(Json::Null, |columns| columns[i].1.clone())
+    };
+    let mut fields = Vec::new();
+    for (i, (column, _)) in before.as_ref().or(after.as_ref())?.iter().enumerate() {
+        if *column == "machine_name" && action == audit::AuditAction::Update {
+            continue;
+        }
+        push(&mut fields, column, value(&before, i), value(&after, i));
+    }
 
     if action == audit::AuditAction::Update && fields.is_empty() {
         return None;
     }
     Some(
-        audit::Change::new(ROLES, current.model.id.to_string(), action)
-            .with_code(current.model.machine_name.clone())
+        audit::Change::new(entity, id.to_string(), action)
+            .with_code(code.to_owned())
             .with_fields(fields),
     )
 }

@@ -1,7 +1,10 @@
 //! Permisos propios de la extensión.
 //!
 //! Se declaran en el catálogo de permisos de PageTop ([`PermissionRegistry`]) como los de cualquier
-//! otra extensión. Los permisos concedidos a cada rol se guardan en la tabla `role_permissions`.
+//! otra extensión. Un rol tiene los permisos que se le conceden (tabla `role_permissions`) y los de
+//! los bloques de permisos que incluye (`role_bundles` y `bundle_permissions`). Al guardar, los de
+//! cada rol, por una vía o por otra, se calculan en `role_effective_permissions`, la tabla que
+//! consulta la sesión.
 
 use pagetop::prelude::*;
 
@@ -31,11 +34,14 @@ pub enum UserPermission {
     AdminUsers,
     /// Acceder al mantenimiento de roles (listado, alta, edición, borrado).
     AdminRoles,
-    /// Acceder al listado de permisos y, junto con `AdminRoles`, a la asignación de permisos a
+    /// Acceder al listado de permisos y al mantenimiento de bloques de permisos (listado, alta,
+    /// edición, borrado) y, junto con `AdminRoles`, a la asignación de permisos y de bloques a
     /// roles.
     ///
     /// Es el permiso más sensible del catálogo: con `AdminRoles`, quien lo tiene puede conceder
-    /// cualquier permiso al rol "authenticated", que tienen todas las cuentas, incluida la suya.
+    /// cualquier permiso al rol "authenticated", que tienen todas las cuentas, incluida la suya. Y
+    /// aun sin `AdminRoles`, cambiar los permisos de un bloque cambia los de todos los roles que lo
+    /// incluyen.
     AdminPermissions,
     /// Bloquear y activar cuentas de usuario, desde la edición del usuario; requiere también
     /// `AdminUsers`.

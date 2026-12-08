@@ -22,7 +22,7 @@ configurables, basadas en HTML, CSS y JavaScript.
 Añade cuentas de usuario a una aplicación PageTop proporcionando registro, inicio de sesión con
 sesiones en la base de datos, perfil propio, recuperación de contraseña y verificación del email por
 correo, además de control de acceso con roles y permisos. Incluye las páginas de administración de
-usuarios, roles y permisos en el panel de administración del núcleo.
+usuarios, roles, bloques de permisos y permisos en el panel de administración del núcleo.
 
 ## Guía rápida
 
@@ -105,6 +105,7 @@ async fn dashboard(request: HttpRequest) -> Result<Markup, ErrorPage> {
 | `/user/password/reset`    | Recuperación de la contraseña por correo.                    |
 | `/admin/user/users`       | Administración de usuarios: alta, edición, roles, bloqueo... |
 | `/admin/user/roles`       | Administración de roles y de sus permisos.                   |
+| `/admin/user/bundles`     | Bloques de permisos, para incluirlos en los roles.           |
 | `/admin/user/permissions` | Catálogo de los permisos que declaran las extensiones.       |
 
 ## Nombres de usuario y email
@@ -202,12 +203,13 @@ ninguna. Detrás de un *proxy* inverso, los límites por IP requieren configurar
 ## Auditoría
 
 Si la aplicación declara un auditor (ver el módulo `db::audit` de `pagetop-seaorm`), cada cambio de
-una cuenta o de un rol le llega dentro de la transacción que lo escribe, con quién lo hizo: si el
-auditor falla, el cambio se deshace. De una cuenta se entregan su alta, sus datos, su estado
-(bloquearla es una desactivación, y volver a activarla, una reactivación), el acceso total, sus
-roles (por su nombre técnico) y sus vínculos con proveedores de autenticación; de su contraseña,
-sólo si la tiene y si cambia, nunca su *hash*. De un rol, sus datos y sus permisos. Los inicios de
-sesión, las sesiones, los enlaces de un solo uso y el recuento de intentos no son cambios de la
+una cuenta, de un rol o de un bloque de permisos le llega dentro de la transacción que lo escribe,
+con quién lo hizo: si el auditor falla, el cambio se deshace. De una cuenta se entregan su alta, sus
+datos, su estado (bloquearla es una desactivación, y volver a activarla, una reactivación), el
+acceso total, sus roles (por su nombre técnico) y sus vínculos con proveedores de autenticación; de
+su contraseña, sólo si la tiene y si cambia, nunca su *hash*. De un rol, sus datos, sus permisos y
+sus bloques de permisos (por su nombre técnico); de un bloque, sus datos y sus permisos. Los inicios
+de sesión, las sesiones, los enlaces de un solo uso y el recuento de intentos no son cambios de la
 cuenta y no se entregan.
 
 Lo que hace un administrador queda a su nombre; lo que hace la propia cuenta (registrarse, su
@@ -216,8 +218,23 @@ autenticación, al del sistema (sin usuario), salvo desvincular una cuenta o dev
 proveedor, que decide un administrador. El primer administrador, el de `[user.seed]`, no se entrega:
 se crea al arrancar, cuando la pista de auditoría de la aplicación puede no existir todavía.
 
-Con una fuente del historial declarada, la ficha de cada cuenta y de cada rol en el panel lleva el
-botón «Historial».
+Con una fuente del historial declarada, la ficha de cada cuenta, de cada rol y de cada bloque en el
+panel lleva el botón «Historial».
+
+## Bloques de permisos
+
+Un bloque de permisos agrupa los que suelen concederse juntos («Gestión de pedidos», «Consulta de
+informes»), para incluirlo en varios roles en lugar de marcar en cada uno los mismos permisos. Un
+rol tiene sus propios permisos y los de los bloques que incluye, y a los usuarios sólo se les
+asignan roles; un bloque no incluye otros bloques. Cambiar los permisos de un bloque cambia los de
+todos los roles que lo incluyen: su página avisa de a cuántos roles y usuarios alcanza, y sólo se
+borra si ningún rol lo incluye. Si un rol incluye bloques, su ficha dice de dónde viene cada uno de
+sus permisos.
+
+Los bloques se gestionan en `/admin/user/bundles` con `user:admin_permissions`, el mismo permiso que
+pide incluir uno en un rol (además de `user:admin_roles`). Los permisos de cada rol, por una vía o
+por otra, se calculan al guardar, así que comprobarlos en cada petición cuesta lo mismo que sin
+bloques.
 
 ## Roles de una cuenta
 

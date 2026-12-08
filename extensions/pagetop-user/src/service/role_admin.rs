@@ -1,42 +1,23 @@
-//! Servicio de administración de roles: listado, CRUD y permisos.
+//! Servicio de administración de roles: listado, CRUD, permisos y bloques de permisos.
 
 use std::collections::{HashMap, HashSet};
 
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
-use crate::entity::{role, role_permission, user_role};
+use crate::entity::{
+    bundle_permission, permission_bundle, role, role_bundle, role_effective_permission,
+    role_permission, user_role,
+};
 use crate::error::AuthError;
+use crate::service::{
+    PageParams, SortField, grants, is_valid_machine_name, known_permission_keys, order,
+    validate_label,
+};
 use crate::session;
 use crate::trail::{self, RoleState};
 
 // **< listado >************************************************************************************
-
-#[derive(AutoDefault, Clone, Copy, Debug, PartialEq)]
-pub(crate) enum RoleSortField {
-    #[default]
-    Weight,
-    MachineName,
-    Label,
-}
-
-impl RoleSortField {
-    pub(crate) fn from_query(s: Option<&str>) -> Self {
-        match s {
-            Some("machine_name") => RoleSortField::MachineName,
-            Some("label") => RoleSortField::Label,
-            _ => RoleSortField::Weight,
-        }
-    }
-
-    pub(crate) fn as_str(self) -> &'static str {
-        match self {
-            RoleSortField::Weight => "weight",
-            RoleSortField::MachineName => "machine_name",
-            RoleSortField::Label => "label",
-        }
-    }
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct RoleListItem {
@@ -48,50 +29,26 @@ pub(crate) struct RoleListItem {
     pub has_permissions: bool,
 }
 
-pub(crate) struct RoleListParams {
-    pub sort: RoleSortField,
-    pub dir: SortDir,
-}
-
-/// Devuelve todos los roles ordenados, sin paginar. Usado donde hace falta el catálogo completo
+/// Devuelve todos los roles por su peso, sin paginar. Usado donde hace falta el catálogo completo
 /// (p. ej. la lista de roles asignables en la administración de usuarios).
-pub(crate) async fn list_roles(params: &RoleListParams) -> Result<Vec<RoleListItem>, AuthError> {
-    let order = if params.dir == SortDir::Desc {
-        query::Order::Desc
-    } else {
-        query::Order::Asc
-    };
-    let select = role::Entity::find();
-    let select = match params.sort {
-        RoleSortField::Weight => select.order_by(role::Column::Weight, order),
-        RoleSortField::MachineName => select.order_by(role::Column::MachineName, order),
-        RoleSortField::Label => select.order_by(role::Column::Label, order),
-    };
-    let roles = select.all(dbconn()).await?;
+pub(crate) async fn list_roles() -> Result<Vec<RoleListItem>, AuthError> {
+    let roles = role::Entity::find()
+        .order_by(role::Column::Weight, query::Order::Asc)
+        .all(dbconn())
+        .await?;
     role_items(roles).await
-}
-
-pub(crate) struct RolePageParams {
-    pub sort: RoleSortField,
-    pub dir: SortDir,
-    pub page: u64,
-    pub per_page: u64,
 }
 
 /// Devuelve una página de roles. Usado por el listado de administración de roles.
 pub(crate) async fn list_roles_page(
-    params: &RolePageParams,
+    params: &PageParams,
 ) -> Result<Paginated<RoleListItem>, AuthError> {
-    let order = if params.dir == SortDir::Desc {
-        query::Order::Desc
-    } else {
-        query::Order::Asc
-    };
+    let order = order(params.dir);
     let select = role::Entity::find();
     let select = match params.sort {
-        RoleSortField::Weight => select.order_by(role::Column::Weight, order),
-        RoleSortField::MachineName => select.order_by(role::Column::MachineName, order),
-        RoleSortField::Label => select.order_by(role::Column::Label, order),
+        SortField::Weight => select.order_by(role::Column::Weight, order),
+        SortField::MachineName => select.order_by(role::Column::MachineName, order),
+        SortField::Label => select.order_by(role::Column::Label, order),
     };
 
     paginate(select, params.page, params.per_page)
@@ -115,10 +72,11 @@ async fn role_items(roles: Vec<role::Model>) -> Result<Vec<RoleListItem>, AuthEr
         .into_iter()
         .map(|(role_id, count)| (role_id, count as u64))
         .collect();
-    let with_permissions: HashSet<i32> = role_permission::Entity::find()
-        .filter(role_permission::Column::RoleId.is_in(role_ids))
+    // Con algún permiso, propio o de sus bloques.
+    let with_permissions: HashSet<i32> = role_effective_permission::Entity::find()
+        .filter(role_effective_permission::Column::RoleId.is_in(role_ids))
         .select_only()
-        .column(role_permission::Column::RoleId)
+        .column(role_effective_permission::Column::RoleId)
         .distinct()
         .into_tuple()
         .all(dbconn())
@@ -139,7 +97,7 @@ async fn role_items(roles: Vec<role::Model>) -> Result<Vec<RoleListItem>, AuthEr
         .collect())
 }
 
-// **< find_role / role_permission_keys >***********************************************************
+// **< find_role / permisos y bloques de un rol >***************************************************
 
 pub(crate) async fn find_role(role_id: i32) -> Result<role::Model, AuthError> {
     role::Entity::find_by_id(role_id)
@@ -148,12 +106,48 @@ pub(crate) async fn find_role(role_id: i32) -> Result<role::Model, AuthError> {
         .ok_or(AuthError::RoleNotFound)
 }
 
+/// Claves de los permisos propios del rol, los que no le llegan por un bloque.
 pub(crate) async fn role_permission_keys(role_id: i32) -> Result<Vec<String>, AuthError> {
     let rows = role_permission::Entity::find()
         .filter(role_permission::Column::RoleId.eq(role_id))
         .all(dbconn())
         .await?;
     Ok(rows.into_iter().map(|r| r.permission_key).collect())
+}
+
+/// Un bloque de permisos incluido en un rol, con las claves de sus permisos.
+pub(crate) struct RoleBundle {
+    pub bundle: permission_bundle::Model,
+    pub permission_keys: Vec<String>,
+}
+
+/// Bloques de permisos del rol, por su peso y su etiqueta, con sus permisos.
+pub(crate) async fn role_bundles(role_id: i32) -> Result<Vec<RoleBundle>, AuthError> {
+    let bundles = permission_bundle::Entity::find()
+        .inner_join(role_bundle::Entity)
+        .filter(role_bundle::Column::RoleId.eq(role_id))
+        .order_by(permission_bundle::Column::Weight, query::Order::Asc)
+        .order_by(permission_bundle::Column::Label, query::Order::Asc)
+        .all(dbconn())
+        .await?;
+    let ids: Vec<i32> = bundles.iter().map(|bundle| bundle.id).collect();
+    let mut keys: HashMap<i32, Vec<String>> = HashMap::new();
+    for row in bundle_permission::Entity::find()
+        .filter(bundle_permission::Column::BundleId.is_in(ids))
+        .all(dbconn())
+        .await?
+    {
+        keys.entry(row.bundle_id)
+            .or_default()
+            .push(row.permission_key);
+    }
+    Ok(bundles
+        .into_iter()
+        .map(|bundle| RoleBundle {
+            permission_keys: keys.remove(&bundle.id).unwrap_or_default(),
+            bundle,
+        })
+        .collect())
 }
 
 // **< create_role >********************************************************************************
@@ -165,32 +159,6 @@ pub(crate) struct NewRoleData<'a> {
     pub weight: i32,
 }
 
-/// Longitud máxima, en caracteres, del nombre técnico de un rol, la de su columna. `u16` porque
-/// también limita el campo del formulario (`maxlength`), igual que [`ROLE_LABEL_MAX_CHARS`].
-pub(crate) const ROLE_MACHINE_NAME_MAX_CHARS: u16 = 64;
-
-/// Longitud máxima, en caracteres, de la etiqueta de un rol, la de su columna.
-pub(crate) const ROLE_LABEL_MAX_CHARS: u16 = 128;
-
-// Sólo minúsculas ASCII, dígitos y guiones bajos (ver el texto de ayuda del formulario,
-// "help-machine-name-immutable"); el machine_name es inmutable tras la creación.
-fn is_valid_machine_name(name: &str) -> bool {
-    (1..=usize::from(ROLE_MACHINE_NAME_MAX_CHARS)).contains(&name.len())
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-}
-
-// Etiqueta sin espacios en los extremos; no puede quedar vacía ni superar la longitud máxima.
-fn validate_label(label: &str) -> Result<&str, AuthError> {
-    let label = label.trim();
-    let max = usize::from(ROLE_LABEL_MAX_CHARS);
-    if label.is_empty() || label.chars().count() > max {
-        return Err(AuthError::InvalidRoleLabel(max));
-    }
-    Ok(label)
-}
-
 /// Crea un rol, y entrega el alta a los auditores como hecha por `acting_user_id` en su misma
 /// transacción.
 pub(crate) async fn create_role(
@@ -200,7 +168,7 @@ pub(crate) async fn create_role(
     if !is_valid_machine_name(data.machine_name) {
         return Err(AuthError::InvalidMachineName);
     }
-    let label = validate_label(data.label)?;
+    let label = validate_label(data.label, AuthError::InvalidRoleLabel)?;
 
     if role::Entity::find()
         .filter(role::Column::MachineName.eq(data.machine_name))
@@ -260,7 +228,7 @@ pub(crate) async fn update_role(
     data: RoleUpdateData<'_>,
     acting_user_id: i32,
 ) -> Result<(), AuthError> {
-    let label = validate_label(data.label)?.to_owned();
+    let label = validate_label(data.label, AuthError::InvalidRoleLabel)?.to_owned();
     let description = data.description.map(str::to_owned);
     let weight = data.weight;
 
@@ -298,10 +266,13 @@ pub(crate) async fn update_role(
 ///
 /// El rol se bloquea antes de contar sus usuarios, y también frente a las claves ajenas que lo
 /// referencian: una asignación simultánea termina antes y el rol ya no se borra, o espera a que
-/// termine el borrado y después falla, en lugar de perderse.
+/// termine el borrado y después falla, en lugar de perderse. Antes toma el bloqueo común de los
+/// permisos (ver [`grants::lock()`]), porque el borrado se lleva sus permisos efectivos: así no
+/// falla un recálculo que otro administrador hace a la vez sobre el rol.
 pub(crate) async fn delete_role(role_id: i32, acting_user_id: i32) -> Result<(), AuthError> {
     transaction_write::<_, _, AuthError>(|txn| {
         Box::pin(async move {
+            grants::lock(txn).await?;
             let before = RoleState::locked_for_delete(txn, role_id).await?;
             if before.model().locked {
                 return Err(AuthError::RoleLocked);
@@ -325,32 +296,39 @@ pub(crate) async fn delete_role(role_id: i32, acting_user_id: i32) -> Result<(),
 
 // **< set_role_permissions >***********************************************************************
 
-/// Reemplaza por completo el conjunto de permisos concedidos a un rol. Permitido aunque el rol
-/// esté bloqueado (`locked`): los roles de sistema también necesitan permisos gestionables.
+/// Reemplaza por completo los permisos propios y los bloques de permisos de un rol, y recalcula
+/// sus permisos efectivos. Permitido aunque el rol esté bloqueado (`locked`): los roles de sistema
+/// también necesitan permisos gestionables.
 ///
-/// Sólo retira los permisos que ya no están y concede los nuevos, así que los que se conservan
-/// mantienen su `granted_at`. Lo que cambia se entrega a los auditores, como hecho por
-/// `acting_user_id`, en la misma transacción.
+/// Sólo retira los permisos y los bloques que ya no están y añade los nuevos, así que los que se
+/// conservan mantienen su `granted_at`. Lo que cambia se entrega a los auditores, como hecho por
+/// `acting_user_id`, en la misma transacción. Falla con [`AuthError::BundleNotFound`] si alguno de
+/// los bloques no existe.
 pub(crate) async fn set_role_permissions(
     role_id: i32,
     permission_keys: &[String],
+    bundle_ids: &[i32],
     acting_user_id: i32,
 ) -> Result<(), AuthError> {
-    let registry = PermissionRegistry::global();
-    for key in permission_keys {
-        if !registry.has_key(key) {
-            return Err(AuthError::UnknownPermission(key.clone()));
-        }
-    }
+    let keys = known_permission_keys(permission_keys)?;
+    let mut bundle_ids = bundle_ids.to_vec();
+    bundle_ids.sort_unstable();
+    bundle_ids.dedup();
 
     let now = Utc::now();
-    // Sin repetidos: una clave repetida en el formulario violaría la clave primaria.
-    let mut keys = permission_keys.to_vec();
-    keys.sort_unstable();
-    keys.dedup();
     transaction_write::<_, _, AuthError>(|txn| {
         Box::pin(async move {
+            grants::lock(txn).await?;
             let before = RoleState::locked(txn, role_id).await?;
+            // Tras el bloqueo común, nadie borra entretanto los bloques que se comprueban.
+            let found = permission_bundle::Entity::find()
+                .filter(permission_bundle::Column::Id.is_in(bundle_ids.clone()))
+                .count(txn)
+                .await?;
+            if found != bundle_ids.len() as u64 {
+                return Err(AuthError::BundleNotFound);
+            }
+
             let removed: Vec<String> = before
                 .permissions()
                 .iter()
@@ -378,6 +356,42 @@ pub(crate) async fn set_role_permissions(
                     .exec_without_returning(txn)
                     .await?;
             }
+
+            let current: Vec<i32> = role_bundle::Entity::find()
+                .select_only()
+                .column(role_bundle::Column::BundleId)
+                .filter(role_bundle::Column::RoleId.eq(role_id))
+                .into_tuple()
+                .all(txn)
+                .await?;
+            let removed: Vec<i32> = current
+                .iter()
+                .filter(|id| !bundle_ids.contains(id))
+                .copied()
+                .collect();
+            if !removed.is_empty() {
+                role_bundle::Entity::delete_many()
+                    .filter(role_bundle::Column::RoleId.eq(role_id))
+                    .filter(role_bundle::Column::BundleId.is_in(removed))
+                    .exec(txn)
+                    .await?;
+            }
+            let added: Vec<_> = bundle_ids
+                .into_iter()
+                .filter(|id| !current.contains(id))
+                .map(|bundle_id| role_bundle::ActiveModel {
+                    role_id: Set(role_id),
+                    bundle_id: Set(bundle_id),
+                    granted_at: Set(now),
+                })
+                .collect();
+            if !added.is_empty() {
+                role_bundle::Entity::insert_many(added)
+                    .exec_without_returning(txn)
+                    .await?;
+            }
+
+            grants::recompute(txn, &[role_id]).await?;
             let after = RoleState::read(txn, role_id).await?;
             let change = trail::role_change(Some(&before), Some(&after));
             trail::deliver(txn, Some(acting_user_id), change).await?;

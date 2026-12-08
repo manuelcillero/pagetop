@@ -17,10 +17,18 @@ pub struct Model {
 
 #[derive(Clone, Copy, Debug, DeriveRelation, EnumIter)]
 pub enum Relation {
+    #[sea_orm(has_many = "super::role_bundle::Entity")]
+    RoleBundles,
     #[sea_orm(has_many = "super::role_permission::Entity")]
     RolePermissions,
     #[sea_orm(has_many = "super::user_role::Entity")]
     UserRoles,
+}
+
+impl Related<super::role_bundle::Entity> for Entity {
+    fn to() -> RelationDef {
+        Relation::RoleBundles.def()
+    }
 }
 
 impl Related<super::role_permission::Entity> for Entity {

@@ -183,28 +183,39 @@ title-admin-role-edit        = Edit role
 title-admin-role-view        = View role
 title-admin-role-permissions = Role permissions
 title-admin-role-history     = History of { $name }
+title-admin-bundles          = Permission bundles
+title-admin-bundle-new       = New permission bundle
+title-admin-bundle-edit      = Edit permission bundle
+title-admin-bundle-view      = View permission bundle
+title-admin-bundle-history   = History of { $name }
 title-admin-permissions      = Permissions
 title-user-details           = User details
 title-role-details           = Role details
+title-bundle-details         = Bundle details
 
 # **< Admin: page descriptions >**
 
 description-admin-users       = Manage user accounts and access.
 description-admin-roles       = Manage roles and their permissions.
+description-admin-bundles     = Group permissions to include them in several roles at once.
 description-admin-permissions = Browse the permission catalog by extension.
 
 # **< Admin: table columns >**
 
-col-username     = Username
-col-email        = Email
-col-display-name = Display name
-col-roles        = Roles
-col-status       = Status
-col-actions      = Actions
-col-machine-name = Machine name
-col-label        = Label
-col-type         = Type
-col-users-count  = Users
+col-username          = Username
+col-email             = Email
+col-display-name      = Display name
+col-roles             = Roles
+col-status            = Status
+col-actions           = Actions
+col-machine-name      = Machine name
+col-label             = Label
+col-type              = Type
+col-users-count       = Users
+col-permissions-count = Permissions
+col-roles-count       = Roles
+col-permission        = Permission
+col-origin            = Origin
 
 # **< Admin: field labels >**
 
@@ -226,6 +237,10 @@ field-description           = Description
 field-weight                = Weight
 field-roles                 = Roles
 field-permissions           = Permissions
+field-bundles               = Permission bundles
+field-included-in           = Included in
+value-permission-own        = Own
+value-permission-in-bundles = { $permission } - also in: { $bundles }
 field-email-verified        = Email verified
 field-is-admin              = Administrator (unrestricted access)
 field-search-users          = Search by username, email or name...
@@ -261,10 +276,32 @@ help-admin-roles =
     This is an administrator account with every permission. These roles will apply if it stops
     being one.
 
+help-role-bundles =
+    The permissions of each bundle add to the role's own, and a change in the bundle reaches every
+    role that includes it.
+
+bundle-reach-none = This bundle is not included in any role.
+bundle-reach =
+    Included in { $roles ->
+        [one] one role
+       *[other] { $roles } roles
+    }, with { $users ->
+        [one] one user
+       *[other] { $users } users
+    }. Changes to its permissions reach them on saving.
+bundle-reach-all =
+    Included in { $roles ->
+        [one] the "Authenticated" role
+       *[other] { $roles } roles, among them "Authenticated"
+    }: it reaches every account. Changes to its permissions reach them on saving.
+bundle-reach-anonymous =
+    It also reaches whoever has not signed in, because "Anonymous" includes it.
+
 # **< Admin: buttons and links >**
 
 btn-create-user          = New user
 btn-create-role          = New role
+btn-create-bundle        = New bundle
 btn-manage-permissions   = Manage permissions
 btn-reset-password       = Reset password
 btn-block                = Block
@@ -280,6 +317,7 @@ btn-history              = History
 # **< Admin: confirmations and badges >**
 
 confirm-delete-role        = Delete the role "{ $name }"? This cannot be undone.
+confirm-delete-bundle      = Delete the bundle "{ $name }"? This cannot be undone.
 confirm-block-title        = Block account
 confirm-block-account      = Block the account "{ $name }"? Its sessions will be closed and it will not be able to sign in until it is activated again.
 confirm-grant-admin-title  = Grant unrestricted access
@@ -292,6 +330,8 @@ badge-no-permissions       = No permissions
 empty-users-list           = No users found.
 empty-roles-list           = No roles found.
 empty-role-permissions     = This role has no permissions.
+empty-bundles-list         = No permission bundles found.
+empty-bundle-permissions   = This bundle has no permissions.
 
 # **< Admin: error messages >**
 
@@ -301,6 +341,10 @@ error-invalid-machine-name         = Machine name may only contain lowercase let
 error-invalid-role-label           = The label must not be blank or longer than { $n } characters.
 error-role-locked                  = This role is a system role and cannot be modified.
 error-role-in-use                  = This role has users assigned and cannot be deleted.
+error-bundle-not-found             = Permission bundle not found.
+error-bundle-machine-name-taken    = This machine name is already taken.
+error-invalid-bundle-label         = The label must not be blank or longer than { $n } characters.
+error-bundle-in-use                = This bundle is included in some role and cannot be deleted.
 error-last-administrator           = Cannot remove the last administrator.
 error-cannot-block-self            = You cannot block your own account.
 error-cannot-modify-own-admin-flag = You cannot grant or revoke your own unrestricted access.

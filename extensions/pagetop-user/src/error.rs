@@ -9,8 +9,8 @@ use crate::provider::RejectReason;
 /// Definición de errores.
 ///
 /// Incluye errores de las credenciales y el estado de las cuentas, de los datos que no superan su
-/// validación, de la administración de usuarios y roles, de los proveedores de autenticación y de
-/// la configuración.
+/// validación, de la administración de usuarios, roles y bloques de permisos, de los proveedores de
+/// autenticación y de la configuración.
 ///
 /// El mensaje de cada error (`Display`) está en inglés, para las trazas; los formularios muestran
 /// al usuario un texto traducido.
@@ -119,10 +119,8 @@ pub enum AuthError {
     #[error("role machine name is already taken")]
     RoleMachineNameTaken,
 
-    /// El nombre interno del rol no es válido.
-    #[error(
-        "role machine name must contain only lowercase letters, digits and underscores, up to 64"
-    )]
+    /// El nombre interno del rol o del bloque de permisos no es válido.
+    #[error("machine name must contain only lowercase letters, digits and underscores, up to 64")]
     InvalidMachineName,
 
     /// La etiqueta del rol está vacía o supera la longitud máxima indicada.
@@ -136,6 +134,22 @@ pub enum AuthError {
     /// El rol tiene usuarios asignados y no se puede eliminar.
     #[error("role has users assigned and cannot be deleted")]
     RoleInUse,
+
+    /// El bloque de permisos no existe.
+    #[error("permission bundle not found")]
+    BundleNotFound,
+
+    /// El nombre interno del bloque de permisos ya lo usa otro bloque.
+    #[error("permission bundle machine name is already taken")]
+    BundleMachineNameTaken,
+
+    /// La etiqueta del bloque de permisos está vacía o supera la longitud máxima indicada.
+    #[error("permission bundle label must not be blank and must be at most {0} characters")]
+    InvalidBundleLabel(usize),
+
+    /// El bloque de permisos está incluido en algún rol y no se puede eliminar.
+    #[error("permission bundle is included in roles and cannot be deleted")]
+    BundleInUse,
 
     /// Es el único administrador activo: no se le puede bloquear ni retirar el acceso total.
     #[error("cannot remove the last administrator")]
