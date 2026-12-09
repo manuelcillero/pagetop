@@ -63,19 +63,12 @@ pub async fn login_get(
     // Un usuario ya autenticado no debe volver a ver el formulario de login: se le redirige al
     // waypoint transportado si lo hay (p. ej. llegó aquí desde un enlace obsoleto o una pestaña
     // duplicada), o a su perfil en caso contrario.
-    if request
-        .extension::<CurrentUser>()
-        .is_some_and(CurrentUser::is_authenticated)
-    {
+    if is_authenticated(&request) {
         let cx = Context::new(request.clone());
         return Redirect::see_other(waypoint.or(cx.route(PROFILE_PATH)));
     }
-    Page::new(request)
-        .with_title(Lc::t("title-login", &LOCALES_USER))
-        .with_child(LoginForm::new().with_waypoint(waypoint))
-        .render()
-        .await
-        .into_response()
+    let login = LoginForm::new().with_waypoint(waypoint);
+    login_page(request, Lc::t("title-login", &LOCALES_USER), login).await
 }
 
 // **< login_post >*********************************************************************************
@@ -86,86 +79,167 @@ pub async fn login_post(
     web::Query(waypoint): web::Query<Waypoint>,
     web::Form(form): web::Form<LoginFormData>,
 ) -> Response {
-    let cx = Context::new(request.clone());
-    let next = waypoint.or(cx.route("/"));
-    let result = if auth::acceptable_credentials(&form.username, &form.password) {
-        // Una dirección o un identificador que ya han fallado demasiadas veces no llegan a
-        // comprobar la contraseña (ni Argon2 ni un proveedor externo).
-        let keys = throttle::LoginKeys::new(&request, &form.username);
-        if throttle::allow_login(&keys) {
-            let result = auth::login(
-                &form.username,
-                &form.password,
-                form.remember,
-                request.client_ip(),
-            )
-            .await;
-            // Sólo se retira el intento si la contraseña era correcta: un acceso, o un rechazo
-            // que sólo se revela con ella. Si el intento no ha servido para probar la contraseña,
-            // no cuenta para el identificador, pero sí para la dirección IP: un proveedor que no
-            // ha respondido (no es culpa de quien entra), o una cuenta bloqueada o con el máximo
-            // de intentos ya anotado, que se rechaza diga lo que diga (contarlo alargaría el límite
-            // del identificador más allá del bloqueo de la cuenta).
-            match &result {
-                Ok(_)
-                | Err(
-                    AuthError::ExternalRejected(_)
-                    | AuthError::AccountBlocked
-                    | AuthError::AccountPending
-                    | AuthError::AccountAwaitingApproval,
-                ) => throttle::forget_login(&keys),
-                Err(AuthError::AccountLocked | AuthError::ExternalUnavailable) => {
-                    throttle::forget_identifier(&keys)
-                }
-                Err(_) => {}
-            }
-            result
-        } else {
-            Err(AuthError::TooManyRequests)
-        }
-    } else {
-        Err(AuthError::InvalidCredentials)
-    };
-    match result {
-        Ok(session) => {
-            let cookie = session::build_cookie(&session.sid, session.remember);
-            redirect_with_cookie(next, &cookie)
-        }
+    match sign_in(&request, &form, form.remember).await {
+        Ok(session) => enter(&request, &waypoint, &session).await,
         Err(err) => {
-            let mut help = None;
-            let error_key = match &err {
-                AuthError::AccountBlocked => "error-account-blocked",
-                AuthError::AccountPending => "error-account-pending",
-                AuthError::AccountAwaitingApproval => "error-account-awaiting-approval",
-                AuthError::AccountLocked => "error-account-locked",
-                AuthError::TooManyRequests => "error-too-many-requests",
-                AuthError::ExternalUnavailable => "error-external-unavailable",
-                AuthError::ExternalRejected(reason) => match reason {
-                    RejectReason::Disallowed => "error-login-disallowed",
-                    RejectReason::NotRegistered => "error-login-not-registered",
-                    RejectReason::AwaitingApproval => "error-account-awaiting-approval",
-                    RejectReason::Conflict => "error-login-conflict",
-                    RejectReason::PasswordExpired { help_link: link } => {
-                        help = link.clone();
-                        "error-password-expired"
-                    }
-                },
-                _ => "error-invalid-credentials",
-            };
-            Page::new(request)
-                .with_title(Lc::t("title-login", &LOCALES_USER))
-                .with_child(
-                    LoginForm::new()
-                        .with_username(form.username)
-                        .with_error(Lc::t(error_key, &LOCALES_USER))
-                        .with_help_link(help)
-                        .with_waypoint(waypoint),
-                )
-                .render()
-                .await
-                .into_response()
+            let login = login_error(LoginForm::new(), form, &err).with_waypoint(waypoint);
+            login_page(request, Lc::t("title-login", &LOCALES_USER), login).await
         }
     }
+}
+
+// **< switch_get / switch_post >*******************************************************************
+
+/// GET /user/switch - Formulario para entrar con otra cuenta sin cerrar antes la sesión, si lo
+/// permite `[user.login] switch_user`. Sin sesión, lleva al inicio de sesión, que acaba en la
+/// portada, como el cambio.
+pub async fn switch_get(
+    request: HttpRequest,
+    web::Query(waypoint): web::Query<Waypoint>,
+) -> Response {
+    if !config::SETTINGS.login.switch_user {
+        return ErrorPage::NotFound(request).into_response();
+    }
+    if !is_authenticated(&request) {
+        // Sin el `waypoint`: quien entra va a cambiar de usuario, no a seguir en la página.
+        let cx = Context::new(request.clone());
+        return Redirect::see_other(cx.route(LOGIN_PATH)).into_response();
+    }
+    let switch = LoginForm::new().switching().with_waypoint(waypoint);
+    login_page(request, Lc::t("title-switch-user", &LOCALES_USER), switch).await
+}
+
+/// POST /user/switch - Abre la sesión de otra cuenta y cierra la anterior, como el inicio de
+/// sesión pero sin «Recuérdame». Si falla, la sesión anterior sigue abierta. Si ya no la había
+/// (caducó con el formulario abierto), es un inicio de sesión más, que también acaba en la portada.
+pub async fn switch_post(
+    request: HttpRequest,
+    web::Query(waypoint): web::Query<Waypoint>,
+    web::Form(form): web::Form<LoginFormData>,
+) -> Response {
+    if !config::SETTINGS.login.switch_user {
+        return ErrorPage::NotFound(request).into_response();
+    }
+    match sign_in(&request, &form, false).await {
+        // A la portada, no a la página del anterior: el nuevo usuario podría no tener acceso a
+        // ella, o vería sin pedirlo lo que el anterior tenía abierto. El `waypoint` sólo sirve
+        // para cancelar.
+        Ok(session) => enter(&request, &Waypoint::default(), &session).await,
+        Err(err) if is_authenticated(&request) => {
+            let switch = login_error(LoginForm::new().switching(), form, &err);
+            let title = Lc::t("title-switch-user", &LOCALES_USER);
+            login_page(request, title, switch.with_waypoint(waypoint)).await
+        }
+        // Sin el `waypoint`, como en `switch_get()`: quien entra puede no ser quien abrió el
+        // formulario.
+        Err(err) => {
+            let login = login_error(LoginForm::new(), form, &err);
+            login_page(request, Lc::t("title-login", &LOCALES_USER), login).await
+        }
+    }
+}
+
+// Comprueba las credenciales y, si son correctas, abre una sesión (con «Recuérdame» si `remember`).
+// Los límites por dirección IP y por identificador se aplican antes de comprobar nada.
+async fn sign_in(
+    request: &HttpRequest,
+    form: &LoginFormData,
+    remember: bool,
+) -> Result<auth::NewSession, AuthError> {
+    if !auth::acceptable_credentials(&form.username, &form.password) {
+        return Err(AuthError::InvalidCredentials);
+    }
+    // Una dirección o un identificador que ya han fallado demasiadas veces no llegan a comprobar la
+    // contraseña (ni Argon2 ni un proveedor externo).
+    let keys = throttle::LoginKeys::new(request, &form.username);
+    if !throttle::allow_login(&keys) {
+        return Err(AuthError::TooManyRequests);
+    }
+    let result = auth::login(
+        &form.username,
+        &form.password,
+        remember,
+        request.client_ip(),
+    )
+    .await;
+    // Sólo se retira el intento si la contraseña era correcta: un acceso, o un rechazo que sólo se
+    // revela con ella. Si el intento no ha servido para probar la contraseña, no cuenta para el
+    // identificador, pero sí para la dirección IP: un proveedor que no ha respondido (no es culpa
+    // de quien entra), o una cuenta bloqueada o con el máximo de intentos ya anotado, que se
+    // rechaza diga lo que diga (contarlo alargaría el límite del identificador más allá del
+    // bloqueo de la cuenta).
+    match &result {
+        Ok(_)
+        | Err(
+            AuthError::ExternalRejected(_)
+            | AuthError::AccountBlocked
+            | AuthError::AccountPending
+            | AuthError::AccountAwaitingApproval,
+        ) => throttle::forget_login(&keys),
+        Err(AuthError::AccountLocked | AuthError::ExternalUnavailable) => {
+            throttle::forget_identifier(&keys)
+        }
+        Err(_) => {}
+    }
+    result
+}
+
+// Entra con la sesión recién abierta: cierra la que tuviera ya el navegador, si la había, y lleva
+// al `waypoint` (o a la portada) con la nueva *cookie*. Sin cerrarla, la anterior seguiría abierta
+// en la base de datos hasta caducar, aunque el navegador ya no la use.
+async fn enter(request: &HttpRequest, waypoint: &Waypoint, session: &auth::NewSession) -> Response {
+    if let Some(previous) = session::extract_sid(Some(request.headers()))
+        && let Err(err) = auth::logout(previous).await
+    {
+        trace::error!("Cannot close the previous session after signing in: {err}");
+    }
+    let cx = Context::new(request.clone());
+    let cookie = session::build_cookie(&session.sid, session.remember);
+    redirect_with_cookie(waypoint.or(cx.route("/")), &cookie)
+}
+
+// El formulario de inicio de sesión (o de cambio de usuario) tras un intento fallido: con el
+// identificador enviado y el mensaje que corresponde al error.
+fn login_error(login: LoginForm, form: LoginFormData, err: &AuthError) -> LoginForm {
+    let mut help = None;
+    let error_key = match err {
+        AuthError::AccountBlocked => "error-account-blocked",
+        AuthError::AccountPending => "error-account-pending",
+        AuthError::AccountAwaitingApproval => "error-account-awaiting-approval",
+        AuthError::AccountLocked => "error-account-locked",
+        AuthError::TooManyRequests => "error-too-many-requests",
+        AuthError::ExternalUnavailable => "error-external-unavailable",
+        AuthError::ExternalRejected(reason) => match reason {
+            RejectReason::Disallowed => "error-login-disallowed",
+            RejectReason::NotRegistered => "error-login-not-registered",
+            RejectReason::AwaitingApproval => "error-account-awaiting-approval",
+            RejectReason::Conflict => "error-login-conflict",
+            RejectReason::PasswordExpired { help_link: link } => {
+                help = link.clone();
+                "error-password-expired"
+            }
+        },
+        _ => "error-invalid-credentials",
+    };
+    login
+        .with_username(form.username)
+        .with_error(Lc::t(error_key, &LOCALES_USER))
+        .with_help_link(help)
+}
+
+async fn login_page(request: HttpRequest, title: Lc, form: LoginForm) -> Response {
+    Page::new(request)
+        .with_title(title)
+        .with_child(form)
+        .render()
+        .await
+        .into_response()
+}
+
+fn is_authenticated(request: &HttpRequest) -> bool {
+    request
+        .extension::<CurrentUser>()
+        .is_some_and(CurrentUser::is_authenticated)
 }
 
 // **< logout_post >********************************************************************************

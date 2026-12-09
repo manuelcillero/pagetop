@@ -8,6 +8,7 @@ extension_description = Identidad de usuario, autenticación, roles y permisos p
 # **< Títulos de página >**
 
 title-login                = Iniciar sesión
+title-switch-user          = Cambiar de usuario
 title-register             = Crear cuenta
 title-password-reset       = Recuperar contraseña
 title-new-password         = Establecer nueva contraseña
@@ -47,10 +48,11 @@ link-back-to-login   = Volver al inicio de sesión
 
 # **< Menú de cuenta >**
 
-menu-account = Cuenta
-menu-admin   = Administración
-menu-login   = Iniciar sesión
-menu-profile = Perfil
+menu-account     = Cuenta
+menu-admin       = Administración
+menu-login       = Iniciar sesión
+menu-profile     = Perfil
+menu-switch-user = Cambiar de usuario
 
 # **< Mensajes >**
 
@@ -75,6 +77,7 @@ msg-email-change-pending =
 msg-confirm-email-change = Pulsa el botón para usar esta dirección de correo en tu cuenta.
 
 msg-login-required = Inicia sesión para continuar. Lo que acabas de enviar no se ha guardado.
+msg-switch-user = Has iniciado sesión como { $name }. Al entrar con otra cuenta, se cerrará esta sesión.
 msg-account-created = Tu cuenta se ha creado. Ya puedes iniciar sesión.
 msg-email-verified = Tu dirección de correo se ha confirmado.
 msg-password-reset-done = Tu contraseña se ha cambiado. Inicia sesión con la nueva.

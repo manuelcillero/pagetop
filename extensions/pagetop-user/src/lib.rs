@@ -101,6 +101,7 @@ async fn dashboard(request: HttpRequest) -> Result<Markup, ErrorPage> {
 | Ruta                      | Uso                                                          |
 |---------------------------|--------------------------------------------------------------|
 | `/user/login`             | Inicio de sesión, con el nombre de usuario o el email.       |
+| `/user/switch`            | Cambio de usuario sin salir, si lo permite `switch_user`.    |
 | `/user/register`          | Registro, si lo permite `allow_registration`.                |
 | `/user`                   | Perfil propio: editarlo, cambiar la contraseña o el email.   |
 | `/user/password/reset`    | Recuperación de la contraseña por correo.                    |
@@ -312,6 +313,27 @@ fn require_site(request: &HttpRequest, account: &Account) -> Option<Response> {
 Duran lo que la sesión y se borran con ella, y cada inicio de sesión empieza sin ellos. Se guardan
 con la sesión en la base de datos, hasta 4 KiB en JSON, nunca en la *cookie*.
 
+## Cambio de usuario
+
+En un equipo que comparten varias personas, `switch_user` de `[user.login]` añade «Cambiar de
+usuario» al menú de la cuenta: el formulario de inicio de sesión, sin cerrar antes la sesión
+abierta y sin «Recuérdame». Si las credenciales son correctas, se cierra la sesión anterior, con
+sus datos, y el nuevo usuario entra en la portada, no en la página en la que estaba el anterior:
+podría no tener acceso a ella, y vería sin pedirlo lo que el otro tenía abierto. Lo que éste
+hubiera escrito sin guardar en esa pestaña se pierde, porque no se le puede atribuir al nuevo. Las
+demás pestañas del navegador no se enteran: siguen mostrando lo que tenían, y lo que se envíe
+desde ellas va ya con la sesión del nuevo usuario. Si las credenciales no son correctas, la sesión
+anterior sigue abierta. «Cancelar» vuelve a la página de la que se venía.
+
+```toml
+[user.login]
+switch_user = true
+```
+
+Iniciar sesión cierra también la sesión que ya tuviera el navegador, como la de otra pestaña en la
+que se abrió el formulario antes de entrar. Los filtros que recuerdan los listados
+([`pagetop::web::remember_query()`]) son del usuario que los guardó: quien entra después no los ve.
+
 ## Cookies
 
 Al iniciar sesión se crea la *cookie* de sesión (`cookie_name` de `[user.session]`, `pagetop` por
@@ -385,6 +407,10 @@ pub mod prelude {
 const LOGIN_PATH: &str = "/user/login";
 // POST - cierra la sesión activa y redirige al formulario de login.
 const LOGOUT_PATH: &str = "/user/logout";
+// GET - muestra el formulario para entrar con otra cuenta sin cerrar antes la sesión (si lo permite
+//       `[user.login] switch_user`).
+// POST - valida las credenciales, abre la nueva sesión y cierra la anterior.
+const SWITCH_PATH: &str = "/user/switch";
 // GET - muestra el formulario de registro.
 // POST - crea la cuenta de usuario.
 const REGISTER_PATH: &str = "/user/register";
@@ -604,6 +630,10 @@ impl Extension for User {
                 web::get(handlers::auth::login_get).post(handlers::auth::login_post),
             )
             .public_route(LOGOUT_PATH, web::post(handlers::auth::logout_post))
+            .public_route(
+                SWITCH_PATH,
+                web::get(handlers::auth::switch_get).post(handlers::auth::switch_post),
+            )
             .public_route(
                 REGISTER_PATH,
                 web::get(handlers::auth::register_get).post(handlers::auth::register_post),

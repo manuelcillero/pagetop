@@ -31,6 +31,18 @@ impl Extension for TestApp {
             audit::DeclareHistorySources::new(declare_history_sources),
         ]
     }
+
+    fn configure_router(&self, routes: Routes) -> Routes {
+        routes.public_route("/menu", web::get(menu_page))
+    }
+}
+
+// A page with the account menu, which the pages of the extension do not include.
+async fn menu_page(request: HttpRequest) -> Result<Markup, ErrorPage> {
+    Page::new(request)
+        .with_child(pagetop_user::prelude::AccountMenu::new())
+        .render()
+        .await
 }
 
 // **< The auditor >********************************************************************************
@@ -354,6 +366,7 @@ async fn account_flows() {
     failed_logins_are_limited_by_address(&client).await;
     anonymous_visitors_are_offered_to_sign_in(&client).await;
     user_and_role_lists_remember_their_state(&client).await;
+    users_switch_without_signing_out(&client).await;
     user_search_keeps_the_order_and_history_gets_whole_pages(&client).await;
     remembered_sessions_are_renewed_alongside_other_cookies(&client).await;
     roles_are_deleted_after_confirming_in_the_shared_dialog(&client).await;
@@ -1078,6 +1091,9 @@ async fn anonymous_visitors_are_offered_to_sign_in(client: &Client) {
 // "Clear" forgets it.
 async fn user_and_role_lists_remember_their_state(client: &Client) {
     let admin = client.login("admin", "admin-password").await.unwrap();
+    let admin_id = query_i64("SELECT id FROM users WHERE username = 'admin'", "id")
+        .await
+        .unwrap();
     for (list, state) in [
         ("/admin/user/users", "q=gil&sort=email&dir=desc&page=1"),
         ("/admin/user/roles", "sort=label&dir=desc&page=1"),
@@ -1086,6 +1102,8 @@ async fn user_and_role_lists_remember_their_state(client: &Client) {
         assert_eq!(filtered.status, Status::OK, "{list}");
         let saved = filtered.header("set-cookie").split(';').next().unwrap();
         assert!(saved.starts_with("pagetop_list_"), "{list}: {saved}");
+        // The state belongs to the account of the session.
+        assert!(saved.contains(&format!("={admin_id}:")), "{list}: {saved}");
         let cookies = format!("{admin}; {saved}");
 
         let back = client.get(list, Some(&cookies)).await;
@@ -1095,6 +1113,127 @@ async fn user_and_role_lists_remember_their_state(client: &Client) {
         let reset = client.get(&format!("{list}?reset"), Some(&cookies)).await;
         assert_eq!(reset.location(), list);
     }
+}
+
+// Another user signs in without signing out the one at the computer: the previous session is closed
+// only if the new one opens, and the new user lands on the home page. That the lists do not restore
+// the filters of the previous user is checked by `user_and_role_lists_remember_their_state` and by
+// the tests of `remember_query()`.
+async fn users_switch_without_signing_out(client: &Client) {
+    verified_account(client, "pau", "pau@example.com", "pau-password").await;
+    let admin = client.login("admin", "admin-password").await.unwrap();
+    let back = "/admin/user/users";
+    let switch = "/user/switch?waypoint=%2Fadmin%2Fuser%2Fusers";
+
+    // The account menu offers it, with the page where it is opened to go back when cancelling.
+    let menu = client.get("/menu?tab=2", Some(&admin)).await;
+    assert!(
+        menu.body
+            .contains(r#"href="/user/switch?waypoint=%2Fmenu%3Ftab%3D2""#),
+        "{}",
+        menu.body
+    );
+    // Also when the page is loaded with `hx-boost`, whose current URL is the page before it.
+    let request = web::test::TestRequest::get()
+        .uri("/menu?tab=2")
+        .header("hx-request", "true")
+        .header("hx-boosted", "true")
+        .header("hx-current-url", "https://app.example/admin/user/users");
+    let menu = client.send(with_session(request, Some(&admin))).await;
+    assert!(
+        menu.body
+            .contains(r#"href="/user/switch?waypoint=%2Fmenu%3Ftab%3D2""#),
+        "{}",
+        menu.body
+    );
+
+    // The page says who is signed in, as an information message, and the form comes without
+    // "Remember me" or the sign-up link, and goes back without switching.
+    let page = client.get(switch, Some(&admin)).await;
+    assert_eq!(page.status, Status::OK);
+    assert!(page.body.contains("| Switch user</title>"), "{}", page.body);
+    assert!(
+        page.body
+            .contains(r#"<div class="message message-info">You are signed in as Administrator."#),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains(&format!(r#"action="{switch}""#)));
+    assert!(!page.body.contains(r#"name="remember""#));
+    assert!(!page.body.contains(r#"href="/user/register""#));
+    assert!(page.body.contains(&format!(r#"href="{back}""#)));
+    // Without a session, it is the login form, which also ends on the home page.
+    let page = client.get(switch, None).await;
+    assert_eq!(page.status, Status::SEE_OTHER);
+    assert_eq!(page.location(), "/user/login");
+
+    // A failed attempt keeps the session open.
+    let fields = form(&[("username", "pau"), ("password", "wrong-password")]);
+    let reply = client.post(switch, &fields, Some(&admin)).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply.body.contains("Invalid username or password"),
+        "{}",
+        reply.body
+    );
+    assert!(reply.body.contains("| Switch user</title>"));
+    assert_eq!(client.get("/user", Some(&admin)).await.status, Status::OK);
+
+    // The right one closes it, ignoring "Remember me", and goes to the home page, not back to the
+    // previous user's page: the new one might not have access to it.
+    let fields = form(&[
+        ("username", "pau"),
+        ("password", "pau-password"),
+        ("remember", "true"),
+    ]);
+    let reply = client.post(switch, &fields, Some(&admin)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    assert_eq!(reply.location(), "/");
+    assert!(!reply.header("set-cookie").contains("Max-Age"));
+    let pau = reply.session_cookie().unwrap();
+    assert_ne!(pau, admin);
+    assert_eq!(
+        client.get("/user", Some(&admin)).await.status,
+        Status::SEE_OTHER
+    );
+    assert!(
+        client
+            .get("/user", Some(&pau))
+            .await
+            .body
+            .contains("pau@example.com")
+    );
+
+    // Without a session any more (it expired with the form open), it is just a login, also to the
+    // home page: whoever signs in may not be the one who opened the form. A failed attempt gives
+    // the login form, which does not go back to the page either.
+    let fields = form(&[("username", "pau"), ("password", "wrong-password")]);
+    let reply = client.post(switch, &fields, Some(&admin)).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(reply.body.contains("| Sign in</title>"), "{}", reply.body);
+    assert!(
+        reply.body.contains(r#"action="/user/login""#),
+        "{}",
+        reply.body
+    );
+    let fields = form(&[("username", "admin"), ("password", "admin-password")]);
+    let reply = client.post(switch, &fields, Some(&admin)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    assert_eq!(reply.location(), "/");
+
+    // Signing in again also closes the session that the browser had.
+    let again = client
+        .post(
+            "/user/login",
+            &form(&[("username", "pau"), ("password", "pau-password")]),
+            Some(&pau),
+        )
+        .await;
+    assert_eq!(again.status, Status::SEE_OTHER);
+    assert_eq!(
+        client.get("/user", Some(&pau)).await.status,
+        Status::SEE_OTHER
+    );
 }
 
 // The search form keeps the order of the table: the list carries it in hidden fields tied to the

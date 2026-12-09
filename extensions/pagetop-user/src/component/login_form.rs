@@ -2,10 +2,10 @@
 
 use pagetop::prelude::*;
 
-use crate::component::error_banner;
+use crate::component::{error_banner, form_actions};
 use crate::config;
 use crate::provider::{self, HelpLink, ResetLink};
-use crate::{LOCALES_USER, LOGIN_PATH, PASSWORD_RESET_PATH, REGISTER_PATH};
+use crate::{LOCALES_USER, LOGIN_PATH, PASSWORD_RESET_PATH, REGISTER_PATH, SWITCH_PATH};
 
 /// Formulario de inicio de sesión.
 ///
@@ -25,6 +25,9 @@ pub struct LoginForm {
     username: String,
     /// Página a la que volver tras iniciar sesión.
     waypoint: Waypoint,
+    // Para entrar con otra cuenta con una sesión abierta (ver `switching()`).
+    #[getters(skip)]
+    switching: bool,
 }
 
 #[async_trait]
@@ -34,7 +37,19 @@ impl Component for LoginForm {
     }
 
     async fn prepare(&self, cx: &mut Context) -> Result<Markup, ComponentError> {
-        let action = self.waypoint().append_to(cx.route(LOGIN_PATH));
+        let path = if self.switching {
+            SWITCH_PATH
+        } else {
+            LOGIN_PATH
+        };
+        let action = self.waypoint().append_to(cx.route(path));
+        // Aviso del cambio de usuario: quién tiene la sesión abierta y que se cerrará al entrar.
+        if self.switching
+            && let Some(name) = cx.current_user().display_name()
+        {
+            let notice = Lc::t("msg-switch-user", &LOCALES_USER).with_arg("name", name.to_owned());
+            cx.push_message(MessageLevel::Info, notice);
+        }
         let strict = config::SETTINGS.login.strict;
         let (notes, reset) = provider::login_hints();
 
@@ -70,7 +85,7 @@ impl Component for LoginForm {
             .with_child(help_link(self.help_link().cloned()))
             .with_child(username)
             .with_child(password);
-        if provider::any_allows_remember() {
+        if !self.switching && provider::any_allows_remember() {
             form = form.with_child(
                 form::Checkbox::check()
                     .with_name("remember")
@@ -78,12 +93,15 @@ impl Component for LoginForm {
                     .with_help(Lc::t("help-remember-me", &LOCALES_USER)),
             );
         }
-        form = form
-            .with_child(
-                Button::submit(Lc::t("btn-login", &LOCALES_USER))
-                    .with_style(button::Style::Solid(Intent::Primary)),
-            )
-            .with_child(links(config::SETTINGS.allow_registration, notes, reset));
+        let submit = Button::submit(Lc::t("btn-login", &LOCALES_USER))
+            .with_style(button::Style::Solid(Intent::Primary));
+        form = if self.switching {
+            form.with_child(form_actions(submit, self.waypoint().or(cx.route("/"))))
+        } else {
+            form.with_child(submit)
+        };
+        let allow_registration = config::SETTINGS.allow_registration && !self.switching;
+        form = form.with_child(links(allow_registration, notes, reset));
 
         if strict {
             form = form
@@ -178,6 +196,15 @@ impl LoginForm {
 
     pub fn with_waypoint(mut self, waypoint: impl Into<Waypoint>) -> Self {
         self.waypoint = waypoint.into();
+        self
+    }
+}
+
+impl LoginForm {
+    // Formulario del cambio de usuario: se envía a `SWITCH_PATH`, avisa de que se cerrará la sesión
+    // abierta, sin «Recuérdame» ni el enlace de registro, y con un enlace para volver sin cambiar.
+    pub(crate) fn switching(mut self) -> Self {
+        self.switching = true;
         self
     }
 }

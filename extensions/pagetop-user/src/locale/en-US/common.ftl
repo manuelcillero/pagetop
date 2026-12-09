@@ -8,6 +8,7 @@ extension_description = User identity, authentication, roles and permissions for
 # **< Page titles >**
 
 title-login                = Sign in
+title-switch-user          = Switch user
 title-register             = Create account
 title-password-reset       = Reset password
 title-new-password         = Set new password
@@ -47,10 +48,11 @@ link-back-to-login   = Back to sign in
 
 # **< Account menu >**
 
-menu-account = Account
-menu-admin   = Administration
-menu-login   = Sign in
-menu-profile = Profile
+menu-account     = Account
+menu-admin       = Administration
+menu-login       = Sign in
+menu-profile     = Profile
+menu-switch-user = Switch user
 
 # **< Messages >**
 
@@ -75,6 +77,7 @@ msg-email-change-pending =
 msg-confirm-email-change = Press the button to use this email address in your account.
 
 msg-login-required = Sign in to continue. What you just sent has not been saved.
+msg-switch-user = You are signed in as { $name }. Signing in with another account will close this session.
 msg-account-created = Your account has been created. You can now sign in.
 msg-email-verified = Your email address has been confirmed.
 msg-password-reset-done = Your password has been changed. Sign in with the new one.

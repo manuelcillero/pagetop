@@ -31,6 +31,10 @@ secure_cookies = true
 [user.session]
 write_interval_secs = 0
 
+# Cambio de usuario sin salir, para probarlo.
+[user.login]
+switch_user = true
+
 # Costes mínimos de Argon2id: las pruebas cifran muchas contraseñas.
 [user.password]
 argon2_m_cost = 64

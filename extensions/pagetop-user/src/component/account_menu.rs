@@ -4,15 +4,17 @@ use pagetop::prelude::*;
 use pagetop_htmx::prelude::*;
 
 use crate::config;
-use crate::{LOCALES_USER, LOGIN_PATH, LOGOUT_PATH, PROFILE_PATH, REGISTER_PATH};
+use crate::handlers::return_path;
+use crate::{LOCALES_USER, LOGIN_PATH, LOGOUT_PATH, PROFILE_PATH, REGISTER_PATH, SWITCH_PATH};
 
 /// Construye el menú de cuenta como un [`Nav`] justificado al final de su contenedor.
 ///
 /// Para un usuario anónimo ofrece un enlace de inicio de sesión y, si el registro está permitido,
 /// otro para crear una cuenta. Para un usuario autenticado, un desplegable titulado con su nombre
-/// visible, con su perfil, la administración (si tiene acceso a ella) y la opción de cerrar
-/// sesión. Se construye con componentes del núcleo, sin depender de ningún tema, para
-/// usarlo dentro de una [`Navbar`].
+/// visible, con su perfil, la administración (si tiene acceso a ella), «Cambiar de usuario» (si lo
+/// permite `switch_user` de `[user.login]`, con la página actual para volver si se cancela) y la
+/// opción de cerrar sesión. Se construye con componentes del núcleo, sin depender de ningún tema,
+/// para usarlo dentro de una [`Navbar`].
 ///
 /// El cierre de sesión se envía con una petición htmx que requiere JavaScript en el navegador.
 ///
@@ -52,9 +54,14 @@ pub fn account_menu(cx: &Context) -> Nav {
                     .with_icon_start(Icon::with(icon::Core::Gear)),
             );
         }
-        nav.with_item(nav::Item::dropdown(
-            menu.with_item(dropdown::Item::divider()).with_item(logout),
-        ))
+        menu = menu.with_item(dropdown::Item::divider());
+        if let Some(switch) = switch_route(cx) {
+            menu = menu.with_item(
+                dropdown::Item::link(Lc::t("menu-switch-user", &LOCALES_USER), switch)
+                    .with_icon_start(Icon::with(icon::Core::People)),
+            );
+        }
+        nav.with_item(nav::Item::dropdown(menu.with_item(logout)))
     } else {
         let nav = nav.with_item(nav::Item::link(
             Lc::t("menu-login", &LOCALES_USER),
@@ -69,6 +76,20 @@ pub fn account_menu(cx: &Context) -> Nav {
             nav
         }
     }
+}
+
+// Ruta del cambio de usuario, con la página actual para volver si se cancela. Nada si no se
+// permite, ni en la propia página del cambio.
+fn switch_route(cx: &Context) -> Option<RoutePath> {
+    if !config::SETTINGS.login.switch_user {
+        return None;
+    }
+    let request = cx.request();
+    if request.is_some_and(|request| request.path() == SWITCH_PATH) {
+        return None;
+    }
+    let back = Waypoint::new(request.and_then(return_path));
+    Some(back.append_to(cx.route(SWITCH_PATH)))
 }
 
 /// Componente que renderiza el menú de cuenta, ver [`account_menu()`].

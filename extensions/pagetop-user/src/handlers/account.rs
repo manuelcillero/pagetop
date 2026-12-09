@@ -13,7 +13,7 @@ use crate::component::{ChangeEmailForm, ChangePasswordForm, multiline_text, user
 use crate::entity::{role, user};
 use crate::error::AuthError;
 use crate::handlers::admin::map_auth_error;
-use crate::handlers::{confirm_page, message_page, no_referrer};
+use crate::handlers::{confirm_page, message_page, no_referrer, return_path};
 use crate::mail::{Notice, send_email_change_mail, send_notice};
 use crate::password;
 use crate::permission::UserPermission;
@@ -64,26 +64,6 @@ pub(crate) fn offer_login(request: &HttpRequest) -> Option<Response> {
             Lc::t("msg-login-required", &LOCALES_USER),
         )
     })
-}
-
-// Ruta a la que volver tras iniciar sesión: la pedida, si se puede abrir de nuevo. La de un
-// fragmento HTMX o la de un envío puede no admitir `GET`, así que entonces es la página que tenía
-// abierta el navegador (`HX-Current-URL` o `Referer`). Un `Referer` de otro sitio, posible con
-// `server.trusted_origins`, no dice nada de esta aplicación: se vuelve sin destino.
-fn return_path(request: &HttpRequest) -> Option<String> {
-    use web::http::{Uri, header};
-
-    let path_of = |uri: Uri| uri.path_and_query().map(|pq| pq.as_str().to_owned());
-    if request.is_htmx() {
-        return path_of(request.hx_current_url()?.parse().ok()?);
-    }
-    if request.method().is_safe() {
-        return Some(request.uri().to_owned());
-    }
-    let headers = request.headers();
-    let referer: Uri = headers.get(header::REFERER)?.to_str().ok()?.parse().ok()?;
-    let host = headers.get(header::HOST)?.to_str().ok()?;
-    (referer.authority()?.as_str() == host).then(|| path_of(referer))?
 }
 
 // **< profile_get >********************************************************************************

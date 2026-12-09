@@ -378,6 +378,10 @@ local_fallback = "released"            # Si "local" no está en 'sources', qué 
                                        #                 de emergencia si el proveedor cae).
 strict         = false                 # Dificulta que el navegador recuerde o autorrellene las
                                        # credenciales en el formulario de acceso.
+switch_user    = false                 # Ofrece "Cambiar de usuario" en el menú de la cuenta: entrar
+                                       # con otra cuenta sin cerrar antes la sesión (equipos
+                                       # compartidos). Al entrar cierra la sesión anterior y va
+                                       # a la portada.
 
 [user.session]                         # Sesiones de usuario.
 cookie_name         = "pagetop"        # Nombre de la cookie de sesión. Se marca como Secure

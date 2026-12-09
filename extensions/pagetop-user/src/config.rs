@@ -214,6 +214,12 @@ pub struct LoginSettings {
     /// agresivo...).
     #[default = false]
     pub strict: bool,
+    /// Ofrece en el menú de la cuenta «Cambiar de usuario»: entrar con otra cuenta sin cerrar
+    /// antes la sesión, para equipos que comparten varias personas. Al entrar se cierra la sesión
+    /// anterior y se va a la portada; si falla, la sesión anterior sigue abierta. Sin
+    /// «Recuérdame».
+    #[default = false]
+    pub switch_user: bool,
 }
 
 /// Define qué cuentas pueden entrar con su contraseña local.
