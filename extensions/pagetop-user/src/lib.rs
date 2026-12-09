@@ -336,10 +336,12 @@ que se abrió el formulario antes de entrar. Los filtros que recuerdan los lista
 
 ## Cookies
 
-Al iniciar sesión se crea la *cookie* de sesión (`cookie_name` de `[user.session]`, `pagetop` por
-defecto). Es propia, `HttpOnly` y con un identificador aleatorio que la aplicación guarda en la base
-de datos. Se borra al cerrar sesión. Con `secure_cookies` de `[server]` activado, como debe estar si
-la aplicación se sirve por HTTPS, sólo viaja por HTTPS.
+Al iniciar sesión se crea la *cookie* de sesión, `<prefijo>_session`, con el prefijo de las
+*cookies* de la aplicación ([`pagetop::web::cookie_name()`]). Es propia, `HttpOnly` y con un
+identificador aleatorio que la aplicación guarda en la base de datos. Se borra al cerrar sesión. Con
+`secure_cookies` de `[server]` activado, como debe estar si la aplicación se sirve por HTTPS, sólo
+viaja por HTTPS y lleva `__Host-` delante del nombre, para que otro subdominio no pueda
+suplantarla.
 
 Sin marcar "Recuérdame", el navegador la borra al cerrarse, y la sesión deja de valer tras
 `idle_secs` sin uso. Es una *cookie* de autenticación para un servicio que el propio usuario pide,

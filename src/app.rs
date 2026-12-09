@@ -9,7 +9,7 @@ use crate::datetime::Timezone;
 use crate::locale::Locale;
 use crate::response::route_not_found;
 use crate::response::{keep_flash_messages, render_error_pages, response_for_panic};
-use crate::web::{Request, Response, Router, http, reject_cross_origin};
+use crate::web::{Request, Response, Router, cookie, http, reject_cross_origin};
 use crate::{PAGETOP_VERSION, global, trace};
 
 use axum::extract::DefaultBodyLimit;
@@ -92,6 +92,9 @@ impl Application {
 
         // Inicializa la zona horaria predeterminada y las regiones para elegir.
         Timezone::init();
+
+        // Fija el prefijo de los nombres de las cookies.
+        cookie::init();
 
         // Registra las extensiones de la aplicación.
         extension::all::register_extensions(root_extension);

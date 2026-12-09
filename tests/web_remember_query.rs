@@ -95,7 +95,7 @@ fn set_cookie(response: &Response) -> Option<&str> {
 // `name=value` of the cookie set by `response`.
 fn list_cookie(response: &Response) -> String {
     let cookie = set_cookie(response).expect("the response sets the list cookie");
-    assert!(cookie.starts_with("pagetop_list_"), "{cookie}");
+    assert!(cookie.starts_with("testing_list_"), "{cookie}");
     cookie.split(';').next().unwrap().to_owned()
 }
 
@@ -322,7 +322,7 @@ async fn the_access_of_the_route_is_checked_before_the_saved_state() {
     // An anonymous visitor with a cookie for a protected list gets neither a redirection that
     // reveals the saved state nor a new cookie: access is checked first. The state is anonymous,
     // so it would be restored if it came first.
-    let cookie = "pagetop_list_c36367b4cdbc13dd=:q=secret"; // The cookie name of `/private`.
+    let cookie = "testing_list_c36367b4cdbc13dd=:q=secret"; // The cookie name of `/private`.
     for uri in ["/private", "/private?q=other", "/private?reset"] {
         let response = send(get(uri, Some(cookie))).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");

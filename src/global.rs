@@ -1,6 +1,7 @@
 //! Ajustes de configuración globales de PageTop.
 
 use crate::core::extension::all::StartupError;
+use crate::web::cookie;
 use crate::web::http::{HeaderName, Uri};
 use crate::{config, settings};
 
@@ -305,6 +306,24 @@ pub struct ServerSettings {
     /// Cada origen es `esquema://servidor[:puerto]`, sin ruta. Uno no válido impide arrancar.
     #[serde(deserialize_with = "origins")]
     pub trusted_origins: Vec<String>,
+    /// Prefijo de los nombres de las *cookies* de la aplicación (p. ej. *"inventory"*). Vacío, se
+    /// deriva del nombre de la aplicación, [`name`](AppSettings::name) de `[app]`.
+    ///
+    /// El navegador no distingue puertos: a cada aplicación de un mismo servidor le envía también
+    /// las *cookies* de las demás. Con prefijos distintos, cada una usa sólo las suyas, y entrar en
+    /// una no cierra la sesión de la otra. El que se deriva del nombre ya lo es casi siempre; hace
+    /// falta indicar uno en dos instancias de la misma aplicación en un servidor (producción y
+    /// pruebas), en dos aplicaciones cuyos nombres sólo se diferencian en tildes, mayúsculas o
+    /// signos, y si el nombre no tiene letras latinas ni cifras (se usaría *"pagetop"*, con un
+    /// aviso al arrancar). También permite cambiar el nombre de la aplicación sin cerrar las
+    /// sesiones abiertas.
+    ///
+    /// Sólo admite minúsculas ASCII y cifras, con `_` entre ellas, y hasta 32 caracteres; si no, la
+    /// aplicación no arranca. Cambiar el prefijo cambia el nombre de todas las *cookies*, así que
+    /// cierra las sesiones abiertas. Ver [*Cookies*](crate::web#cookies).
+    #[default = ""]
+    #[serde(deserialize_with = "cookie_prefix")]
+    pub cookie_prefix: String,
     /// Marca las *cookies* de la aplicación como `Secure`, para que el navegador sólo las envíe por
     /// HTTPS.
     ///
@@ -313,6 +332,12 @@ pub struct ServerSettings {
     /// petición por HTTP sin cifrar. Afecta a las *cookies* de PageTop y a las de las extensiones
     /// que usan [`web::cookie_header()`](crate::web::cookie_header), como la sesión de
     /// `pagetop-user`.
+    ///
+    /// Las *cookies* de toda la aplicación, como la de la sesión o la de los mensajes, llevan
+    /// además `__Host-` delante del nombre (ver [`web::cookie_name()`](crate::web::cookie_name)):
+    /// así otro servidor del mismo dominio (otro subdominio) no puede colocar las suyas en su
+    /// lugar. Como cambia el nombre de esas *cookies*, activarlo o desactivarlo cierra las sesiones
+    /// abiertas.
     ///
     /// No debe activarse si la aplicación se sirve por HTTP: el navegador no guardaría las
     /// *cookies* (algunos, como Chrome o Firefox, sí en `localhost`) y dejarían de funcionar el
@@ -350,6 +375,22 @@ fn origins<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D:
             }
         })
         .collect()
+}
+
+// Prefijo para `cookie_prefix`: vacío, para derivarlo del nombre de la aplicación, o uno válido
+// (minúsculas ASCII y cifras, con `_` entre ellas), sin espacios en los extremos. Así cualquier
+// nombre compuesto con él es válido, también con `__Host-` delante.
+fn cookie_prefix<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let raw = String::deserialize(deserializer)?;
+    let prefix = raw.trim();
+    if !prefix.is_empty() && !cookie::is_valid_prefix(prefix) {
+        return Err(D::Error::custom(format!(
+            "invalid cookie prefix \"{raw}\", expected lowercase ASCII letters and digits, with \
+             `_` only between them, up to {} characters (e.g. \"inventory\")",
+            cookie::PREFIX_MAX_LEN
+        )));
+    }
+    Ok(prefix.to_owned())
 }
 
 // Ruta para `admin_path`: absoluta, sin `/` final ni tramos vacíos, `.` o `..` (el navegador los

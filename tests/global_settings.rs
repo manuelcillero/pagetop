@@ -32,6 +32,37 @@ async fn client_ip_header_must_be_a_valid_header_name() {
 }
 
 #[pagetop::test]
+async fn cookie_prefix_must_be_lowercase_words_joined_by_underscores() {
+    let load = |value: &str| {
+        let toml = format!("[server]\ncookie_prefix = \"{value}\"\n");
+        config::load_from_str::<ServerSettings>(&toml)
+    };
+    assert_eq!(load(" inventory ").unwrap().cookie_prefix, "inventory");
+    assert_eq!(load("site_2").unwrap().cookie_prefix, "site_2");
+    // Empty, it is derived from the app name.
+    assert_eq!(load("").unwrap().cookie_prefix, "");
+    let longest = "a".repeat(32);
+    assert_eq!(load(&longest).unwrap().cookie_prefix, longest);
+    for invalid in [
+        "Inventory",
+        "_inventory",
+        "inventory_",
+        "site__2",
+        "site-2",
+        "my site",
+        "gestión",
+        "__Host-inventory",
+        &"a".repeat(33),
+    ] {
+        let error = load(invalid).expect_err(invalid);
+        assert!(
+            error.to_string().contains("invalid cookie prefix"),
+            "{error}"
+        );
+    }
+}
+
+#[pagetop::test]
 async fn admin_path_must_be_an_absolute_path_without_a_trailing_slash() {
     let load = |value: &str| {
         let toml = format!("[app]\nadmin_path = \"{value}\"\n");

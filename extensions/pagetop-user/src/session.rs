@@ -4,7 +4,7 @@
 //! dure, como el centro en el que trabaja: [`set_value()`] y [`remove_value()`] los cambian, y
 //! [`Account::session_value()`] los lee en cada petición de esa sesión.
 
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, LazyLock, RwLock};
 use std::time::Instant;
 
 use pagetop::prelude::*;
@@ -40,6 +40,10 @@ fn bytes_to_hex(bytes: &[u8]) -> String {
 
 // **< Cookie helpers >*****************************************************************************
 
+// Nombre de la cookie de sesión: `<prefijo>_session`, con `__Host-` delante si las cookies son
+// `Secure`.
+pub(crate) static COOKIE_NAME: LazyLock<String> = LazyLock::new(|| web::cookie_name("session"));
+
 /// Construye el valor de la cabecera `Set-Cookie` para la cookie de sesión.
 ///
 /// Con `remember`, la cookie dura `remember_idle_secs`; sin él, es de sesión del navegador. Se
@@ -47,18 +51,18 @@ fn bytes_to_hex(bytes: &[u8]) -> String {
 pub(crate) fn build_cookie(sid: &str, remember: bool) -> String {
     let max_age = remember
         .then(|| u64::try_from(config::SETTINGS.session.remember_idle_secs).unwrap_or_default());
-    web::cookie_header(&config::SETTINGS.session.cookie_name, sid, "/", max_age)
+    web::cookie_header(&COOKIE_NAME, sid, "/", max_age)
 }
 
 /// Construye la cookie de expiración (Max-Age=0) para borrar la sesión del navegador.
 pub(crate) fn expiry_cookie() -> String {
-    web::cookie_header(&config::SETTINGS.session.cookie_name, "", "/", Some(0))
+    web::cookie_header(&COOKIE_NAME, "", "/", Some(0))
 }
 
 /// Extrae el session ID de las cabeceras HTTP de la petición, si existe y tiene el formato de los
 /// que genera [`generate_sid`].
 pub(crate) fn extract_sid(headers: Option<&web::http::HeaderMap>) -> Option<&str> {
-    let name = config::SETTINGS.session.cookie_name.as_str();
+    let name = COOKIE_NAME.as_str();
     // Con HTTP/2 el navegador puede repartir las cookies en varias cabeceras `cookie`.
     headers?
         .get_all(web::http::header::COOKIE)
@@ -464,8 +468,8 @@ pub(crate) fn invalidate_anonymous_permissions() {
 #[cfg(test)]
 mod tests {
     use super::{
-        DateTime, Duration, Utc, bytes_to_hex, config, extract_sid, generate_sid, renewed_expiry,
-        web,
+        COOKIE_NAME, DateTime, Duration, Utc, bytes_to_hex, extract_sid, generate_sid,
+        renewed_expiry, web,
     };
 
     const IDLE_SECS: i64 = 7_200;
@@ -542,7 +546,7 @@ mod tests {
 
     #[test]
     fn extracts_sid_among_other_cookies() {
-        let name = &config::SETTINGS.session.cookie_name;
+        let name = COOKIE_NAME.as_str();
         let headers = cookie_headers(&[&format!("a=1; {name}={SID}; b=2")]);
         assert_eq!(extract_sid(Some(&headers)), Some(SID));
     }
@@ -550,14 +554,14 @@ mod tests {
     #[test]
     fn extracts_sid_from_split_cookie_headers() {
         // HTTP/2 clients may send each cookie in its own header field.
-        let name = &config::SETTINGS.session.cookie_name;
+        let name = COOKIE_NAME.as_str();
         let headers = cookie_headers(&["a=1", &format!("{name}={SID}")]);
         assert_eq!(extract_sid(Some(&headers)), Some(SID));
     }
 
     #[test]
     fn skips_cookies_with_a_longer_name_or_invalid_value() {
-        let name = &config::SETTINGS.session.cookie_name;
+        let name = COOKIE_NAME.as_str();
         let headers = cookie_headers(&[&format!("{name}x={SID}; {name}=bogus")]);
         assert_eq!(extract_sid(Some(&headers)), None);
 

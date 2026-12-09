@@ -125,10 +125,23 @@ trusted_origins  = []                  # Otros orígenes desde los que un navega
                                        # peticiones que cambian estado (POST, PUT...), p. ej.
                                        # ["https://app.example.com"]. Sin ellos, se rechazan con 403
                                        # (protección CSRF). Formato: esquema://servidor[:puerto].
+cookie_prefix    = ""                  # Prefijo de los nombres de las cookies. Vacío -> se deriva
+                                       # de 'app.name' ("Gestión de equipos" -> gestion_de_equipos;
+                                       # "pagetop" con un aviso si no tiene letras latinas ni
+                                       # cifras). El navegador envía a cada aplicación de un mismo
+                                       # servidor las cookies de las demás, aunque usen otro
+                                       # puerto: con el mismo prefijo, entrar en una cierra la
+                                       # sesión de la otra. Indicar uno distinto en dos instancias
+                                       # de la misma aplicación (producción y pruebas). Minúsculas
+                                       # y cifras, con '_' entre ellas, hasta 32 caracteres.
+                                       # Cambiarlo cierra las sesiones abiertas.
 secure_cookies   = false               # Marca las cookies como Secure, para que sólo viajen por
                                        # HTTPS. Activar si la aplicación se sirve por HTTPS, aunque
                                        # el HTTPS lo atienda un proxy inverso; si es por HTTP, el
-                                       # navegador no las guardaría (algunos sí en localhost).
+                                       # navegador no las guardaría (algunos sí en localhost). La
+                                       # de la sesión y la de los mensajes llevan además __Host-
+                                       # delante del nombre, para que otro subdominio no pueda
+                                       # suplantarlas; cambiarlo cierra las sesiones abiertas.
 
 [upload]
 dir              = "uploads"           # Directorio de los archivos subidos, absoluto o relativo al
@@ -383,9 +396,8 @@ switch_user    = false                 # Ofrece "Cambiar de usuario" en el menú
                                        # compartidos). Al entrar cierra la sesión anterior y va
                                        # a la portada.
 
-[user.session]                         # Sesiones de usuario.
-cookie_name         = "pagetop"        # Nombre de la cookie de sesión. Se marca como Secure
-                                       # según 'server.secure_cookies'.
+[user.session]                         # Sesiones de usuario, con la cookie <prefijo>_session
+                                       # (ver 'server.cookie_prefix').
 idle_secs           = 7200             # Segundos sin uso tras los que caduca la sesión si no se
                                        # marca "recordarme" al acceder (2 horas). Se cuentan desde
                                        # la última petición.

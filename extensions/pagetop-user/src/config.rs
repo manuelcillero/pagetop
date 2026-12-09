@@ -341,16 +341,11 @@ pub enum IdentityPolicy {
 }
 
 /// Subsección **`[user.session]`** de la configuración.
+///
+/// La *cookie* de la sesión es `<prefijo>_session`, con el prefijo de las *cookies* de la
+/// aplicación (ver [`pagetop::web::cookie_name()`]).
 #[settings]
 pub struct SessionSettings {
-    /// Nombre de la cookie de sesión.
-    ///
-    /// La cookie se marca como `Secure` según [`secure_cookies`] de `[server]`, común a todas las
-    /// cookies de la aplicación.
-    ///
-    /// [`secure_cookies`]: pagetop::global::ServerSettings::secure_cookies
-    #[default = "pagetop"]
-    pub cookie_name: String,
     /// Segundos sin uso tras los que caduca una sesión iniciada sin "recordarme". El tiempo se
     /// cuenta desde la última petición, con la precisión que fija
     /// [`write_interval_secs`](Self::write_interval_secs).

@@ -7,11 +7,14 @@ use crate::core::component::{Context, MessageLevel, StatusMessage};
 use crate::locale::Lc;
 use crate::response::ErrorPage;
 use crate::trace;
-use crate::web::{Request, Response, cookie_header, http, push_percent_encoded};
+use crate::web::{Request, Response, cookie_header, cookie_name, http, push_percent_encoded};
 
 use axum::middleware::Next;
 
-const COOKIE_NAME: &str = "pagetop_flash";
+use std::sync::LazyLock;
+
+// Nombre de la *cookie*: `<prefijo>_flash`, con `__Host-` delante si las *cookies* son `Secure`.
+static COOKIE_NAME: LazyLock<String> = LazyLock::new(|| cookie_name("flash"));
 
 // Duración de la *cookie*. Basta con un minuto: es el tiempo de seguir una redirección.
 const COOKIE_MAX_AGE: u64 = 60;
@@ -37,12 +40,12 @@ struct Pending(Vec<(MessageLevel, String)>);
 ///
 /// Si la respuesta siguiente es otra redirección, los mensajes esperan a la página posterior.
 ///
-/// La *cookie* (`pagetop_flash`) sólo se crea cuando una respuesta usa este método; una aplicación
-/// que no lo usa no envía ninguna. Es una *cookie* técnica: surge de una acción del usuario, dura
-/// como mucho un minuto, se borra en cuanto se muestran los mensajes y no contiene datos que lo
-/// identifiquen. En España y en la Unión Europea no requiere la aceptación del usuario, aunque
-/// conviene declararla en la política de *cookies* de la aplicación (ver
-/// [*Cookies*](crate::web#cookies) en el módulo `web`).
+/// La *cookie* (`<prefijo>_flash`) sólo se crea cuando una respuesta usa este método; una
+/// aplicación que no lo usa no envía ninguna. Es una *cookie* técnica: surge de una acción del
+/// usuario, dura como mucho un minuto, se borra en cuanto se muestran los mensajes y no contiene
+/// datos que lo identifiquen. En España y en la Unión Europea no requiere la aceptación del
+/// usuario, aunque conviene declararla en la política de *cookies* de la aplicación (ver
+/// [*Cookies*](crate::web#cookies) en el módulo `web`, que explica también el prefijo).
 ///
 /// El texto se muestra siempre como texto plano: el marcado que tenga una traducción aparecería
 /// tal cual. Cada mensaje debe ser breve; los que no quepan en la *cookie* (unos 3,8 KB entre
@@ -126,7 +129,7 @@ pub(crate) async fn keep_flash_messages(request: Request, next: Next) -> Respons
         push_message(&mut value, level, &text);
     }
     let max_age = if value.is_empty() { 0 } else { COOKIE_MAX_AGE };
-    let cookie = cookie_header(COOKIE_NAME, &value, "/", Some(max_age));
+    let cookie = cookie_header(&COOKIE_NAME, &value, "/", Some(max_age));
     if let Ok(cookie) = http::HeaderValue::try_from(cookie) {
         response
             .headers_mut()
@@ -173,12 +176,14 @@ fn push_message(value: &mut String, level: MessageLevel, text: &str) {
 // Valor de la *cookie* de mensajes, si la petición la trae. Con HTTP/2 el navegador puede repartir
 // las *cookies* en varias cabeceras `cookie`.
 fn cookie_value(headers: &http::HeaderMap) -> Option<&str> {
+    // El nombre se lee una vez, no en cada *cookie*: así cuesta lo mismo que un nombre constante.
+    let name = COOKIE_NAME.as_str();
     headers
         .get_all(http::header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|cookies| cookies.split(';'))
-        .filter_map(|part| part.trim().strip_prefix(COOKIE_NAME)?.strip_prefix('='))
+        .filter_map(|part| part.trim().strip_prefix(name)?.strip_prefix('='))
         .find(|value| !value.is_empty())
 }
 
@@ -228,7 +233,7 @@ mod tests {
                 .bytes()
                 .all(|b| b.is_ascii_graphic() && !b"; ,\"\\".contains(&b))
         );
-        let cookie = format!("sid=abc; {COOKIE_NAME}={value}");
+        let cookie = format!("sid=abc; {}={value}", *COOKIE_NAME);
         assert_eq!(
             texts(&cookie),
             [
@@ -243,7 +248,7 @@ mod tests {
 
     #[test]
     fn invalid_entries_are_skipped() {
-        let cookie = format!("{COOKIE_NAME}=iok|xbad|e%E2%28|w%4|i%41b");
+        let cookie = format!("{}=iok|xbad|e%E2%28|w%4|i%41b", *COOKIE_NAME);
         assert_eq!(
             texts(&cookie),
             [

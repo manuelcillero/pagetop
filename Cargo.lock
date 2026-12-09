@@ -2258,6 +2258,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "unic-langid",
+ "unicode-normalization",
  "zeroize",
 ]
 

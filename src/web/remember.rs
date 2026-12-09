@@ -2,17 +2,18 @@ use std::borrow::Cow;
 
 use crate::auth::CurrentUser;
 use crate::util;
+use crate::web::cookie::{self, PREFIX_MAX_LEN};
 use crate::web::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use crate::web::{IntoResponse, MethodRouter, Request, Response, cookie_header};
 
 use axum::extract::OriginalUri;
 use axum::middleware::{self, Next};
 
-// Prefijo del nombre de las *cookies*; cada listado añade el *hash* de su ruta.
-const COOKIE_PREFIX: &str = "pagetop_list_";
+// Separa el prefijo de la aplicación del *hash* de la ruta en el nombre de las *cookies*.
+const LIST_INFIX: &str = "_list_";
 
-// Longitud del nombre de las *cookies*: el prefijo y 16 cifras hexadecimales.
-const NAME_LEN: usize = COOKIE_PREFIX.len() + 16;
+// Longitud máxima del nombre de las *cookies*: el prefijo, `_list_` y 16 cifras hexadecimales.
+const NAME_MAX_LEN: usize = PREFIX_MAX_LEN + LIST_INFIX.len() + 16;
 
 const SEC_FETCH_SITE: HeaderName = HeaderName::from_static("sec-fetch-site");
 
@@ -75,8 +76,8 @@ const RESET_PARAM: &str = "reset";
 ///
 /// # *Cookies*
 ///
-/// El estado se guarda en el navegador, en una *cookie* por listado (`pagetop_list_` seguido de un
-/// código derivado de la ruta, limitada a esa ruta con `Path`), sin nada en el servidor. Es una
+/// El estado se guarda en el navegador, en una *cookie* por listado (`<prefijo>_list_` seguido de
+/// un código derivado de la ruta, limitada a esa ruta con `Path`), sin nada en el servidor. Es una
 /// *cookie* técnica de sesión: sólo se crea cuando el usuario filtra, ordena o pagina, sólo
 /// contiene los parámetros del listado y el identificador del usuario que los guardó (nada si es
 /// anónimo), y el navegador la borra al cerrarse (salvo los que restauran la sesión anterior al
@@ -125,7 +126,7 @@ async fn remember(request: Request, next: Next) -> Response {
     if path.contains(';') || path.starts_with("//") || path.starts_with("/\\") {
         return next.run(request).await;
     }
-    let name = cookie_name(path);
+    let name = cookie_name(cookie::prefix(), path);
     let owner = request
         .extensions()
         .get::<CurrentUser>()
@@ -134,7 +135,7 @@ async fn remember(request: Request, next: Next) -> Response {
     // o nada útil (`&`), y redirigir con ella repetiría la redirección sin fin. Una con caracteres
     // no válidos, o con el estado de otro usuario, queda sin estado, como la que no trae nada útil,
     // y se borra igual.
-    let saved = cookie_value(request.headers(), &name).map(|v| {
+    let saved = cookie_value(request.headers(), name.as_bytes()).map(|v| {
         match str::from_utf8(v).ok().and_then(split_owner) {
             Some((by, state)) if by == owner && is_valid_state(state) => {
                 Params::split(state).state.into_owned()
@@ -152,7 +153,7 @@ async fn remember(request: Request, next: Next) -> Response {
     if query.reset {
         let mut response = see_other(query.location(path, None));
         if writable {
-            set_cookie(&mut response, &name, "", path, true);
+            set_cookie(&mut response, name.as_bytes(), "", path, true);
         }
         return response;
     }
@@ -164,7 +165,7 @@ async fn remember(request: Request, next: Next) -> Response {
             Some(_) => {
                 let mut response = next.run(request).await;
                 if writable {
-                    set_cookie(&mut response, &name, "", path, true);
+                    set_cookie(&mut response, name.as_bytes(), "", path, true);
                 }
                 return response;
             }
@@ -183,20 +184,20 @@ async fn remember(request: Request, next: Next) -> Response {
         // la aplicación, un *handler* que redirige...) se olvida: si no, cada vuelta al listado
         // repetiría el error, o la redirección, hasta cerrar el navegador.
         if unchanged {
-            set_cookie(&mut response, &name, "", path, true);
+            set_cookie(&mut response, name.as_bytes(), "", path, true);
         }
         return response;
     }
     if is_blank(state) {
         if saved.is_some() {
-            set_cookie(&mut response, &name, "", path, true);
+            set_cookie(&mut response, name.as_bytes(), "", path, true);
         }
     } else if !unchanged && state.len() <= MAX_STATE_LEN && is_valid_state(state) {
         let value = match owner {
             Some(id) => util::join!(id.to_string(), ":", state.as_ref()),
             None => util::join!(":", state.as_ref()),
         };
-        set_cookie(&mut response, &name, &value, path, false);
+        set_cookie(&mut response, name.as_bytes(), &value, path, false);
     }
     response
 }
@@ -306,16 +307,34 @@ fn key_of(pair: &str) -> &str {
     pair.split_once('=').map_or(pair, |(key, _)| key)
 }
 
-// Nombre de la *cookie* de un listado, en la pila: el prefijo y el *hash* FNV-1a de 64 bits de la
-// ruta en hexadecimal. Es estable entre procesos e instancias, a diferencia de `RandomState`, y
-// basta para distinguir las rutas de una aplicación.
-fn cookie_name(path: &str) -> [u8; NAME_LEN] {
+// Nombre de la *cookie* de un listado, compuesto en la pila.
+struct CookieName {
+    bytes: [u8; NAME_MAX_LEN],
+    len: usize,
+}
+
+impl CookieName {
+    fn as_bytes(&self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+}
+
+// Nombre de la *cookie* de un listado: el prefijo de la aplicación, `_list_` y el *hash* FNV-1a de
+// 64 bits de la ruta en hexadecimal. Es estable entre procesos e instancias, a diferencia de
+// `RandomState`, y basta para distinguir las rutas de una aplicación. El prefijo nunca pasa de
+// `PREFIX_MAX_LEN` (el configurado se valida al arrancar y el derivado se recorta).
+fn cookie_name(prefix: &str, path: &str) -> CookieName {
     let hash = path.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     });
-    let mut name = [0; NAME_LEN];
-    name[..COOKIE_PREFIX.len()].copy_from_slice(COOKIE_PREFIX.as_bytes());
-    for (i, digit) in name[COOKIE_PREFIX.len()..].iter_mut().enumerate() {
+    let mut name = CookieName {
+        bytes: [0; NAME_MAX_LEN],
+        len: prefix.len() + LIST_INFIX.len() + 16,
+    };
+    let (head, digits) = name.bytes.split_at_mut(prefix.len() + LIST_INFIX.len());
+    head[..prefix.len()].copy_from_slice(prefix.as_bytes());
+    head[prefix.len()..].copy_from_slice(LIST_INFIX.as_bytes());
+    for (i, digit) in digits[..16].iter_mut().enumerate() {
         *digit = b"0123456789abcdef"[(hash >> (60 - 4 * i) & 0xf) as usize];
     }
     name
@@ -389,8 +408,19 @@ mod tests {
     #[test]
     fn cookie_names_are_stable_and_distinct_per_path() {
         // Changing the hash would silently drop the state every browser has saved.
-        assert_eq!(&cookie_name("/items"), b"pagetop_list_fca267fbaf9eb12a");
-        assert_ne!(cookie_name("/items"), cookie_name("/items/archived"));
+        assert_eq!(
+            cookie_name("app", "/items").as_bytes(),
+            b"app_list_fca267fbaf9eb12a"
+        );
+        assert_ne!(
+            cookie_name("app", "/items").as_bytes(),
+            cookie_name("app", "/items/archived").as_bytes()
+        );
+        // The longest prefix still fits.
+        let prefix = "a".repeat(PREFIX_MAX_LEN);
+        let name = cookie_name(&prefix, "/items");
+        assert_eq!(name.as_bytes().len(), NAME_MAX_LEN);
+        assert!(name.as_bytes().ends_with(b"_list_fca267fbaf9eb12a"));
     }
 
     #[test]

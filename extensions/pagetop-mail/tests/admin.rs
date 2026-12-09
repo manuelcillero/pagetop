@@ -104,7 +104,7 @@ async fn a_test_email_is_sent_and_reported(app: &Router) {
     assert_eq!(location, "/admin/config/mail");
     // An information message for the next page.
     assert!(
-        cookie.starts_with("pagetop_flash=iTest%20email%20sent%20to%20admin%40example.com"),
+        cookie.starts_with("pagetop_app_flash=iTest%20email%20sent%20to%20admin%40example.com"),
         "{cookie}"
     );
 
@@ -119,6 +119,6 @@ async fn an_invalid_address_sends_nothing(app: &Router) {
     assert_eq!(status, 303);
     assert_eq!(location, "/admin/config/mail");
     // An error message for the next page.
-    assert!(cookie.starts_with("pagetop_flash=e"), "{cookie}");
+    assert!(cookie.starts_with("pagetop_app_flash=e"), "{cookie}");
     assert!(pagetop_mail::outbox::take_to("not-an-address").is_empty());
 }

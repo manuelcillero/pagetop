@@ -13,7 +13,6 @@ use pagetop::prelude::*;
 
 use crate::account::{Account, PermissionSet};
 use crate::actions::AfterSessionResolved;
-use crate::config;
 use crate::session;
 
 // Permisos del rol "anonymous", insertados en las peticiones sin sesión. Un tipo propio para que no
@@ -62,7 +61,7 @@ pub(crate) async fn session_middleware(
     // sesión). Las demás (mensajes, estado de un listado) conviven con la renovación: si la
     // impidieran, la cookie caducaría en el navegador antes que la sesión.
     if let Some(cookie) = renewed_cookie
-        && !sets_cookie(response.headers(), &config::SETTINGS.session.cookie_name)
+        && !sets_cookie(response.headers(), &session::COOKIE_NAME)
     {
         match web::http::HeaderValue::try_from(cookie) {
             Ok(value) => {
@@ -131,12 +130,9 @@ mod tests {
     #[pagetop::test]
     async fn only_the_session_cookie_itself_blocks_its_renewal() {
         // Other cookies (flash messages, the state of a list) must not stop the renewal.
-        let others = headers(&[
-            "pagetop_flash=iSaved; Path=/",
-            "pagetop_list_0=q=a; Path=/x",
-        ]);
+        let others = headers(&["app_flash=iSaved; Path=/", "app_list_0=q=a; Path=/x"]);
         assert!(!sets_cookie(&others, "session"));
-        let logout = headers(&["pagetop_flash=iBye; Path=/", "session=; Path=/; Max-Age=0"]);
+        let logout = headers(&["app_flash=iBye; Path=/", "session=; Path=/; Max-Age=0"]);
         assert!(sets_cookie(&logout, "session"));
         // A cookie whose name only starts like the session one is a different cookie.
         assert!(!sets_cookie(&headers(&["session_old=x"]), "session"));

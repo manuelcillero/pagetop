@@ -1068,7 +1068,11 @@ async fn anonymous_visitors_are_offered_to_sign_in(client: &Client) {
     ] {
         assert_eq!(reply.status, Status::SEE_OTHER);
         assert_eq!(reply.location(), "/user/login");
-        assert!(reply.header("set-cookie").starts_with("pagetop_flash="));
+        assert!(
+            reply
+                .header("set-cookie")
+                .starts_with("__Host-pagetop_app_flash=")
+        );
     }
 
     // With HTMX, a submission also warns, and returns to the page open in the browser.
@@ -1083,7 +1087,11 @@ async fn anonymous_visitors_are_offered_to_sign_in(client: &Client) {
         reply.header("hx-redirect"),
         "/user/login?waypoint=%2Fadmin%2Fuser%2Fusers"
     );
-    assert!(reply.header("set-cookie").starts_with("pagetop_flash="));
+    assert!(
+        reply
+            .header("set-cookie")
+            .starts_with("__Host-pagetop_app_flash=")
+    );
 }
 
 // The lists of users and roles remember their search, order and page: coming back to them without
@@ -1101,7 +1109,7 @@ async fn user_and_role_lists_remember_their_state(client: &Client) {
         let filtered = client.get(&format!("{list}?{state}"), Some(&admin)).await;
         assert_eq!(filtered.status, Status::OK, "{list}");
         let saved = filtered.header("set-cookie").split(';').next().unwrap();
-        assert!(saved.starts_with("pagetop_list_"), "{list}: {saved}");
+        assert!(saved.starts_with("pagetop_app_list_"), "{list}: {saved}");
         // The state belongs to the account of the session.
         assert!(saved.contains(&format!("={admin_id}:")), "{list}: {saved}");
         let cookies = format!("{admin}; {saved}");
@@ -1280,7 +1288,8 @@ async fn user_search_keeps_the_order_and_history_gets_whole_pages(client: &Clien
 }
 
 // A "remember me" session renews its cookie even when the response sets another one, such as the
-// state of a list: otherwise the cookie would expire in the browser before the session does.
+// state of a list: otherwise the cookie would expire in the browser before the session does. But
+// not when the response sets the session cookie itself, as signing out does.
 async fn remembered_sessions_are_renewed_alongside_other_cookies(client: &Client) {
     let fields = form(&[
         ("username", "admin"),
@@ -1290,6 +1299,13 @@ async fn remembered_sessions_are_renewed_alongside_other_cookies(client: &Client
     let login = client.post("/user/login", &fields, None).await;
     assert_eq!(login.status, Status::SEE_OTHER);
     let session = login.session_cookie().expect("login sets the cookie");
+    // The prefix comes from the default app name, and `secure_cookies` puts `__Host-` before it,
+    // which the browser only accepts for the root path.
+    assert!(
+        session.starts_with("__Host-pagetop_app_session="),
+        "{session}"
+    );
+    assert!(login.header("set-cookie").contains("; Path=/;"));
 
     let reply = client
         .get("/admin/user/users?q=renewal", Some(&session))
@@ -1302,7 +1318,7 @@ async fn remembered_sessions_are_renewed_alongside_other_cookies(client: &Client
         .filter_map(|value| value.to_str().ok())
         .collect();
     assert!(
-        cookies.iter().any(|c| c.starts_with("pagetop_list_")),
+        cookies.iter().any(|c| c.starts_with("pagetop_app_list_")),
         "{cookies:?}"
     );
     assert!(
@@ -1311,6 +1327,19 @@ async fn remembered_sessions_are_renewed_alongside_other_cookies(client: &Client
             && c.contains("Max-Age=")),
         "{cookies:?}"
     );
+
+    // A renewal after the expiry would keep the cookie in the browser.
+    let logout = client.post("/user/logout", "", Some(&session)).await;
+    let name = session.split('=').next().unwrap();
+    let cookies: Vec<&str> = logout
+        .headers
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .filter(|c| c.starts_with(&format!("{name}=")))
+        .collect();
+    assert_eq!(cookies.len(), 1, "{cookies:?}");
+    assert!(cookies[0].ends_with("; Max-Age=0"), "{cookies:?}");
 }
 
 // Each row asks to confirm the deletion in the dialog shared by the whole page, naming the role in
@@ -1439,7 +1468,7 @@ async fn blocking_and_unrestricted_access_are_confirmed_naming_the_account(clien
     assert_eq!(reply.header("hx-redirect"), own_edit);
     assert!(reply.body.is_empty(), "{}", reply.body);
     let flash = reply.header("set-cookie").split(';').next().unwrap();
-    assert!(flash.starts_with("pagetop_flash="), "{flash}");
+    assert!(flash.starts_with("__Host-pagetop_app_flash="), "{flash}");
     let cookies = format!("{admin}; {flash}");
     let page = client.get(own_edit, Some(&cookies)).await.body;
     assert!(

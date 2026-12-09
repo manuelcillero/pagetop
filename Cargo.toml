@@ -147,6 +147,7 @@ tracing.workspace = true
 tracing-appender.workspace = true
 tracing-subscriber.workspace = true
 unic-langid.workspace = true
+unicode-normalization.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]

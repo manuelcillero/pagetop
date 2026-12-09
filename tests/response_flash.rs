@@ -55,7 +55,7 @@ fn set_cookie(response: &Response) -> Option<&str> {
 // `name=value` of the flash cookie set by `response`.
 fn flash_cookie(response: &Response) -> String {
     let cookie = set_cookie(response).expect("the response sets the flash cookie");
-    assert!(cookie.starts_with("pagetop_flash="), "{cookie}");
+    assert!(cookie.starts_with("__Host-testing_flash="), "{cookie}");
     cookie.split(';').next().unwrap().to_owned()
 }
 
@@ -73,7 +73,7 @@ async fn messages_are_shown_on_the_next_page_and_then_cleared() {
     let page = send(get("/done", Some(&cookie))).await;
     assert_eq!(
         set_cookie(&page),
-        Some("pagetop_flash=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0")
+        Some("__Host-testing_flash=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0")
     );
     let body = web::test::read_body_text(page).await;
     // Shown once, as plain text, before the content.
@@ -114,7 +114,7 @@ async fn messages_wait_for_a_page() {
 
 #[pagetop::test]
 async fn forged_cookies_only_show_escaped_text() {
-    let cookie = "pagetop_flash=w%3Cscript%3Ealert(1)%3C%2Fscript%3E|xignored";
+    let cookie = "__Host-testing_flash=w%3Cscript%3Ealert(1)%3C%2Fscript%3E|xignored";
     let body = web::test::read_body_text(send(get("/done", Some(cookie))).await).await;
     assert!(body.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
     assert!(!body.contains("<script>alert"));

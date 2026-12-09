@@ -38,17 +38,58 @@
 //! PageTop sólo crea dos *cookies*, ambas propias (de la aplicación, no de terceros) y únicamente
 //! cuando las provoca una acción del usuario:
 //!
-//! | *Cookie*         | Para qué                                                     | Duración                                                                                   |
-//! |------------------|--------------------------------------------------------------|--------------------------------------------------------------------------------------------|
-//! | `pagetop_flash`  | Mensajes para la página siguiente ([`ResponseExt`])          | Un minuto como máximo; se borra al mostrar los mensajes                                    |
-//! | `pagetop_list_*` | Filtros, orden y página de un listado ([`remember_query()`]) | La sesión del navegador; se borra al limpiar los filtros o si otro usuario abre el listado |
+//! | *Cookie*           | Para qué                                                     | Duración                                                                                   |
+//! |--------------------|--------------------------------------------------------------|--------------------------------------------------------------------------------------------|
+//! | `<prefijo>_flash`  | Mensajes para la página siguiente ([`ResponseExt`])          | Un minuto como máximo; se borra al mostrar los mensajes                                    |
+//! | `<prefijo>_list_*` | Filtros, orden y página de un listado ([`remember_query()`]) | La sesión del navegador; se borra al limpiar los filtros o si otro usuario abre el listado |
 //!
-//! Las extensiones pueden añadir las suyas; `pagetop-user`, por ejemplo, la de la sesión iniciada.
+//! Las extensiones pueden añadir las suyas; `pagetop-user`, por ejemplo, la de la sesión iniciada
+//! (`<prefijo>_session`).
 //!
 //! Las de PageTop y sus extensiones propias se crean con [`cookie_header()`], que les da los
 //! mismos atributos: `HttpOnly`, `SameSite=Lax` y, si la aplicación se sirve por HTTPS y así se
 //! indica en [`secure_cookies`](crate::global::ServerSettings::secure_cookies) de `[server]`,
 //! `Secure`.
+//!
+//! ## Nombres
+//!
+//! El nombre de todas lleva el prefijo de la aplicación:
+//! [`cookie_prefix`](crate::global::ServerSettings::cookie_prefix) de `[server]` o, si no se
+//! indica, el que se deriva de su nombre (`name` de `[app]`), sin tildes ni otros diacríticos, en
+//! minúsculas, con `_` en lugar de cualquier otro carácter (espacios, signos...), y con 32
+//! caracteres como mucho. «Gestión de equipos» da `gestion_de_equipos`, y el nombre por defecto,
+//! «PageTop App», `pagetop_app`. Un nombre sin letras latinas ni cifras da `pagetop`, con un aviso
+//! al arrancar.
+//!
+//! Con `secure_cookies`, las que valen para toda la aplicación (la de los mensajes y la de la
+//! sesión de `pagetop-user`) llevan además `__Host-` delante: `__Host-gestion_de_equipos_flash`. El
+//! navegador sólo las acepta si las envía la propia aplicación por HTTPS, así que ningún otro
+//! servidor puede colocarlas en su lugar. Las de los listados no lo llevan: se limitan a la ruta de
+//! cada listado, y `__Host-` exige la ruta `/`. [`cookie_name()`] compone estos nombres para las
+//! *cookies* de las extensiones.
+//!
+//! ## Varias aplicaciones en el mismo navegador
+//!
+//! El navegador separa las *cookies* por servidor, pero no por puerto: dos aplicaciones en
+//! `localhost:8080` y `localhost:8081`, o en un mismo servidor con puertos distintos, reciben cada
+//! una las *cookies* de la otra. Con prefijos distintos, cada una usa sólo las suyas. Con el mismo
+//! prefijo (dos instancias de la misma aplicación, o nombres que sólo se diferencian en tildes,
+//! mayúsculas o signos), entrar en una cierra la sesión de la otra y se mezclan sus mensajes y sus
+//! filtros: basta otro `cookie_prefix` en una de ellas.
+//!
+//! Aun con prefijos distintos, cada aplicación puede leer y escribir las *cookies* de la otra, así
+//! que se fían entre sí: una comprometida podría usar la sesión abierta en la otra. Ningún
+//! atributo de las *cookies* lo evita (RFC 6265, apartado 8.5). Por eso, en producción, cada
+//! aplicación debe tener su propio nombre de servidor (`inventario.example.com`,
+//! `gestion.example.com`): PageTop no fija `Domain` en sus *cookies*, así que el navegador sólo se
+//! las envía a ese servidor. Un subdominio comprometido sí puede colocar *cookies* para todo el
+//! dominio; con HTTPS y `secure_cookies`, `__Host-` le impide suplantar la sesión o los mensajes,
+//! y de lo que guarda PageTop sólo podría fijar los filtros de un listado, que se ven en el
+//! formulario.
+//!
+//! En desarrollo también sirven nombres de servidor distintos: para el navegador, `localhost` y
+//! `127.0.0.1` son servidores distintos, y también `inventario.localhost` y `gestion.localhost`,
+//! que Chrome y Firefox dirigen al propio equipo.
 //!
 //! ## Sin aceptación de *cookies*
 //!
@@ -69,7 +110,8 @@
 //! Estados Unidos, por ejemplo) se dirigen a la venta o el intercambio de datos y a la publicidad
 //! dirigida, que estas *cookies* no hacen. En unas y otras, lo que sí se exige casi siempre es
 //! informar: describirlas en la política de *cookies* o de privacidad de la aplicación (nombre,
-//! finalidad, duración y si son propias), y la tabla anterior sirve para ello.
+//! finalidad, duración y si son propias), y la tabla anterior sirve para ello, con el prefijo de
+//! la aplicación en lugar de `<prefijo>`.
 //!
 //! La única que no queda exenta por sí sola es la de la sesión de `pagetop-user` cuando el usuario
 //! marca "Recuérdame", porque se conserva aunque cierre el navegador. Pero es él quien la pide, y
@@ -104,10 +146,10 @@
 //! Las dos de PageTop encajan en esa excepción, así que **no requieren la aceptación del usuario**
 //! ni un aviso de *cookies* que la pida:
 //!
-//! - `pagetop_flash` completa una acción que el usuario acaba de pedir (guardar un formulario,
+//! - `<prefijo>_flash` completa una acción que el usuario acaba de pedir (guardar un formulario,
 //!   iniciar sesión...): lleva el aviso del resultado a la página siguiente y desaparece en cuanto
 //!   se muestra.
-//! - `pagetop_list_*` es una personalización de la interfaz que el usuario activa al filtrar,
+//! - `<prefijo>_list_*` es una personalización de la interfaz que el usuario activa al filtrar,
 //!   ordenar o paginar un listado, y dura lo que la sesión del navegador.
 //!
 //! El texto de un filtro puede contener datos personales (un nombre buscado), pero queda sólo en el
@@ -169,9 +211,9 @@ pub use routes::{Layers, Routes, StaticFiles};
 mod endpoint;
 pub use endpoint::Endpoint;
 
-// Cabecera `Set-Cookie` común a todas las *cookies* de PageTop y sus extensiones.
-mod cookie;
-pub use cookie::cookie_header;
+// Nombres y cabecera `Set-Cookie` comunes a todas las *cookies* de PageTop y sus extensiones.
+pub(crate) mod cookie;
+pub use cookie::{cookie_header, cookie_name};
 
 // Estado de los listados (filtros, orden, página) recordado entre pantallas.
 mod remember;
