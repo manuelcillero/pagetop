@@ -26,6 +26,24 @@ impl Extension for ListExtension {
                 Router::new().route("/items", web::remember_query(web::get(list))),
             )
     }
+
+    fn configure_middleware(&self, layers: Layers) -> Layers {
+        layers.layer(web::middleware::from_fn(sign_in))
+    }
+}
+
+// Signs in as the user of the `x-user` header, as an authentication extension would.
+async fn sign_in(mut request: web::Request, next: web::middleware::Next) -> Response {
+    let id = request
+        .headers()
+        .get("x-user")
+        .and_then(|id| id.to_str().ok()?.parse().ok());
+    if let Some(id) = id {
+        request
+            .extensions_mut()
+            .insert(CurrentUser::authenticated(id, "Test user"));
+    }
+    next.run(request).await
 }
 
 async fn list(request: HttpRequest) -> String {
@@ -95,8 +113,8 @@ async fn a_list_remembers_its_state_and_restores_it_when_requested_without_it() 
     assert_eq!(filtered.status(), StatusCode::OK);
     let cookie = set_cookie(&filtered).unwrap();
     assert!(
-        cookie.contains("=q=acer&page=2;"),
-        "lang is not saved: {cookie}"
+        cookie.contains("=:q=acer&page=2;"),
+        "an anonymous state, without lang: {cookie}"
     );
     assert!(cookie.contains("Path=/items;"), "{cookie}");
     assert!(cookie.contains("HttpOnly"), "{cookie}");
@@ -181,7 +199,7 @@ async fn failed_responses_and_other_methods_save_nothing() {
 async fn a_saved_state_that_no_longer_gives_a_page_is_forgotten() {
     let cookie = list_cookie(&send(get("/picky?q=fine", None)).await);
     let name = &cookie[..cookie.find('=').unwrap()];
-    let stale = format!("{name}=q=stale");
+    let stale = format!("{name}=:q=stale");
 
     // Coming back restores it, and the list now refuses it: the state is dropped, so the next visit
     // does not fail again.
@@ -209,7 +227,7 @@ async fn states_that_cannot_go_in_a_cookie_are_not_saved() {
 async fn a_tampered_cookie_is_ignored() {
     let cookie = list_cookie(&send(get("/items?q=acer", None)).await);
     let name = &cookie[..cookie.find('=').unwrap()];
-    let tampered = format!("{name}=q=\"x\"");
+    let tampered = format!("{name}=:q=\"x\"");
     let response = send(get("/items", Some(&tampered))).await;
     assert_eq!(response.status(), StatusCode::OK);
     let expired = set_cookie(&response).expect("the invalid cookie is removed");
@@ -222,14 +240,14 @@ async fn a_tampered_cookie_with_no_usable_state_is_forgotten_without_redirecting
     let name = &cookie[..cookie.find('=').unwrap()];
     // Redirecting with any of these would land on the same list again, forever.
     for value in ["&", "lang=es", "reset", "q=&status="] {
-        let tampered = format!("{name}={value}");
+        let tampered = format!("{name}=:{value}");
         let response = send(get("/items", Some(&tampered))).await;
         assert_eq!(response.status(), StatusCode::OK, "{value}");
         let expired = set_cookie(&response).expect("the useless cookie is removed");
         assert!(expired.contains("Max-Age=0"), "{value}: {expired}");
     }
     // Saved `lang` is never replayed: the one of the current request wins.
-    let tampered = format!("{name}=q=a&lang=fr");
+    let tampered = format!("{name}=:q=a&lang=fr");
     let response = send(get("/items?lang=es", Some(&tampered))).await;
     assert_eq!(location(&response), "/items?q=a&lang=es");
 }
@@ -261,10 +279,50 @@ async fn links_from_other_sites_cannot_change_the_saved_state() {
 }
 
 #[pagetop::test]
+async fn the_state_belongs_to_the_user_who_saved_it() {
+    let as_user =
+        |uri: &str, cookie: Option<&str>, id: &'static str| get(uri, cookie).header("x-user", id);
+    let saved = send(as_user("/items?q=acer", None, "1")).await;
+    assert!(set_cookie(&saved).unwrap().contains("=1:q=acer;"));
+    let cookie = list_cookie(&saved);
+
+    let back = send(as_user("/items", Some(&cookie), "1")).await;
+    assert_eq!(location(&back), "/items?q=acer");
+
+    // Whoever comes next in the same browser, signed out or as another user, does not get it, and
+    // the state is forgotten.
+    for other in [
+        send(get("/items", Some(&cookie))).await,
+        send(as_user("/items", Some(&cookie), "2")).await,
+    ] {
+        assert_eq!(other.status(), StatusCode::OK);
+        assert!(other.headers().get(header::LOCATION).is_none());
+        let expired = set_cookie(&other).expect("the state of another user is forgotten");
+        assert!(expired.contains("Max-Age=0"), "{expired}");
+    }
+
+    // Their own filter replaces it.
+    let replaced = send(as_user("/items?q=acer", Some(&cookie), "2")).await;
+    assert!(set_cookie(&replaced).unwrap().contains("=2:q=acer;"));
+
+    // A state saved anonymously is not restored for a user either, nor one without an owner.
+    let name = &cookie[..cookie.find('=').unwrap()];
+    for value in [":q=acer", "q=acer"] {
+        let response = send(as_user("/items", Some(&format!("{name}={value}")), "1")).await;
+        assert_eq!(response.status(), StatusCode::OK, "{value}");
+        assert!(
+            set_cookie(&response).unwrap().contains("Max-Age=0"),
+            "{value}"
+        );
+    }
+}
+
+#[pagetop::test]
 async fn the_access_of_the_route_is_checked_before_the_saved_state() {
     // An anonymous visitor with a cookie for a protected list gets neither a redirection that
-    // reveals the saved state nor a new cookie: access is checked first.
-    let cookie = "pagetop_list_c36367b4cdbc13dd=q=secret"; // The cookie name of `/private`.
+    // reveals the saved state nor a new cookie: access is checked first. The state is anonymous,
+    // so it would be restored if it came first.
+    let cookie = "pagetop_list_c36367b4cdbc13dd=:q=secret"; // The cookie name of `/private`.
     for uri in ["/private", "/private?q=other", "/private?reset"] {
         let response = send(get(uri, Some(cookie))).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");

@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use crate::auth::CurrentUser;
+use crate::util;
 use crate::web::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use crate::web::{IntoResponse, MethodRouter, Request, Response, cookie_header};
 
@@ -46,6 +48,13 @@ const RESET_PARAM: &str = "reset";
 /// escriben a mano (según la cabecera `Sec-Fetch-Site` que envían los navegadores): un enlace desde
 /// otro sitio no puede fijar ni borrar los filtros que recuerda quien lo sigue.
 ///
+/// El estado es del usuario que lo guardó ([`CurrentUser`]): para otro usuario, o para uno anónimo,
+/// no se restaura, y se olvida cuando pide ese listado. Así, quien entra después en el mismo
+/// navegador, al cerrarse la sesión anterior o al cambiar de usuario, no ve los filtros del
+/// anterior. El mismo usuario recupera los suyos si vuelve a entrar sin cerrar el navegador. Sin
+/// una extensión de autenticación, todas las peticiones son de un usuario anónimo y comparten el
+/// estado.
+///
 /// Sólo actúa en las peticiones `GET`; las demás llegan al *handler* sin cambios.
 ///
 /// # Qué necesita el listado
@@ -69,12 +78,13 @@ const RESET_PARAM: &str = "reset";
 /// El estado se guarda en el navegador, en una *cookie* por listado (`pagetop_list_` seguido de un
 /// código derivado de la ruta, limitada a esa ruta con `Path`), sin nada en el servidor. Es una
 /// *cookie* técnica de sesión: sólo se crea cuando el usuario filtra, ordena o pagina, sólo
-/// contiene los parámetros del listado y el navegador la borra al cerrarse (salvo los que restauran
-/// la sesión anterior al abrirse de nuevo, que la conservan). En España y en la Unión Europea no
-/// requiere la aceptación del usuario, aunque conviene declararla en la política de *cookies* de la
-/// aplicación (ver [*Cookies*](crate::web#cookies) en el módulo `web`). Las ventanas y pestañas del
-/// navegador comparten el mismo estado. No se recuerda un estado de más de 1024 caracteres ni uno
-/// con caracteres que una *cookie* no admite (los navegadores ya los codifican en la URL).
+/// contiene los parámetros del listado y el identificador del usuario que los guardó (nada si es
+/// anónimo), y el navegador la borra al cerrarse (salvo los que restauran la sesión anterior al
+/// abrirse de nuevo, que la conservan). En España y en la Unión Europea no requiere la aceptación
+/// del usuario, aunque conviene declararla en la política de *cookies* de la aplicación (ver
+/// [*Cookies*](crate::web#cookies) en el módulo `web`). Las ventanas y pestañas del navegador
+/// comparten el mismo estado. No se recuerda un estado de más de 1024 caracteres ni uno con
+/// caracteres que una *cookie* no admite (los navegadores ya los codifican en la URL).
 ///
 /// # Ejemplo
 ///
@@ -86,6 +96,7 @@ const RESET_PARAM: &str = "reset";
 /// }
 /// ```
 ///
+/// [`CurrentUser`]: crate::auth::CurrentUser
 /// [`ListFilter`]: crate::base::component::ListFilter
 /// [`Pager`]: crate::base::component::Pager
 /// [`Table`]: crate::base::component::Table
@@ -115,12 +126,21 @@ async fn remember(request: Request, next: Next) -> Response {
         return next.run(request).await;
     }
     let name = cookie_name(path);
+    let owner = request
+        .extensions()
+        .get::<CurrentUser>()
+        .and_then(CurrentUser::id);
     // El estado guardado se vuelve a separar: una *cookie* manipulada podría traer `lang`, `reset`
     // o nada útil (`&`), y redirigir con ella repetiría la redirección sin fin. Una con caracteres
-    // no válidos queda sin estado, como la que no trae nada útil, y se borra igual.
-    let saved = cookie_value(request.headers(), &name).map(|v| match str::from_utf8(v) {
-        Ok(v) if is_valid_state(v) => Params::split(v).state.into_owned(),
-        _ => String::new(),
+    // no válidos, o con el estado de otro usuario, queda sin estado, como la que no trae nada útil,
+    // y se borra igual.
+    let saved = cookie_value(request.headers(), &name).map(|v| {
+        match str::from_utf8(v).ok().and_then(split_owner) {
+            Some((by, state)) if by == owner && is_valid_state(state) => {
+                Params::split(state).state.into_owned()
+            }
+            _ => String::new(),
+        }
     });
     // Sin parámetros ni estado guardado no hay nada que hacer.
     if raw_query.is_empty() && saved.is_none() {
@@ -172,9 +192,24 @@ async fn remember(request: Request, next: Next) -> Response {
             set_cookie(&mut response, &name, "", path, true);
         }
     } else if !unchanged && state.len() <= MAX_STATE_LEN && is_valid_state(state) {
-        set_cookie(&mut response, &name, state, path, false);
+        let value = match owner {
+            Some(id) => util::join!(id.to_string(), ":", state.as_ref()),
+            None => util::join!(":", state.as_ref()),
+        };
+        set_cookie(&mut response, &name, &value, path, false);
     }
     response
+}
+
+// Separa el valor de una *cookie* en el usuario que guardó el estado (`None` si era anónimo) y el
+// estado: `<id>:<estado>`, o `:<estado>` sin usuario. `None` si no tiene esa forma.
+fn split_owner(value: &str) -> Option<(Option<i32>, &str)> {
+    let (owner, state) = value.split_once(':')?;
+    let owner = match owner {
+        "" => None,
+        id => Some(id.parse().ok()?),
+    };
+    Some((owner, state))
 }
 
 // Redirección `303` a `location`, sin pasar por `Redirect`, que copia la cadena. La ruta sale de la
@@ -356,6 +391,16 @@ mod tests {
         // Changing the hash would silently drop the state every browser has saved.
         assert_eq!(&cookie_name("/items"), b"pagetop_list_fca267fbaf9eb12a");
         assert_ne!(cookie_name("/items"), cookie_name("/items/archived"));
+    }
+
+    #[test]
+    fn the_owner_of_a_state_is_kept_apart_from_it() {
+        assert_eq!(split_owner("42:q=a:b"), Some((Some(42), "q=a:b")));
+        assert_eq!(split_owner(":q=acer"), Some((None, "q=acer")));
+        // Without an owner (saved before states had one) or with a broken one, there is no state.
+        assert_eq!(split_owner("q=acer"), None);
+        assert_eq!(split_owner("q=a:b"), None);
+        assert_eq!(split_owner("x1:q=acer"), None);
     }
 
     #[test]

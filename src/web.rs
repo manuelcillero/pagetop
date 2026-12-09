@@ -38,10 +38,10 @@
 //! PageTop sólo crea dos *cookies*, ambas propias (de la aplicación, no de terceros) y únicamente
 //! cuando las provoca una acción del usuario:
 //!
-//! | *Cookie*         | Para qué                                                       | Duración                                                        |
-//! |------------------|----------------------------------------------------------------|-----------------------------------------------------------------|
-//! | `pagetop_flash`  | Mensajes para la página siguiente ([`ResponseExt`])            | Un minuto como máximo; se borra al mostrar los mensajes         |
-//! | `pagetop_list_*` | Filtros, orden y página de un listado ([`remember_query()`])   | La sesión del navegador; se borra al limpiar los filtros        |
+//! | *Cookie*         | Para qué                                                     | Duración                                                                                   |
+//! |------------------|--------------------------------------------------------------|--------------------------------------------------------------------------------------------|
+//! | `pagetop_flash`  | Mensajes para la página siguiente ([`ResponseExt`])          | Un minuto como máximo; se borra al mostrar los mensajes                                    |
+//! | `pagetop_list_*` | Filtros, orden y página de un listado ([`remember_query()`]) | La sesión del navegador; se borra al limpiar los filtros o si otro usuario abre el listado |
 //!
 //! Las extensiones pueden añadir las suyas; `pagetop-user`, por ejemplo, la de la sesión iniciada.
 //!
@@ -111,8 +111,8 @@
 //!   ordenar o paginar un listado, y dura lo que la sesión del navegador.
 //!
 //! El texto de un filtro puede contener datos personales (un nombre buscado), pero queda sólo en el
-//! navegador de quien lo escribió. La AEPD recomienda describir también las *cookies* exentas en la
-//! política de *cookies* de la aplicación.
+//! navegador de quien lo escribió, y sólo se recupera con su misma cuenta. La AEPD recomienda
+//! describir también las *cookies* exentas en la política de *cookies* de la aplicación.
 //!
 //! ## Otros países
 //!
