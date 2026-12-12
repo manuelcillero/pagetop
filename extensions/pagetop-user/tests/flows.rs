@@ -215,6 +215,15 @@ impl Client {
         self.send(with_session(request, session)).await
     }
 
+    // A form sent from a browser, which PageTop checks against the user its page was rendered for.
+    async fn browser_post(&self, uri: &str, fields: &str, session: Option<&str>) -> Reply {
+        let request = web::test::TestRequest::post()
+            .uri(uri)
+            .header("sec-fetch-site", "same-origin")
+            .form(fields);
+        self.send(with_session(request, session)).await
+    }
+
     // Signs in and returns the session cookie, or `None` if the credentials are rejected.
     async fn login(&self, username: &str, password: &str) -> Option<String> {
         let fields = form(&[("username", username), ("password", password)]);
@@ -367,6 +376,8 @@ async fn account_flows() {
     anonymous_visitors_are_offered_to_sign_in(&client).await;
     user_and_role_lists_remember_their_state(&client).await;
     users_switch_without_signing_out(&client).await;
+    pages_of_another_user_are_refused(&client).await;
+    htmx_sign_ins_and_outs_navigate_to_the_next_page(&client).await;
     user_search_keeps_the_order_and_history_gets_whole_pages(&client).await;
     remembered_sessions_are_renewed_alongside_other_cookies(&client).await;
     roles_are_deleted_after_confirming_in_the_shared_dialog(&client).await;
@@ -1240,6 +1251,179 @@ async fn users_switch_without_signing_out(client: &Client) {
     assert_eq!(again.status, Status::SEE_OTHER);
     assert_eq!(
         client.get("/user", Some(&pau)).await.status,
+        Status::SEE_OTHER
+    );
+}
+
+// Field with the user a form was rendered for, that every `POST` form of PageTop carries.
+const MARK: &str = "pagetop_expected_user";
+
+// The user the forms of a page were rendered for.
+fn expected_user(body: &str) -> String {
+    let field = r#"name="pagetop_expected_user" value=""#;
+    let start = body.find(field).expect("the page has a form") + field.len();
+    body[start..].split('"').next().unwrap().to_owned()
+}
+
+// Every page carries the user it was rendered for. After another user signs in on another tab of
+// the same browser, what is sent from the pages of the previous one is refused (a 409 page, or a
+// reload with HTMX) instead of being saved in the name of the new one; and once the previous user
+// signs in again, those pages are valid again.
+async fn pages_of_another_user_are_refused(client: &Client) {
+    verified_account(client, "marta", "marta@example.com", "marta-password").await;
+    let luis_id = verified_account(client, "luis", "luis@example.com", "luis-password").await;
+    let marta = client.login("marta", "marta-password").await.unwrap();
+
+    // Marta opens her profile on a tab.
+    let profile = client.get("/user/edit", Some(&marta)).await;
+    let marta_id = expected_user(&profile.body);
+    let marta_key = query_i64("SELECT id FROM users WHERE username_key = 'marta'", "id").await;
+    assert_eq!(Some(marta_id.parse().unwrap()), marta_key);
+    let edit = form(&[
+        (MARK, &marta_id),
+        ("username", "marta"),
+        ("display_name", "Marta Tabs"),
+    ]);
+
+    // On another tab, Luis signs in with "Switch user", whose page was rendered for her.
+    let switch = client.get("/user/switch", Some(&marta)).await;
+    assert_eq!(expected_user(&switch.body), marta_id);
+    let fields = form(&[
+        (MARK, &marta_id),
+        ("username", "luis"),
+        ("password", "luis-password"),
+    ]);
+    let reply = client
+        .browser_post("/user/switch", &fields, Some(&marta))
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let luis = reply.session_cookie().unwrap();
+
+    // Her profile form, sent now from the first tab, is not saved for Luis.
+    let reply = client.browser_post("/user/edit", &edit, Some(&luis)).await;
+    assert_eq!(reply.status, Status::CONFLICT);
+    assert!(
+        reply
+            .body
+            .contains("Go back, copy anything you have not saved"),
+        "{}",
+        reply.body
+    );
+    assert!(
+        !client
+            .get("/user", Some(&luis))
+            .await
+            .body
+            .contains("Marta Tabs")
+    );
+
+    // Her "Sign out" (HTMX) does not sign Luis out: the page reloads as his.
+    let request = web::test::TestRequest::post()
+        .uri("/user/logout")
+        .header("sec-fetch-site", "same-origin")
+        .header("hx-request", "true")
+        .header("pagetop-expected-user", &marta_id);
+    let reply = client.send(with_session(request, Some(&luis))).await;
+    assert_eq!(reply.status, Status::CONFLICT);
+    assert_eq!(reply.header("hx-refresh"), "true");
+    assert_eq!(client.get("/user", Some(&luis)).await.status, Status::OK);
+
+    // Nor does a sign-in form that was opened before Luis signed in, without a session.
+    let fields = form(&[
+        (MARK, ""),
+        ("username", "marta"),
+        ("password", "marta-password"),
+    ]);
+    let reply = client
+        .browser_post("/user/login", &fields, Some(&luis))
+        .await;
+    assert_eq!(reply.status, Status::CONFLICT);
+    assert_eq!(client.get("/user", Some(&luis)).await.status, Status::OK);
+
+    // A form without the mark, as one written by hand, is refused from a browser with a session.
+    let fields = form(&[("username", "luis"), ("display_name", "Luis")]);
+    let reply = client
+        .browser_post("/user/edit", &fields, Some(&luis))
+        .await;
+    assert_eq!(reply.status, Status::CONFLICT);
+
+    // Once Luis signs out and Marta signs in again, her profile form is valid again.
+    let fields = form(&[(MARK, &luis_id)]);
+    let reply = client
+        .browser_post("/user/logout", &fields, Some(&luis))
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let marta = client.login("marta", "marta-password").await.unwrap();
+    let reply = client.browser_post("/user/edit", &edit, Some(&marta)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    assert!(
+        client
+            .get("/user", Some(&marta))
+            .await
+            .body
+            .contains("Marta Tabs")
+    );
+}
+
+// With `hx-boost`, signing in, switching user and signing out are HTMX requests whose next page is
+// for another user. They answer with a full navigation (`HX-Redirect`) and the cookie, instead of a
+// `303` that HTMX would follow with the headers of the previous page, as a page of another user.
+async fn htmx_sign_ins_and_outs_navigate_to_the_next_page(client: &Client) {
+    verified_account(client, "nuria", "nuria@example.com", "nuria-password").await;
+    verified_account(client, "oriol", "oriol@example.com", "oriol-password").await;
+    // A boosted form, which sends the user of its page both in the field and in the header.
+    let boosted = |uri: &str, fields: &[(&str, &str)], session: Option<&str>| {
+        let expected = fields[0].1;
+        let request = web::test::TestRequest::post()
+            .uri(uri)
+            .header("sec-fetch-site", "same-origin")
+            .header("hx-request", "true")
+            .header("hx-boosted", "true")
+            .header("pagetop-expected-user", expected)
+            .form(form(fields));
+        with_session(request, session)
+    };
+
+    let fields = [
+        (MARK, ""),
+        ("username", "nuria"),
+        ("password", "nuria-password"),
+    ];
+    let reply = client.send(boosted("/user/login", &fields, None)).await;
+    assert_eq!(reply.status, Status::OK);
+    assert_eq!(reply.header("hx-redirect"), "/");
+    assert_eq!(reply.location(), "");
+    let nuria = reply.session_cookie().expect("signing in sets the cookie");
+    let nuria_id = expected_user(&client.get("/user/switch", Some(&nuria)).await.body);
+    assert_ne!(nuria_id, "");
+
+    let fields = [
+        (MARK, nuria_id.as_str()),
+        ("username", "oriol"),
+        ("password", "oriol-password"),
+    ];
+    let reply = client
+        .send(boosted("/user/switch", &fields, Some(&nuria)))
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert_eq!(reply.header("hx-redirect"), "/");
+    let oriol = reply.session_cookie().expect("switching sets the cookie");
+    let oriol_id = expected_user(&client.get("/user/switch", Some(&oriol)).await.body);
+    assert_ne!(oriol_id, nuria_id);
+
+    let fields = [(MARK, oriol_id.as_str())];
+    let reply = client
+        .send(boosted("/user/logout", &fields, Some(&oriol)))
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert_eq!(reply.header("hx-redirect"), "/user/login");
+    assert!(
+        reply.header("set-cookie").ends_with("; Max-Age=0"),
+        "{}",
+        reply.header("set-cookie")
+    );
+    assert_eq!(
+        client.get("/user", Some(&oriol)).await.status,
         Status::SEE_OTHER
     );
 }

@@ -23,6 +23,13 @@ error404_title = Error RESOURCE NOT FOUND
 error404_alert = The requested page could not be found.
 error404_help = The address may be incorrect, or the document may have been moved or deleted. Check the URL or use the navigation links to return to a known place.
 
+error409_title = Error OUTDATED PAGE
+error409_alert = The page this was sent from is no longer up to date, so nothing has been saved.
+error409_help = It may have been opened with another session. Go back, copy anything you have not saved and reload the page.
+error409_session_ended = The session it was opened with has ended. Go back, copy anything you have not saved and sign in again.
+error409_reloaded = This page was opened with another session and has been reloaded with the current one, without sending anything.
+error409_session_ended_reloaded = The session this page was opened with has ended, so it has been reloaded without sending anything.
+
 error500_title = Error INTERNAL ERROR
 error500_alert = An unexpected error occurred on the server.
 error500_help = We could not complete your request due to an internal problem. Please try again in a few minutes. If the error persists, contact the system administrator.

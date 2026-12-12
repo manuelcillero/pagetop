@@ -25,7 +25,7 @@ use crate::core::component::{ComponentRender, Context, Contextual};
 use crate::core::theme::RegionName;
 use crate::html::{DOCTYPE, Markup, html};
 use crate::locale::{CharacterDirection, LangId, Lc};
-use crate::web::HttpRequest;
+use crate::web::{HttpRequest, htmx};
 
 // **< ReservedRegions >****************************************************************************
 
@@ -148,7 +148,15 @@ impl Page {
     /// 8. Obtiene el idioma y la dirección del texto a partir de [`Context::langid()`] e inserta
     ///    los atributos `lang` y `dir` en la etiqueta `<html>`.
     /// 9. Compone el documento HTML completo (`<!DOCTYPE html>`, `<html>`, `<head>`, `<body>`) y
-    ///    devuelve un [`Result`] con el [`Markup`] final.
+    ///    devuelve un [`Result`] con el [`Markup`] final. El `<body>` declara el usuario que espera
+    ///    la página (`hx-headers`), que envían HTMX y los *scripts* que lo copian (ver [Una
+    ///    garantía de base](crate::web#una-garantía-de-base) en el módulo `web`); por eso las
+    ///    propiedades del `<body>` no deben incluir otro `hx-headers`.
+    ///
+    /// # Panics
+    ///
+    /// En las compilaciones de depuración, si las propiedades del `<body>` incluyen `hx-headers`:
+    /// el navegador se quedaría con ése y la página no declararía el usuario que espera.
     ///
     /// [`Theme::before_render_page_body()`]: crate::core::theme::Theme::before_render_page_body
     /// [`Theme::render_page_body()`]: crate::core::theme::Theme::render_page_body
@@ -192,13 +200,24 @@ impl Page {
             CharacterDirection::RTL => "rtl",
             CharacterDirection::TTB => "auto",
         };
+        // Usuario que espera la página, que envían HTMX y los scripts. Con otro `hx-headers` en las
+        // propiedades del <body>, el navegador se quedaría con el primero, el de la aplicación, y
+        // la marca se perdería sin aviso.
+        debug_assert!(
+            self.body_props().get_prop("hx-headers").is_none(),
+            "`hx-headers` in the <body> props would hide the expected user that `Page` declares"
+        );
+        let expected_user = htmx::expected_user_headers(self.context.current_user().id());
         Ok(html! {
             (DOCTYPE)
             html lang=(lang) dir=(dir) {
                 head {
                     (head)
                 }
-                body (self.body_props().clone().unpack(&mut self.context)) {
+                body
+                    (self.body_props().clone().unpack(&mut self.context))
+                    hx-headers=(expected_user)
+                {
                     (body)
                 }
             }

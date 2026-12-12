@@ -9,7 +9,7 @@ use crate::datetime::Timezone;
 use crate::locale::Locale;
 use crate::response::route_not_found;
 use crate::response::{keep_flash_messages, render_error_pages, response_for_panic};
-use crate::web::{Request, Response, Router, cookie, http, reject_cross_origin};
+use crate::web::{Request, Response, Router, cookie, csrf, expected_user, http};
 use crate::{PAGETOP_VERSION, global, trace};
 
 use axum::extract::DefaultBodyLimit;
@@ -274,10 +274,18 @@ impl Application {
     // extensiones, cuando éste ya ha resuelto el usuario actual. Si alguna ruta del panel de
     // administración está mal montada, se devuelve un error y la aplicación no arranca.
     //
+    // La capa `web::expected_user::CheckLayer` rechaza lo que llega desde la página de otro usuario
+    // (un envío o una petición HTMX) con una 409. Va detrás del middleware de las extensiones,
+    // porque compara el usuario de la página con el actual, que resuelve ese middleware. Va delante
+    // del acceso de cada ruta, porque el acceso juzgaría la petición con el usuario actual, que no
+    // es quien la hizo: le daría un 403 si no tiene permiso, o el inicio de sesión si ya no hay
+    // nadie. También cubre el `fallback`, así que la petición a una ruta inexistente desde esa
+    // página recibe la 409 y no la página 404.
+    //
     // Los mensajes *flash* (`keep_flash_messages()`) se registran junto al middleware de las
     // extensiones, también antes de los archivos estáticos, que no los muestran.
     //
-    // La protección CSRF (`web::reject_cross_origin()`) va por fuera del middleware de las
+    // La protección CSRF (`web::csrf::reject_cross_origin()`) va por fuera del middleware de las
     // extensiones: una petición rechazada no llega a resolver la sesión.
     //
     // El límite del cuerpo de las peticiones (`limit_body()`) sustituye al de Axum en todas las
@@ -288,12 +296,14 @@ impl Application {
     // del propio renderizado de una página de error.
     fn build_router() -> Result<Router, StartupError> {
         let router = extension::all::configure_routes(Router::new())?;
-        let router = admin::configure_routes(router).fallback(route_not_found);
+        let router = admin::configure_routes(router)
+            .fallback(route_not_found)
+            .layer(expected_user::CheckLayer);
         let router = extension::all::configure_middleware(router)
             .layer(axum::middleware::from_fn(keep_flash_messages));
         let router = extension::all::configure_static_files(router);
         Ok(router
-            .layer(axum::middleware::from_fn(reject_cross_origin))
+            .layer(axum::middleware::from_fn(csrf::reject_cross_origin))
             .layer(axum::middleware::from_fn(limit_body))
             .layer(axum::middleware::from_fn(render_error_pages))
             .layer(CatchPanicLayer::custom(response_for_panic)))

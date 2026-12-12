@@ -195,7 +195,7 @@ async fn enter(request: &HttpRequest, waypoint: &Waypoint, session: &auth::NewSe
     }
     let cx = Context::new(request.clone());
     let cookie = session::build_cookie(&session.sid, session.remember);
-    redirect_with_cookie(waypoint.or(cx.route("/")), &cookie)
+    redirect_with_cookie(request, waypoint.or(cx.route("/")), &cookie)
 }
 
 // El formulario de inicio de sesión (o de cambio de usuario) tras un intento fallido: con el
@@ -250,24 +250,7 @@ pub async fn logout_post(request: HttpRequest) -> Response {
     if let Some(sid) = session::extract_sid(Some(request.headers())) {
         auth::logout(sid).await.ok();
     }
-    let expiry = session::expiry_cookie();
-    if request.is_htmx() {
-        // La petición sale de un elemento con `hx-post` sin destino: `HX-Redirect` fuerza una
-        // navegación real en vez de insertar la página de login dentro del elemento.
-        let mut response = HtmxResponse::empty()
-            .redirect(cx.route(LOGIN_PATH))
-            .into_response();
-        match expiry.parse() {
-            Ok(value) => {
-                response
-                    .headers_mut()
-                    .insert(web::http::header::SET_COOKIE, value);
-            }
-            Err(_) => trace::warn!("logout: invalid session expiry cookie, header discarded"),
-        }
-        return response;
-    }
-    redirect_with_cookie(cx.route(LOGIN_PATH), &expiry)
+    redirect_with_cookie(&request, cx.route(LOGIN_PATH), &session::expiry_cookie())
 }
 
 // **< register_get >*******************************************************************************
@@ -568,13 +551,27 @@ async fn send_verification_mail(request: &HttpRequest, user_id: i32) {
     }
 }
 
-fn redirect_with_cookie(to: impl Into<RoutePath>, cookie: &str) -> Response {
-    (
-        web::http::StatusCode::SEE_OTHER,
-        [
-            (web::http::header::LOCATION, to.into().to_string()),
-            (web::http::header::SET_COOKIE, cookie.to_owned()),
-        ],
-    )
-        .into_response()
+// Lleva a `to` con una *cookie* de sesión nueva o caducada, y la página siguiente es ya de otro
+// usuario. En HTMX, con `HX-Redirect`, que fuerza una navegación real: un `303` lo seguiría el
+// propio HTMX con las cabeceras de la página anterior, que declaran a su usuario, y la insertaría
+// en el elemento que hizo la petición.
+fn redirect_with_cookie(request: &HttpRequest, to: impl Into<RoutePath>, cookie: &str) -> Response {
+    let mut response = if request.is_htmx() {
+        HtmxResponse::empty().redirect(to).into_response()
+    } else {
+        (
+            web::http::StatusCode::SEE_OTHER,
+            [(web::http::header::LOCATION, to.into().to_string())],
+        )
+            .into_response()
+    };
+    match cookie.parse() {
+        Ok(value) => {
+            response
+                .headers_mut()
+                .insert(web::http::header::SET_COOKIE, value);
+        }
+        Err(_) => trace::warn!("Invalid session cookie, header discarded"),
+    }
+    response
 }

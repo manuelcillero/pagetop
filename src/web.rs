@@ -33,6 +33,77 @@
 //!
 //! Ninguna protección frente a CSRF resiste un fallo de XSS en la propia aplicación.
 //!
+//! # Páginas de otro usuario
+//!
+//! Ana tiene un formulario abierto en una pestaña y, en otra, cierra sesión y entra Luis (o cambia
+//! de usuario sin salir). La primera pestaña sigue mostrando el formulario de Ana, pero el
+//! navegador ya envía la sesión de Luis: lo que se guardara desde ella quedaría a su nombre.
+//! PageTop lo impide:
+//!
+//! - Cada página declara el usuario que espera: el identificador del usuario para el que se pintó,
+//!   vacío si es anónimo. [`Form`](crate::base::component::Form) lo añade como primer campo oculto
+//!   de los formularios que envían con `POST` (`pagetop_expected_user`), y
+//!   [`Page`](crate::response::Page) lo declara en `<body>` (`hx-headers`) para que HTMX lo envíe
+//!   en la cabecera `PageTop-Expected-User` de todas sus peticiones.
+//! - Antes de comprobar el acceso de la ruta, PageTop lo compara con el usuario de la sesión en las
+//!   peticiones de cualquier método salvo `GET`, `HEAD` y `OPTIONS`, y en las de HTMX también al
+//!   leer, para que una página nunca reciba fragmentos de otro usuario (no al restaurar el
+//!   historial, que pide la página entera). Si no coincide, responde con `409 Conflict`: la página
+//!   [`ErrorPage::Conflict`](crate::response::ErrorPage::Conflict), que pide volver atrás, copiar
+//!   lo que no se haya guardado y recargar la página, o, a HTMX, una recarga de la página
+//!   (`HX-Refresh`) con un aviso.
+//! - El campo se quita del cuerpo antes de llegar al *handler*, que no lo ve (en un envío
+//!   `multipart/form-data`, si es la primera parte).
+//!
+//! El valor queda escrito en la página al pintarla y no cambia aunque cambie la sesión: sólo se
+//! renueva cuando el navegador vuelve a cargar la página entera (al recargarla, al navegar a otra
+//! sin `hx-boost` o con la recarga de HTMX). Lo que llega por HTMX sin recargar la página, también
+//! al navegar con `hx-boost`, se pinta para el mismo usuario, porque su petición también se ha
+//! comprobado.
+//!
+//! La marca es del usuario, no de la sesión: si Ana cierra sesión y vuelve a entrar, sus
+//! formularios siguen valiendo. Si la página 409 llega porque la sesión de Ana ha terminado, se lo
+//! dice y le pide iniciarla de nuevo, en lugar de recargar la página; con HTMX, lo dice el aviso.
+//!
+//! La marca no es secreta ni lo necesita: no protege de ningún ataque (de lo que llega de otros
+//! orígenes se ocupa la protección frente a CSRF), sino de un envío hecho por error. Por eso los
+//! nombres son los mismos en todas las aplicaciones.
+//!
+//! Lo que llega de otra aplicación de confianza
+//! ([`trusted_origins`](crate::global::ServerSettings::trusted_origins)) pasa sin comparar la
+//! marca: si la lleva, es la de un usuario de aquélla. Si una de las demás peticiones comprobadas
+//! no lleva marca, se rechaza cuando llega de una página de la propia aplicación (lo indican
+//! `Sec-Fetch-Site` u `Origin`) con la sesión iniciada; sin sesión o fuera del navegador (`curl`,
+//! otros servidores, las pruebas), pasa. Para las aplicaciones:
+//!
+//! - **Los formularios que envían con `POST` se crean siempre con `Form`.** Uno escrito a mano con
+//!   `html!` no lleva la marca. En un envío `multipart/form-data`, la marca sólo se busca en la
+//!   primera parte, que es donde la pone `Form`: un campo de fuera del formulario que se asocie a
+//!   él con `form=` va después del formulario en la página, porque si está antes se envía delante.
+//! - Un *script* que envíe peticiones por su cuenta (con `fetch`, por ejemplo) copia la cabecera de
+//!   `hx-headers` en `<body>`. Con la cabecera, cualquier cuerpo vale, también JSON.
+//! - Una página que no se pinte con `Page` no declara la marca, así que sus peticiones HTMX con la
+//!   sesión iniciada recargan la página en lugar de responderse; si lanza una al cargarse
+//!   (`hx-trigger="load"`) o cada cierto tiempo, se recarga sin fin.
+//!
+//! ## Una garantía de base
+//!
+//! Como la protección frente a CSRF, la marca protege a todas las aplicaciones sin que tengan que
+//! hacer nada: la CSRF impide que otra web envíe en nombre del usuario, y la marca, que una página
+//! antigua envíe en nombre de otro. Por eso la ponen `Form` y `Page`, del núcleo.
+//!
+//! La declaración de `<body>` usa el formato de HTMX (`hx-headers`) para que HTMX la envíe sin más
+//! JavaScript, pero no depende de él: `Page` no carga HTMX ni necesita la extensión `pagetop-htmx`,
+//! y en una página sin HTMX el atributo no hace nada. Es también de donde la copia cualquier otro
+//! *script*. Si la pusiera `pagetop-htmx`, una aplicación que cargara HTMX por su cuenta tendría
+//! que declararla ella (sin la declaración, sus peticiones HTMX con la sesión iniciada recargarían
+//! la página en lugar de responderse), y un *script* con `fetch` no tendría de dónde copiarla.
+//!
+//! Es lo único de HTMX que escribe el núcleo, que tampoco carga HTMX ni ofrece API para usarlo (eso
+//! es de `pagetop-htmx`). Por lo demás, sólo reconoce sus cabeceras para responder bien a quien las
+//! envía: `HX-Request` en esta comprobación, que responde con `HX-Refresh`, y `HX-Redirect` o
+//! `HX-Location`, con las que un mensaje *flash* espera a la página siguiente.
+//!
 //! # *Cookies*
 //!
 //! PageTop sólo crea dos *cookies*, ambas propias (de la aplicación, no de terceros) y únicamente
@@ -199,10 +270,6 @@ pub use upload::{Upload, UploadError, UploadedFile, UploadedForm};
 mod download;
 pub use download::Download;
 
-// Protección frente a CSRF, aplicada a todas las rutas por `Application`.
-mod csrf;
-pub(crate) use csrf::reject_cross_origin;
-
 // Rutas de las extensiones con su acceso, capas globales y archivos estáticos.
 mod routes;
 pub use routes::{Layers, Routes, StaticFiles};
@@ -211,13 +278,22 @@ pub use routes::{Layers, Routes, StaticFiles};
 mod endpoint;
 pub use endpoint::Endpoint;
 
-// Nombres y cabecera `Set-Cookie` comunes a todas las *cookies* de PageTop y sus extensiones.
-pub(crate) mod cookie;
-pub use cookie::{cookie_header, cookie_name};
-
 // Estado de los listados (filtros, orden, página) recordado entre pantallas.
 mod remember;
 pub use remember::remember_query;
+
+// Protección frente a CSRF, aplicada a todas las rutas por `Application`.
+pub(crate) mod csrf;
+
+// Usuario que espera cada página, comprobado en todas las rutas por `Application`.
+pub(crate) mod expected_user;
+
+// Lo que el núcleo sabe de HTMX: reconocer sus cabeceras y declarar la marca de cada página.
+pub(crate) mod htmx;
+
+// Nombres y cabecera `Set-Cookie` comunes a todas las *cookies* de PageTop y sus extensiones.
+pub(crate) mod cookie;
+pub use cookie::{cookie_header, cookie_name};
 
 use axum::body::Body;
 use axum::extract::FromRequestParts;

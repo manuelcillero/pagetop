@@ -7,7 +7,7 @@ use crate::core::component::{Context, MessageLevel, StatusMessage};
 use crate::locale::Lc;
 use crate::response::ErrorPage;
 use crate::trace;
-use crate::web::{Request, Response, cookie_header, cookie_name, http, push_percent_encoded};
+use crate::web::{Request, Response, cookie_header, cookie_name, htmx, http, push_percent_encoded};
 
 use axum::middleware::Next;
 
@@ -139,9 +139,7 @@ pub(crate) async fn keep_flash_messages(request: Request, next: Next) -> Respons
 }
 
 fn is_redirect(response: &Response) -> bool {
-    response.status().is_redirection()
-        || response.headers().contains_key("hx-redirect")
-        || response.headers().contains_key("hx-location")
+    response.status().is_redirection() || htmx::is_redirect(response.headers())
 }
 
 fn is_page(response: &Response) -> bool {

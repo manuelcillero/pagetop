@@ -108,6 +108,15 @@ la primera `<meta name="htmx-config">` de la página. Una que declare la aplicac
 página (`with_metadata()`) va antes que la de la extensión y la sustituye, así que debe incluir esos
 dos valores para conservar este comportamiento.
 
+## Páginas de otro usuario
+
+La extensión no tiene que hacer nada. `Page` declara en `<body>` el usuario que espera la página, el
+mismo para el que se pintó, y HTMX lo envía en la cabecera `PageTop-Expected-User` de todas sus
+peticiones. Si Ana tiene una página abierta y en otra pestaña entra Luis, PageTop no responde a lo
+que pida o envíe HTMX desde la de Ana: la página se recarga ya para Luis, con un aviso (ver «Páginas
+de otro usuario» en `pagetop::web`). Un `hx-headers` en un elemento interior se suma al de `<body>`;
+en el propio `<body>` no debe declararse otro.
+
 ## Créditos
 
 Este *crate* integra la biblioteca [HTMX 2.0.10](https://htmx.org), distribuida bajo licencia

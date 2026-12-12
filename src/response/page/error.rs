@@ -4,7 +4,7 @@ use axum::middleware::Next;
 use crate::core::component::Contextual;
 use crate::html::Markup;
 use crate::locale::Lc;
-use crate::web::{HttpRequest, IntoResponse, Response, http};
+use crate::web::{HttpRequest, IntoResponse, Response, expected_user, http};
 use crate::{trace, util};
 
 use super::Page;
@@ -39,6 +39,16 @@ pub enum ErrorPage {
     ///
     /// Se renderiza con [`Theme::error_404()`](crate::core::theme::Theme::error_404).
     NotFound(HttpRequest),
+    /// Página desactualizada (409). Lo enviado no se puede aceptar porque la página desde la que se
+    /// envió ya no está al día.
+    ///
+    /// PageTop la devuelve cuando se envía un formulario desde una página que se pintó para otro
+    /// usuario, o, con la sesión iniciada, desde una página de la aplicación sin la marca que lo
+    /// indica (ver [Páginas de otro usuario](crate::web#páginas-de-otro-usuario) en el módulo
+    /// `web`). Su texto pide volver atrás, copiar lo que no se haya guardado y recargar la página.
+    /// Si PageTop la devuelve porque la sesión con la que se pintó la página ha terminado, lo dice
+    /// y pide iniciar sesión de nuevo en lugar de recargar la página.
+    Conflict(HttpRequest),
     /// Error interno del servidor (500). Un fallo controlado (no un `panic!`) impide completar la
     /// petición.
     InternalError(HttpRequest),
@@ -57,6 +67,7 @@ impl ErrorPage {
             ErrorPage::BadRequest(_) => http::StatusCode::BAD_REQUEST,
             ErrorPage::AccessDenied(_) => http::StatusCode::FORBIDDEN,
             ErrorPage::NotFound(_) => http::StatusCode::NOT_FOUND,
+            ErrorPage::Conflict(_) => http::StatusCode::CONFLICT,
             ErrorPage::InternalError(_) => http::StatusCode::INTERNAL_SERVER_ERROR,
             ErrorPage::ServiceUnavailable(_) => http::StatusCode::SERVICE_UNAVAILABLE,
             ErrorPage::GatewayTimeout(_) => http::StatusCode::GATEWAY_TIMEOUT,
@@ -79,16 +90,22 @@ impl ErrorPage {
                 page
             }
             Self::BadRequest(request)
+            | Self::Conflict(request)
             | Self::InternalError(request)
             | Self::ServiceUnavailable(request)
             | Self::GatewayTimeout(request) => {
+                let help = if request.extension::<expected_user::SessionEnded>().is_some() {
+                    Lc::l("error409_session_ended")
+                } else {
+                    Lc::l(util::join!("error", status.as_str(), "_help"))
+                };
                 let mut page = Page::default().with_request(Some(request));
                 page.theme().error_fatal(
                     &mut page,
                     status,
                     Lc::l(util::join!("error", status.as_str(), "_title")),
                     Lc::l(util::join!("error", status.as_str(), "_alert")),
-                    Lc::l(util::join!("error", status.as_str(), "_help")),
+                    help,
                 );
                 page
             }

@@ -17,7 +17,7 @@ use crate::global;
 use crate::response::ErrorPage;
 use crate::trace;
 use crate::web::http::uri::Authority;
-use crate::web::http::{HeaderMap, HeaderName, Method, header};
+use crate::web::http::{HeaderMap, HeaderName, HeaderValue, Method, header};
 use crate::web::{HttpRequest, Request, Response};
 
 use axum::extract::FromRequestParts;
@@ -48,7 +48,6 @@ pub(crate) async fn reject_cross_origin(request: Request, next: Next) -> Respons
     ErrorPage::AccessDenied(request).into_response()
 }
 
-// Con HTTP/2 el servidor llega en la URI (`:authority`) y no siempre en `Host`.
 fn is_allowed(method: &Method, headers: &HeaderMap, authority: Option<&Authority>) -> bool {
     if matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS) {
         return true;
@@ -64,14 +63,46 @@ fn is_allowed(method: &Method, headers: &HeaderMap, authority: Option<&Authority
     let Some(origin) = origin else {
         return true;
     };
+    is_same_host(origin, headers, authority) || is_trusted(origin)
+}
+
+// De dónde viene una petición según el navegador, con el criterio de los pasos 2 y 3. Lo usa la
+// comprobación del usuario que espera cada página (`expected_user`).
+pub(super) enum Source {
+    // Una página de la propia aplicación: `Sec-Fetch-Site: same-origin` o, en los navegadores que
+    // no lo envían, `Origin` con el servidor de la petición.
+    OwnPage,
+    // Otro origen, como otra aplicación de `server.trusted_origins` (si no es de confianza y la
+    // petición puede cambiar algo, ya se ha rechazado).
+    OtherOrigin,
+    // Ninguna página: fuera del navegador (`curl`, otro servidor, las pruebas), o
+    // `Sec-Fetch-Site: none` (dirección escrita a mano o marcador).
+    Unknown,
+}
+
+pub(super) fn source(headers: &HeaderMap, authority: Option<&Authority>) -> Source {
+    match headers.get(SEC_FETCH_SITE).map(HeaderValue::as_bytes) {
+        Some(b"same-origin") => Source::OwnPage,
+        Some(b"none") => Source::Unknown,
+        Some(_) => Source::OtherOrigin,
+        None => match headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) {
+            Some(origin) if is_same_host(origin, headers, authority) => Source::OwnPage,
+            Some(_) => Source::OtherOrigin,
+            None => Source::Unknown,
+        },
+    }
+}
+
+// Si `origin` es el servidor de la petición. Con HTTP/2 el servidor llega en la URI (`:authority`)
+// y no siempre en `Host`.
+fn is_same_host(origin: &str, headers: &HeaderMap, authority: Option<&Authority>) -> bool {
     let host = authority
         .map(|a| a.as_str())
         .or_else(|| headers.get(header::HOST).and_then(|v| v.to_str().ok()));
-    let same_host = origin
+    origin
         .split_once("://")
         .zip(host)
-        .is_some_and(|((_, origin_host), host)| origin_host.eq_ignore_ascii_case(host));
-    same_host || is_trusted(origin)
+        .is_some_and(|((_, origin_host), host)| origin_host.eq_ignore_ascii_case(host))
 }
 
 // Los orígenes de confianza se normalizan en minúsculas al cargar la configuración.
@@ -87,9 +118,7 @@ fn is_trusted(origin: &str) -> bool {
 mod tests {
     use super::*;
 
-    use crate::web::http::HeaderValue;
-
-    fn allowed(method: Method, headers: &[(&str, &str)], authority: Option<&str>) -> bool {
+    fn map(headers: &[(&str, &str)]) -> HeaderMap {
         let mut map = HeaderMap::new();
         for (name, value) in headers {
             map.insert(
@@ -97,8 +126,17 @@ mod tests {
                 value.parse().unwrap(),
             );
         }
+        map
+    }
+
+    fn allowed(method: Method, headers: &[(&str, &str)], authority: Option<&str>) -> bool {
         let authority = authority.map(|a| a.parse().unwrap());
-        is_allowed(&method, &map, authority.as_ref())
+        is_allowed(&method, &map(headers), authority.as_ref())
+    }
+
+    fn source_of(headers: &[(&str, &str)], authority: Option<&str>) -> Source {
+        let authority = authority.map(|a| a.parse().unwrap());
+        source(&map(headers), authority.as_ref())
     }
 
     #[test]
@@ -170,5 +208,45 @@ mod tests {
     fn requests_without_browser_headers_are_allowed() {
         assert!(allowed(Method::POST, &[], None));
         assert!(allowed(Method::POST, &[("host", "example.com")], None));
+    }
+
+    #[test]
+    fn the_source_is_an_own_page_another_origin_or_unknown() {
+        let own = [("sec-fetch-site", "same-origin")];
+        assert!(matches!(source_of(&own, None), Source::OwnPage));
+        let typed = [("sec-fetch-site", "none")];
+        assert!(matches!(source_of(&typed, None), Source::Unknown));
+        for site in ["same-site", "cross-site"] {
+            let other = [("sec-fetch-site", site)];
+            assert!(
+                matches!(source_of(&other, None), Source::OtherOrigin),
+                "{site}"
+            );
+        }
+        // `Sec-Fetch-Site` decides over `Origin`.
+        let both = [
+            ("sec-fetch-site", "same-site"),
+            ("origin", "https://example.com"),
+            ("host", "example.com"),
+        ];
+        assert!(matches!(source_of(&both, None), Source::OtherOrigin));
+
+        // Without it, `Origin` against the server of the request, also from the URI (HTTP/2).
+        let same = [("origin", "https://example.com"), ("host", "example.com")];
+        assert!(matches!(source_of(&same, None), Source::OwnPage));
+        let http2 = [("origin", "https://example.com")];
+        assert!(matches!(
+            source_of(&http2, Some("example.com")),
+            Source::OwnPage
+        ));
+        let port = [
+            ("origin", "https://example.com:8080"),
+            ("host", "example.com"),
+        ];
+        assert!(matches!(source_of(&port, None), Source::OtherOrigin));
+        assert!(matches!(
+            source_of(&[("host", "example.com")], None),
+            Source::Unknown
+        ));
     }
 }

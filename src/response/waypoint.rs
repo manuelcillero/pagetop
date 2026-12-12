@@ -28,12 +28,16 @@ use crate::html::RoutePath;
 ///
 /// /// GET /items/{id}/edit - Formulario de edición, alcanzado desde el listado.
 /// async fn edit_get(
+///     request: HttpRequest,
 ///     web::Path(id): web::Path<i32>,
 ///     web::Query(waypoint): web::Query<Waypoint>,
-/// ) -> Markup {
+/// ) -> Result<Markup, ErrorPage> {
 ///     // El listado de origen (si lo hay) viaja en la acción del formulario, para volver después.
 ///     let action = waypoint.append_to(format!("{ITEMS_PATH}/{id}/edit"));
-///     html! { form action=(action) method="post" { /* ... */ } }
+///     Page::new(request)
+///         .with_child(Form::new().with_action(action) /* ... */)
+///         .render()
+///         .await
 /// }
 ///
 /// /// POST /items/{id}/edit - Guarda los cambios y vuelve al listado de origen, o a `ITEMS_PATH`.

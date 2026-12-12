@@ -68,8 +68,10 @@ impl Component for ConfigForm {
             prepared.push(FieldVals { raw_val, checked });
         }
 
-        Ok(html! {
-            form class="admin-config-form" method="post" action=(action) {
+        // El formulario se pinta con `Form`, que añade el usuario que espera la página.
+        let schema = schema.clone();
+        let fields = Html::with(move |cx| {
+            html! {
                 @for (i, field) in schema.fields().iter().enumerate() {
                     @let pf = &prepared[i];
                     @let help = form::parts::Help::new(field.help(), Some(field.name()));
@@ -172,7 +174,14 @@ impl Component for ConfigForm {
                     }
                 }
             }
-        })
+        });
+
+        Ok(Form::new()
+            .with_prop(PropsOp::add_classes("admin-config-form"))
+            .with_action(action)
+            .with_child(fields)
+            .render(cx)
+            .await)
     }
 }
 

@@ -15,6 +15,8 @@ impl Extension for FlashExtension {
             )
             .public_route("/done", web::get(done))
             .public_route("/file", web::get(|| async { "plain text" }))
+            .public_route("/hx-redirect", web::get(|| htmx_redirect("hx-redirect")))
+            .public_route("/hx-location", web::get(|| htmx_redirect("hx-location")))
     }
 }
 
@@ -23,6 +25,11 @@ async fn save(request: HttpRequest) -> Response {
     Redirect::see_other("/done")
         .with_message(&cx, MessageLevel::Info, Lc::n("Saved <b>today</b>"))
         .with_message(&cx, MessageLevel::Error, Lc::n("One; problem"))
+}
+
+// An HTMX redirect with an HTML body, which would otherwise count as a page.
+async fn htmx_redirect(name: &'static str) -> Response {
+    ([(name, "/done")], html! { p { "Redirecting" } }).into_response()
 }
 
 async fn done(request: HttpRequest) -> Result<Markup, ErrorPage> {
@@ -101,6 +108,15 @@ async fn messages_wait_for_a_page() {
     // Another redirect, or a response that is not a page, keeps the cookie untouched.
     assert_eq!(set_cookie(&send(get("/again", Some(&cookie))).await), None);
     assert_eq!(set_cookie(&send(get("/file", Some(&cookie))).await), None);
+    // So do the redirects that HTMX follows.
+    assert_eq!(
+        set_cookie(&send(get("/hx-redirect", Some(&cookie))).await),
+        None
+    );
+    assert_eq!(
+        set_cookie(&send(get("/hx-location", Some(&cookie))).await),
+        None
+    );
     // An error page shows them.
     let missing = send(get("/missing", Some(&cookie))).await;
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);

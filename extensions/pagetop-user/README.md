@@ -315,17 +315,21 @@ abierta y sin «Recuérdame». Si las credenciales son correctas, se cierra la s
 sus datos, y el nuevo usuario entra en la portada, no en la página en la que estaba el anterior:
 podría no tener acceso a ella, y vería sin pedirlo lo que el otro tenía abierto. Lo que éste
 hubiera escrito sin guardar en esa pestaña se pierde, porque no se le puede atribuir al nuevo. Las
-demás pestañas del navegador no se enteran: siguen mostrando lo que tenían, y lo que se envíe
-desde ellas va ya con la sesión del nuevo usuario. Si las credenciales no son correctas, la sesión
-anterior sigue abierta. «Cancelar» vuelve a la página de la que se venía.
+demás pestañas del navegador siguen mostrando lo que tenían, pero no se acepta nada que se envíe
+desde ellas, porque sus páginas se pintaron para el usuario anterior (ver «Páginas de otro
+usuario» en `pagetop::web`): un formulario recibe una página que pide volver atrás, copiar lo
+que no se haya guardado y recargar, y una petición HTMX recarga la página. Si el anterior vuelve a
+entrar, sus pestañas siguen valiendo. Si las credenciales no son correctas, la sesión anterior
+sigue abierta. «Cancelar» vuelve a la página de la que se venía.
 
 ```toml
 [user.login]
 switch_user = true
 ```
 
-Iniciar sesión cierra también la sesión que ya tuviera el navegador, como la de otra pestaña en la
-que se abrió el formulario antes de entrar. Los filtros que recuerdan los listados
+Iniciar sesión cierra siempre la sesión que ya tuviera el navegador. Un formulario de inicio de
+sesión que se abrió en otra pestaña antes de que alguien entrara ya no se acepta, porque se pintó
+sin sesión. Los filtros que recuerdan los listados
 (`pagetop::web::remember_query()`) son del usuario que los guardó: quien entra después no los ve.
 
 ## Cookies

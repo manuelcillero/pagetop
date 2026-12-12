@@ -15,6 +15,14 @@ use crate::base::component::form;
 /// - `accept-charset`: juego de caracteres aceptado (por defecto es `"UTF-8"`).
 /// - `children`: contenido del formulario.
 ///
+/// Con el método `POST`, el formulario empieza con un campo oculto, `pagetop_expected_user`, con el
+/// identificador del usuario para el que se pinta (vacío si es anónimo). PageTop lo comprueba al
+/// recibir el envío y lo quita antes de llegar al *handler*, para no aceptar lo que se envía desde
+/// la página de otro usuario (ver [Páginas de otro
+/// usuario](crate::web#páginas-de-otro-usuario) en el módulo `web`). Por eso los formularios que
+/// envían con `POST` se crean siempre con `Form`, y un tema que pinte su propio formulario debe
+/// conservar ese campo en primer lugar.
+///
 /// # Ejemplo
 ///
 /// ```rust,no_run
@@ -84,6 +92,13 @@ impl Component for Form {
             form::Enctype::UrlEncoded => None,
             form::Enctype::Multipart => Some("multipart/form-data"),
         };
+        // Primer campo, para que llegue en la primera parte de un envío `multipart`.
+        let mut buffer = itoa::Buffer::new();
+        let expected_user = match (method, cx.current_user().id()) {
+            (None, _) => None,
+            (Some(_), None) => Some(""),
+            (Some(_), Some(id)) => Some(buffer.format(id)),
+        };
         Ok(html! {
             form
                 (self.props().unpack(cx))
@@ -92,6 +107,9 @@ impl Component for Form {
                 enctype=[enctype]
                 accept-charset=[self.charset().as_deref()]
             {
+                @if let Some(expected_user) = expected_user {
+                    input type="hidden" name=(web::expected_user::FIELD) value=(expected_user);
+                }
                 (self.children().render(cx).await)
             }
         })
