@@ -228,13 +228,13 @@ schedule = "@delay 30s"     # 30 s después de terminar cada lote (por defecto, 
 
 Se elige en `mail.transport`:
 
-| Valor        | Uso                                                                         |
-|--------------|-----------------------------------------------------------------------------|
-| `"smtp"`     | Producción. Servidor SMTP con conexiones reutilizables y cifrado TLS.       |
-| `"sendmail"` | Producción, con un servidor de correo local (Postfix, Exim...).             |
-| `"file"`     | Desarrollo. Guarda cada correo como `.eml` para abrirlo con un cliente.     |
-| `"log"`      | Por defecto. Escribe los correos en las trazas, sin enviarlos.              |
-| `"memory"`   | Pruebas. Guarda los correos en memoria para comprobarlos con `outbox`.      |
+| Valor        | Uso                                                                     |
+|--------------|-------------------------------------------------------------------------|
+| `"smtp"`     | Producción. Servidor SMTP con conexiones reutilizables y cifrado TLS.   |
+| `"sendmail"` | Producción, con un servidor de correo local (Postfix, Exim...).         |
+| `"file"`     | Desarrollo. Guarda cada correo como `.eml` para abrirlo con un cliente. |
+| `"log"`      | Por defecto. Escribe los correos en las trazas, sin enviarlos.          |
+| `"memory"`   | Pruebas. Guarda los correos en memoria para comprobarlos con `outbox`.  |
 
 En entornos de pruebas con datos reales, `mail.redirect_to` entrega todos los correos a una sola
 dirección, sin cambiar sus cabeceras.

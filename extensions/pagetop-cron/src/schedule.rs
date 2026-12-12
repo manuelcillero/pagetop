@@ -12,11 +12,11 @@ use std::str::FromStr;
 ///
 /// Hay tres formas de programar un trabajo:
 ///
-/// | Constructor                          | Texto           | Se ejecuta...                       |
-/// |--------------------------------------|-----------------|-------------------------------------|
-/// | [`cron()`](Self::cron)               | `"*/5 * * * *"` | según una expresión cron.           |
-/// | [`fixed_rate()`](Self::fixed_rate)   | `"@every 5m"`   | 5 min tras **empezar** la anterior. |
-/// | [`fixed_delay()`](Self::fixed_delay) | `"@delay 5m"`   | 5 min tras **terminar** la anterior.|
+/// | Constructor                          | Texto           | Se ejecuta...                        |
+/// |--------------------------------------|-----------------|--------------------------------------|
+/// | [`cron()`](Self::cron)               | `"*/5 * * * *"` | según una expresión cron.            |
+/// | [`fixed_rate()`](Self::fixed_rate)   | `"@every 5m"`   | 5 min tras **empezar** la anterior.  |
+/// | [`fixed_delay()`](Self::fixed_delay) | `"@delay 5m"`   | 5 min tras **terminar** la anterior. |
 ///
 /// Con `fixed_rate()` las ejecuciones siguen un ritmo fijo, aunque una dure más que el intervalo
 /// (lo que ocurra entonces lo decide [`Overlap`](crate::Overlap)). Con `fixed_delay()` nunca se
@@ -55,14 +55,14 @@ use std::str::FromStr;
 ///
 /// Algunos ejemplos:
 ///
-/// | Expresión          | Se ejecuta...                                          |
-/// |--------------------|--------------------------------------------------------|
-/// | `*/10 * * * *`     | cada diez minutos.                                     |
-/// | `*/30 * * * * *`   | cada treinta segundos.                                 |
-/// | `30 4 * * *`       | todos los días a las 4:30.                             |
+/// | Expresión            | Se ejecuta...                                        |
+/// |----------------------|------------------------------------------------------|
+/// | `*/10 * * * *`       | cada diez minutos.                                   |
+/// | `*/30 * * * * *`     | cada treinta segundos.                               |
+/// | `30 4 * * *`         | todos los días a las 4:30.                           |
 /// | `0 8-18 * * MON-FRI` | a cada hora en punto, de 8 a 18, de lunes a viernes. |
-/// | `0 0 L * *`        | a medianoche del último día de cada mes.               |
-/// | `0 9 * * MON#1`    | a las 9:00 del primer lunes de cada mes.               |
+/// | `0 0 L * *`          | a medianoche del último día de cada mes.             |
+/// | `0 9 * * MON#1`      | a las 9:00 del primer lunes de cada mes.             |
 ///
 /// Las expresiones se interpretan en la zona horaria del trabajo
 /// ([`Job::with_timezone()`](crate::Job::with_timezone)) o, si no tiene, en la de la aplicación

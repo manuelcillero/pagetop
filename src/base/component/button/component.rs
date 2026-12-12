@@ -24,15 +24,15 @@ use crate::prelude::*;
 /// Las acciones que se repiten en casi cualquier aplicación tienen su propio constructor, para que
 /// todas las pantallas usen el mismo texto (traducido por PageTop) y el mismo estilo:
 ///
-/// | Constructor                   | Elemento                 | Texto             | Estilo             | Para qué                                    |
-/// |-------------------------------|--------------------------|-------------------|--------------------|---------------------------------------------|
-/// | [`Button::save()`]            | `<button type="submit">` | «Guardar»         | `Solid(Primary)`   | Enviar un formulario.                       |
-/// | [`Button::save_and_new()`]    | `<button type="submit">` | «Guardar y nuevo» | `Outline(Primary)` | Guardar y crear otro registro.              |
-/// | [`Button::edit()`]            | `<a href>`               | «Editar»          | `Solid(Primary)`   | Ir al formulario de edición de un registro. |
-/// | [`Button::delete()`]          | `<button type="button">` | «Eliminar»        | `Solid(Severe)`    | Borrar un registro, tras confirmarlo.       |
-/// | [`Button::dismiss()`]         | `<button type="button">` | «Cancelar»        | `Outline(Neutral)` | Cerrar un [`Dialog`] sin hacer nada.        |
-/// | [`Button::cancel()`]          | `<a href>`               | «Cancelar»        | `Link`             | Salir de un formulario sin guardar.         |
-/// | [`Button::back()`]            | `<a href>`               | «Volver»          | `Link`             | Salir de una ficha de sólo lectura.         |
+/// | Constructor                | Elemento                 | Texto             | Estilo             | Para qué                                    |
+/// |----------------------------|--------------------------|-------------------|--------------------|---------------------------------------------|
+/// | [`Button::save()`]         | `<button type="submit">` | «Guardar»         | `Solid(Primary)`   | Enviar un formulario.                       |
+/// | [`Button::save_and_new()`] | `<button type="submit">` | «Guardar y nuevo» | `Outline(Primary)` | Guardar y crear otro registro.              |
+/// | [`Button::edit()`]         | `<a href>`               | «Editar»          | `Solid(Primary)`   | Ir al formulario de edición de un registro. |
+/// | [`Button::delete()`]       | `<button type="button">` | «Eliminar»        | `Solid(Severe)`    | Borrar un registro, tras confirmarlo.       |
+/// | [`Button::dismiss()`]      | `<button type="button">` | «Cancelar»        | `Outline(Neutral)` | Cerrar un [`Dialog`] sin hacer nada.        |
+/// | [`Button::cancel()`]       | `<a href>`               | «Cancelar»        | `Link`             | Salir de un formulario sin guardar.         |
+/// | [`Button::back()`]         | `<a href>`               | «Volver»          | `Link`             | Salir de una ficha de sólo lectura.         |
 ///
 /// Siguen siendo un `Button` como cualquier otro, así que se pueden ajustar después (tamaño,
 /// icono, atributos...). Para un texto distinto se usa el constructor básico correspondiente.

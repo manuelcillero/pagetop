@@ -110,13 +110,13 @@ procesa lo que dejó la anterior y nunca coinciden dos.
 
 `Job` ofrece además:
 
-| Método                | Uso                                                              |
-|-----------------------|------------------------------------------------------------------|
-| `with_title()`        | Título descriptivo, localizado, para listados y paneles.         |
-| `with_timeout()`      | Tiempo máximo de cada ejecución; si lo supera, se cancela.       |
-| `with_overlap()`      | Qué hacer si la ejecución anterior sigue en curso (`Overlap`).   |
-| `with_timezone()`     | Zona horaria propia para su expresión cron.                      |
-| `with_run_on_start()` | Se ejecuta también al arrancar la aplicación.                    |
+| Método                | Uso                                                            |
+|-----------------------|----------------------------------------------------------------|
+| `with_title()`        | Título descriptivo, localizado, para listados y paneles.       |
+| `with_timeout()`      | Tiempo máximo de cada ejecución; si lo supera, se cancela.     |
+| `with_overlap()`      | Qué hacer si la ejecución anterior sigue en curso (`Overlap`). |
+| `with_timezone()`     | Zona horaria propia para su expresión cron.                    |
+| `with_run_on_start()` | Se ejecuta también al arrancar la aplicación.                  |
 
 Si llega la hora de un trabajo y su ejecución anterior aún no ha terminado, por defecto se omite la
 nueva (`Overlap::Skip`); con `Overlap::Allow` se ejecuta a la vez.
@@ -143,11 +143,11 @@ registra como un fallo más.
 Quien administra la aplicación elige cómo se ejecutan los trabajos con `mode`, en la sección
 `[cron]` (todas las opciones en `config`):
 
-| `mode`       | Los trabajos se ejecutan...                                             |
-|--------------|-------------------------------------------------------------------------|
-| `"internal"` | Por defecto. Con el planificador de la propia aplicación.               |
-| `"external"` | Cuando un programa externo llama a `POST /cron` con la clave secreta.   |
-| `"off"`      | Nunca de forma automática; sólo bajo demanda con `run_now()`.           |
+| `mode`       | Los trabajos se ejecutan...                                           |
+|--------------|-----------------------------------------------------------------------|
+| `"internal"` | Por defecto. Con el planificador de la propia aplicación.             |
+| `"external"` | Cuando un programa externo llama a `POST /cron` con la clave secreta. |
+| `"off"`      | Nunca de forma automática; sólo bajo demanda con `run_now()`.         |
 
 ### Una sola instancia: `"internal"`
 

@@ -183,14 +183,14 @@ pub struct UserSettings {
 /// otras extensiones (un directorio LDAP, por ejemplo; ver
 /// [`AuthProvider`](crate::provider::AuthProvider)).
 ///
-/// | Quiero... | `sources` | `local_fallback` |
-/// |---|---|---|
-/// | Sólo cuentas locales (por defecto) | `["local"]` | - |
-/// | Las dos, primero las locales | `["local", "ldap"]` | - |
-/// | Las dos, primero el proveedor | `["ldap", "local"]` | - |
-/// | Sólo el proveedor, con administradores locales de emergencia | `["ldap"]` | `"admins"` |
-/// | Sólo el proveedor, salvo las cuentas que libere | `["ldap"]` | `"released"` |
-/// | Sólo el proveedor, sin excepciones | `["ldap"]` | `"none"` |
+/// | Quiero...                                                    | `sources`           | `local_fallback` |
+/// |--------------------------------------------------------------|---------------------|------------------|
+/// | Sólo cuentas locales (por defecto)                           | `["local"]`         | -                |
+/// | Las dos, primero las locales                                 | `["local", "ldap"]` | -                |
+/// | Las dos, primero el proveedor                                | `["ldap", "local"]` | -                |
+/// | Sólo el proveedor, con administradores locales de emergencia | `["ldap"]`          | `"admins"`       |
+/// | Sólo el proveedor, salvo las cuentas que libere              | `["ldap"]`          | `"released"`     |
+/// | Sólo el proveedor, sin excepciones                           | `["ldap"]`          | `"none"`         |
 #[settings]
 pub struct LoginSettings {
     /// Fuentes de credenciales, en el orden en que se comprueban: `"local"` es la contraseña
@@ -246,11 +246,11 @@ pub enum LocalFallback {
 ///
 /// Cada nivel admite todo lo del anterior y algo más:
 ///
-/// | Valor | Caracteres | Longitud | Como en |
-/// |---|---|---|---|
-/// | `"strict"` (defecto) | Letras ASCII sin tildes, dígitos, `.`, `_`, `-` | 3 a 32 | Kanidm |
-/// | `"unicode"` | Letras y dígitos de cualquier alfabeto, `.`, `_`, `-` | 3 a 32 | RFC 8265 |
-/// | `"permissive"` | Los de `"unicode"`, espacios simples, `'` y `+` | 3 a 60 | Drupal |
+/// | Valor                | Caracteres                                            | Longitud | Como en  |
+/// |----------------------|-------------------------------------------------------|----------|----------|
+/// | `"strict"` (defecto) | Letras ASCII sin tildes, dígitos, `.`, `_`, `-`       | 3 a 32   | Kanidm   |
+/// | `"unicode"`          | Letras y dígitos de cualquier alfabeto, `.`, `_`, `-` | 3 a 32   | RFC 8265 |
+/// | `"permissive"`       | Los de `"unicode"`, espacios simples, `'` y `+`       | 3 a 60   | Drupal   |
 ///
 /// # Reglas comunes
 ///
@@ -285,12 +285,12 @@ pub enum LocalFallback {
 /// otros usuarios y que aparece en el saludo de sus correos en cuanto verifica su dirección. Si las
 /// cuentas sólo las crean administradores, ese riesgo casi desaparece.
 ///
-/// | Situación | Política |
-/// |---|---|
-/// | Aplicación en Internet con registro abierto | `"strict"` |
-/// | Comunidad en Internet cuyos usuarios escriben su nombre en su alfabeto | `"unicode"` |
-/// | Aplicación interna con cuentas creadas por administradores | `"strict"` o `"unicode"` |
-/// | Importar cuentas de un sistema con espacios en los nombres (Drupal...) | `"permissive"` |
+/// | Situación                                                              | Política                 |
+/// |------------------------------------------------------------------------|--------------------------|
+/// | Aplicación en Internet con registro abierto                            | `"strict"`               |
+/// | Comunidad en Internet cuyos usuarios escriben su nombre en su alfabeto | `"unicode"`              |
+/// | Aplicación interna con cuentas creadas por administradores             | `"strict"` o `"unicode"` |
+/// | Importar cuentas de un sistema con espacios en los nombres (Drupal...) | `"permissive"`           |
 ///
 /// `"strict"` es la más segura y basta en la mayoría de las aplicaciones: los nombres con tildes o
 /// en otros alfabetos tienen su sitio en el nombre visible del usuario (`display_name`).

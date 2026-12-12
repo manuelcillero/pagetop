@@ -141,7 +141,7 @@ Para simplificar el flujo de trabajo, el repositorio incluye varios **alias de C
 `.cargo/config.toml`. Basta con ejecutarlos desde la raíz del proyecto:
 
 | Comando                 | Descripción                                                     |
-| ----------------------- | --------------------------------------------------------------- |
+|-------------------------|-----------------------------------------------------------------|
 | `cargo ts`              | Lanza **todos los tests** de `pagetop`                          |
 | `cargo ts --test util`  | Lanza los tests de integración del archivo `tests/util.rs`      |
 | `cargo ts --doc locale` | Lanza los *doctests* de `pagetop` cuyo *path* contiene `locale` |

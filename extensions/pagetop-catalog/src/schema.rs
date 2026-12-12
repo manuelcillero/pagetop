@@ -2,18 +2,18 @@
 //!
 //! Toda tabla de un catálogo tiene estas columnas, con estos nombres:
 //!
-//! | Columna        | Tipo                  | Para qué                                              |
-//! |----------------|-----------------------|-------------------------------------------------------|
-//! | `id`           | `INTEGER`             | Clave técnica, autoincremental.                       |
-//! | `code`         | `VARCHAR(n)`, único   | Código, visible para el usuario; no cambia una vez creado. Sólo si el catálogo tiene código. |
-//! | `name`         | `VARCHAR(255)`        | Nombre, en el idioma predeterminado de la aplicación. |
-//! | `name_i18n`    | `JSON`, opcional      | Traducciones del nombre (`{"en-US": "..."}`), sólo si el catálogo las admite. |
-//! | `is_active`    | `BOOLEAN`             | Uno inactivo no se ofrece para registros nuevos, pero sigue valiendo en los que ya lo usan. |
-//! | `weight`       | `INTEGER`             | Orden de presentación (menor = antes).                |
-//! | `created_at`   | fecha y hora, UTC     | Alta.                                                 |
-//! | `updated_at`   | fecha y hora, UTC     | Último cambio.                                        |
-//! | `updated_by`   | `INTEGER`, opcional   | Usuario del último cambio.                            |
-//! | `row_version`  | `INTEGER`             | Versión del registro: dos ediciones simultáneas no se pisan. |
+//! | Columna       | Tipo                | Para qué                                                                                     |
+//! |---------------|---------------------|----------------------------------------------------------------------------------------------|
+//! | `id`          | `INTEGER`           | Clave técnica, autoincremental.                                                              |
+//! | `code`        | `VARCHAR(n)`, único | Código, visible para el usuario; no cambia una vez creado. Sólo si el catálogo tiene código. |
+//! | `name`        | `VARCHAR(255)`      | Nombre, en el idioma predeterminado de la aplicación.                                        |
+//! | `name_i18n`   | `JSON`, opcional    | Traducciones del nombre (`{"en-US": "..."}`), sólo si el catálogo las admite.                |
+//! | `is_active`   | `BOOLEAN`           | Uno inactivo no se ofrece para registros nuevos, pero sigue valiendo en los que ya lo usan.  |
+//! | `weight`      | `INTEGER`           | Orden de presentación (menor = antes).                                                       |
+//! | `created_at`  | fecha y hora, UTC   | Alta.                                                                                        |
+//! | `updated_at`  | fecha y hora, UTC   | Último cambio.                                                                               |
+//! | `updated_by`  | `INTEGER`, opcional | Usuario del último cambio.                                                                   |
+//! | `row_version` | `INTEGER`           | Versión del registro: dos ediciones simultáneas no se pisan.                                 |
 //!
 //! [`catalog_table()`] las crea en la migración del catálogo, y las columnas propias se añaden a
 //! continuación. Las fechas son `DATETIME` (sin zona horaria) en UTC, y no `TIMESTAMP`, que en
