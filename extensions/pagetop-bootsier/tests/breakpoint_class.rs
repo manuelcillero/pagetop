@@ -17,8 +17,9 @@ async fn container_html(width: impl Into<Option<bs::container::Width>>) -> Strin
 }
 
 #[pagetop::test]
-async fn container_without_width_gets_the_bootstrap_default() {
-    assert!(container_html(None).await.contains(r#"class="container""#));
+async fn container_gets_the_bootstrap_widths_only_on_request() {
+    // The template already limits the width of the page: an inner container is not narrowed again.
+    assert!(!container_html(None).await.contains("class="));
     assert!(
         container_html(bs::container::Width::Responsive)
             .await

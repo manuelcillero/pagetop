@@ -1,8 +1,10 @@
 //! Definiciones para crear contenedores de componentes ([`Container`]).
 //!
-//! El comportamiento del ancho del contenedor se establece con [`Container::with_width()`], usando
-//! [`Width`]. Sin él, Bootsier aplica los anchos máximos predefinidos de Bootstrap para cada punto
-//! de corte ([`Width::Responsive`]).
+//! El ancho del contenedor se establece con [`Container::with_width()`], usando [`Width`]; por
+//! ejemplo, [`Width::Responsive`] aplica los anchos máximos predefinidos de Bootstrap para cada
+//! punto de corte. Sin él, el contenedor no tiene ancho máximo ni relleno lateral: las plantillas de
+//! Bootsier ya los aplican a toda la página, con el ancho del ajuste
+//! [`max_width`](crate::config::BootsierSettings::max_width).
 //!
 //! También se pueden aplicar al componente clases predefinidas para:
 //!
@@ -10,6 +12,9 @@
 //! - Definir la apariencia del texto ([`Text`](crate::theme::class::Text)).
 //! - Establecer bordes ([`Border`](crate::theme::class::Border)).
 //! - Redondear las esquinas ([`Rounded`](crate::theme::class::Rounded)).
+//!
+//! Con un color de fondo o un borde, un contenedor sin ancho necesita su propio relleno
+//! ([`Padding`](pagetop::html::Padding)) para separar el contenido de sus bordes.
 //!
 //! ```rust,no_run
 //! use pagetop::prelude::*;
@@ -24,14 +29,4 @@
 //!     .with_prop(PropsOp::add_classes(class::Rounded::new()));
 //! ```
 
-use pagetop::prelude::*;
-
 pub use pagetop::base::component::container::{Container, Kind, Width};
-
-// **< Container SETUP >****************************************************************************
-
-pub(crate) fn setup(container: &mut Container) {
-    if container.width().is_none() {
-        container.alter_prop(PropsOp::prepend_classes("container"));
-    }
-}

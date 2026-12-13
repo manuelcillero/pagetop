@@ -432,7 +432,6 @@ fn position_block() -> Block {
             Lc::t(title_key, &LOC),
             code,
             Container::new()
-                .with_width(container::Width::Fluid)
                 .with_prop(PropsOp::add_classes("menus-demo-frame"))
                 .with_child(navbar(position))
                 .with_child(filler()),
@@ -446,7 +445,6 @@ fn position_block() -> Block {
         Lc::t("menus_title_position_sticky_top", &LOC),
         "Navbar::simple().with_position(navbar::Position::StickyTop)",
         Container::new()
-            .with_width(container::Width::Fluid)
             .with_prop(PropsOp::add_classes("menus-demo-scroll"))
             .with_child(navbar(navbar::Position::StickyTop))
             .with_child(filler())
@@ -459,7 +457,6 @@ fn position_block() -> Block {
         Lc::t("menus_title_position_sticky_bottom", &LOC),
         "Navbar::simple().with_position(navbar::Position::StickyBottom)",
         Container::new()
-            .with_width(container::Width::Fluid)
             .with_prop(PropsOp::add_classes("menus-demo-scroll"))
             .with_child(filler())
             .with_child(filler())

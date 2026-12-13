@@ -251,7 +251,6 @@ fn demo_box_styles() -> AssetsOp {
             ("align-items", "center"),
             ("justify-content", "center"),
             ("padding", "0.5rem 1rem"),
-            ("margin", "0"),
             ("text-align", "center"),
         ],
     )
@@ -280,12 +279,9 @@ fn demo_row_styles() -> AssetsOp {
     )
 }
 
-// Caja con la etiqueta indicada y una altura en `rem`. De ancho completo (`Width::Fluid`): con el
-// ancho por defecto, el tema le daría un ancho máximo por punto de corte y la caja no llenaría el
-// bloque del mosaico cuando éste fuera más ancho.
+// Caja con la etiqueta indicada y una altura en `rem`.
 fn demo_box(label: Lc, height: f32) -> Container {
     Container::new()
-        .with_width(container::Width::Fluid)
         .with_prop(PropsOp::add_classes("mosaic-demo-box"))
         .with_prop(PropsOp::add_style(
             "min-height",

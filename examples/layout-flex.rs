@@ -485,9 +485,6 @@ fn demo_box_styles() -> AssetsOp {
             ("background-color", "#0d6efd"),
             ("color", "#fff"),
             ("min-width", "3rem"),
-            ("width", "auto"),
-            ("max-width", "none"),
-            ("margin", "0"),
             ("border-radius", "0.375rem"),
             ("text-align", "center"),
         ],
@@ -501,8 +498,6 @@ fn demo_row_styles() -> AssetsOp {
         "flex-demo-row",
         [
             ("background-color", "#f1f3f5"),
-            ("width", "100%"),
-            ("max-width", "none"),
             ("margin", "0 0 1.5rem"),
             ("padding", "0.75rem"),
         ],

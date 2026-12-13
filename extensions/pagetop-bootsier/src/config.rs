@@ -29,7 +29,7 @@ pub static SETTINGS: LazySettings<BootsierSettings> = LazySettings::new();
 /// Sección **`[bootsier]`** de la configuración.
 #[settings(section = "bootsier")]
 pub struct BootsierSettings {
-    /// Ancho máximo predeterminado para la página, por ejemplo `"100%"` o `"90rem"`.
+    /// Ancho máximo de la página, por ejemplo `"100%"` o `"90rem"`.
     #[default(UnitValue::Px(1440))]
     pub max_width: UnitValue,
     /// Directorio raíz de `static/` para servir los archivos estáticos propios de Bootsier.

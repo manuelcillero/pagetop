@@ -30,9 +30,9 @@ pub enum Kind {
 /// Define cómo se comporta el ancho de un contenedor ([`Container`]).
 ///
 /// Cada variante se traduce en una clase CSS (`container`, `container-{nombre}` o
-/// `container-fluid`), con el nombre que el tema activo da al punto de corte, y el tema decide qué
-/// anchos máximos le corresponden. [`FluidMax`](Self::FluidMax) añade además un `max-width` en
-/// línea.
+/// `container-fluid`), con el nombre que el tema activo da al punto de corte. El tema decide qué
+/// anchos máximos y qué relleno lateral le corresponden. [`FluidMax`](Self::FluidMax) añade además
+/// un `max-width` en línea.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Width {
     /// Aplica los anchos máximos predefinidos por el tema para cada punto de corte. Por debajo del
@@ -187,8 +187,8 @@ impl Container {
         self
     }
 
-    /// Define el comportamiento del ancho del contenedor. Con `None` no se añade ninguna clase de
-    /// ancho y cada tema decide cómo tratarlo.
+    /// Define el comportamiento del ancho del contenedor. Con `None`, su valor por defecto, no se
+    /// añade ninguna clase de ancho: ni ancho máximo ni relleno lateral.
     ///
     /// Ver [`Width`] para las variantes disponibles.
     pub fn with_width(mut self, width: impl Into<Option<Width>>) -> Self {

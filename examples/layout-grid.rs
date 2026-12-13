@@ -481,9 +481,6 @@ fn demo_box_styles() -> AssetsOp {
             ("color", "#fff"),
             ("border", "2px solid #6ea8fe"),
             ("min-width", "3rem"),
-            ("width", "auto"),
-            ("max-width", "none"),
-            ("margin", "0"),
             ("text-align", "center"),
         ],
     )
@@ -496,8 +493,6 @@ fn demo_row_styles() -> AssetsOp {
         "grid-demo-row",
         [
             ("background-color", "#f1f3f5"),
-            ("width", "100%"),
-            ("max-width", "none"),
             ("margin", "0 0 1.5rem"),
             ("padding", "0.75rem"),
         ],
