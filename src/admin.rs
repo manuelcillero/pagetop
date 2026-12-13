@@ -5,7 +5,7 @@
 //! PageTop las reúne al arrancar en un registro ([`AdminRegistry`]), que no cambia después.
 //!
 //! Todas las rutas se declaran **relativas** a la raíz del panel, el ajuste
-//! [`admin_path`](crate::global::AppSettings::admin_path) (*"/admin"* por defecto):
+//! [`admin_path`](crate::global::AppSettings::admin_path) (`"/admin"` por defecto):
 //! `"config/site"` es la página `/admin/config/site`. [`admin_path()`] devuelve la ruta completa,
 //! para enlazar; los *handlers* se montan en [`Extension::configure_router()`] con
 //! [`Routes::admin_route()`], que también recibe la ruta relativa.

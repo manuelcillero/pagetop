@@ -307,7 +307,7 @@ fn positive(schedule: &Schedule, interval: Duration) -> Result<Duration, CronErr
     Ok(interval)
 }
 
-// Lee un intervalo como "30s", "5m" o "1h 30m".
+// Lee un intervalo como `"30s"`, `"5m"` o `"1h 30m"`.
 fn parse_duration(text: &str) -> Result<Duration, String> {
     const TOO_LARGE: &str = "interval too large";
     let text = text.trim();
@@ -346,7 +346,7 @@ fn parse_duration(text: &str) -> Result<Duration, String> {
     Duration::try_milliseconds(total).ok_or_else(|| TOO_LARGE.to_owned())
 }
 
-// Escribe un intervalo con la sintaxis de `parse_duration()`, p. ej. "1h30m".
+// Escribe un intervalo con la sintaxis de `parse_duration()`, p. ej. `"1h30m"`.
 struct DurationText(Duration);
 
 impl fmt::Display for DurationText {

@@ -256,7 +256,7 @@ pub enum AutofillField {
     // --< Identidad / cuenta >---------------------------------------------------------------------
     /// Nombre completo.
     Name,
-    /// Tratamiento o título (p. ej. "Sr.", "Sra.", "Dra.").
+    /// Tratamiento o título (p. ej. «Sr.», «Sra.», «Dra.»).
     HonorificPrefix,
     /// Nombre de pila.
     GivenName,
@@ -264,7 +264,7 @@ pub enum AutofillField {
     AdditionalName,
     /// Apellidos.
     FamilyName,
-    /// Sufijo honorífico (p. ej. "Jr.", "PhD").
+    /// Sufijo honorífico (p. ej. «Jr.», «PhD»).
     HonorificSuffix,
     /// Apodo.
     Nickname,

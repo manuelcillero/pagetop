@@ -185,7 +185,7 @@
 //! la aplicación en lugar de `<prefijo>`.
 //!
 //! La única que no queda exenta por sí sola es la de la sesión de `pagetop-user` cuando el usuario
-//! marca "Recuérdame", porque se conserva aunque cierre el navegador. Pero es él quien la pide, y
+//! marca «Recuérdame», porque se conserva aunque cierre el navegador. Pero es él quien la pide, y
 //! marcar la casilla sabiendo que usa una *cookie* es ya su consentimiento. Es el criterio para
 //! cualquier función que necesite una *cookie* que el usuario deba aceptar: el consentimiento se
 //! pide en el propio gesto que la activa, nunca con un aviso aparte.

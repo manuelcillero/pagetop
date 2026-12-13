@@ -136,7 +136,7 @@ impl Waypoint {
     /// por completo el destino. Úsalo cuando necesites un único `RoutePath` final, no para propagar
     /// el waypoint a otro enlace intermedio.
     ///
-    /// Aparece en dos momentos típicos de una misma pantalla: el `href` del enlace "volver" al
+    /// Aparece en dos momentos típicos de una misma pantalla: el `href` del enlace «volver» al
     /// renderizarla (ver el ejemplo) y el destino de `Redirect::see_other(...)` tras guardar con
     /// éxito en un POST, como en el ejemplo del módulo.
     ///

@@ -29,7 +29,7 @@ use crate::service::{LABEL_MAX_CHARS, MACHINE_NAME_MAX_CHARS};
 // **< constantes compartidas >*********************************************************************
 
 /// Identificador del `<form>` de [`UserForm`] en modo [`UserFormMode::Edit`]. En ese modo, el botón
-/// "Guardar" no se renderiza dentro del formulario (ver `UserForm::prepare()`). Lo añade la
+/// «Guardar» no se renderiza dentro del formulario (ver `UserForm::prepare()`). Lo añade la
 /// pantalla de edición (`handlers::admin::users::edit_actions()`) junto al resto de acciones,
 /// referenciando este `id` mediante el atributo `form` para seguir enviando el formulario aunque
 /// esté fuera de él.
@@ -54,7 +54,7 @@ pub(crate) type PermissionGroups = Vec<(Lc, Vec<PermissionItem>)>;
 // **< HELPERS >************************************************************************************
 
 // `Fieldset` con las casillas para asignar roles (usado en el alta y en la edición de usuario). El
-// rol "authenticated" no se lista como casilla ni se envía: todo usuario autenticado lo tiene
+// rol «authenticated» no se lista como casilla ni se envía: todo usuario autenticado lo tiene
 // concedido por definición (ver `session::load_user_from_session`), sin necesidad de una fila en
 // `user_role`.
 //

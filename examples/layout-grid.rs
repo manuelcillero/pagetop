@@ -512,12 +512,12 @@ fn demo_box(label: Lc) -> Container {
         .with_child(Html::with(move |cx| html! { (label.using(cx)) }))
 }
 
-// Etiqueta "Box N" para las cajas que sólo se distinguen por su posición.
+// Etiqueta «Box N» para las cajas que sólo se distinguen por su posición.
 fn grid_box(n: impl Into<CowStr>) -> Lc {
     Lc::t("grid_box_label", &LOC).with_arg("n", n)
 }
 
-// Etiqueta "Tarjeta N" para las cajas de la rejilla responsive.
+// Etiqueta «Tarjeta N» para las cajas de la rejilla responsive.
 fn card_label(n: usize) -> Lc {
     Lc::t("grid_box_card", &LOC).with_arg("n", n.to_string())
 }

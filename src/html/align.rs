@@ -60,7 +60,7 @@ pub enum Items {
 }
 
 impl Items {
-    // Devuelve el valor CSS de `align-items`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `align-items`, o `""` para el valor por defecto.
     pub(crate) fn value(self) -> CowStr {
         match self {
             Self::Normal => "".into(),
@@ -113,7 +113,7 @@ pub enum Content {
 }
 
 impl Content {
-    // Devuelve el valor CSS de `align-content`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `align-content`, o `""` para el valor por defecto.
     pub(crate) fn value(self) -> CowStr {
         match self {
             Self::Normal => "".into(),
@@ -134,8 +134,8 @@ impl Content {
 ///
 /// Se resuelve como estilo `gap`/`row-gap`/`column-gap` según aplique.
 ///
-/// En Flex, si se va a combinar con un [`ItemSize`] porcentual sobre los hijos, la sección "Cómo
-/// combinarlo con `Gap`" de [`ItemSize`] explica cómo evitar que el hueco desborde el contenedor.
+/// En Flex, si se va a combinar con un [`ItemSize`] porcentual sobre los hijos, la sección «Cómo
+/// combinarlo con `Gap`» de [`ItemSize`] explica cómo evitar que el hueco desborde el contenedor.
 /// Esa combinación no aplica a Grid, donde el reparto de espacio entre pistas no tiene el mismo
 /// problema.
 ///
@@ -200,7 +200,7 @@ pub enum ItemSelf {
 }
 
 impl ItemSelf {
-    // Devuelve el valor CSS de `align-self`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `align-self`, o `""` para el valor por defecto.
     pub(crate) fn value(self) -> CowStr {
         match self {
             Self::Default => "".into(),

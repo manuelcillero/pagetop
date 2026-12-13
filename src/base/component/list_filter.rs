@@ -23,11 +23,11 @@ use crate::base::component::form;
 /// campo de texto), de modo que se pueden ajustar varios campos y pedir el listado una sola vez.
 /// Con [`with_auto_submit(true)`] se aplican en cuanto cambia cualquier campo, sin botón.
 ///
-/// Junto al botón aparece por defecto el enlace "Limpiar", que muestra el listado limpio: sin
+/// Junto al botón aparece por defecto el enlace «Limpiar», que muestra el listado limpio: sin
 /// filtros y con el orden y la página por defecto. Recarga la página entera para que también se
 /// vacíen los campos del filtro. Se puede quitar con [`with_reset(false)`].
 ///
-/// "Limpiar" apunta a la ruta del filtro con el parámetro `reset` (p. ej. `/items?reset`, más
+/// «Limpiar» apunta a la ruta del filtro con el parámetro `reset` (p. ej. `/items?reset`, más
 /// `lang` si la ruta lo lleva). Si el listado se monta con [`web::remember_query()`], ese parámetro
 /// hace además que olvide el estado que recordaba. Si no, el *handler* lo recibe como un parámetro
 /// más y lo ignora, salvo que rechace los desconocidos (`#[serde(deny_unknown_fields)]`).
@@ -77,12 +77,12 @@ pub struct ListFilter {
     filter_action: Route,
     /// Devuelve los campos de los filtros.
     fields: Children,
-    /// Devuelve el texto del botón, o [`Lc::none()`] para el predeterminado ("Filtrar").
+    /// Devuelve el texto del botón, o [`Lc::none()`] para el de la clave `list_filter_submit`.
     submit: Lc,
     /// Devuelve si los filtros se aplican en cuanto cambia un campo, sin botón (por defecto, no).
     #[getters(copy)]
     auto_submit: bool,
-    /// Devuelve si se muestra el enlace "Limpiar" (por defecto, sí).
+    /// Devuelve si se muestra el enlace «Limpiar» (por defecto, sí).
     #[default(true)]
     #[getters(copy)]
     reset: bool,
@@ -230,7 +230,7 @@ impl ListFilter {
         self
     }
 
-    /// Muestra u oculta el enlace "Limpiar", que vuelve al listado sin filtros.
+    /// Muestra u oculta el enlace «Limpiar», que vuelve al listado sin filtros.
     ///
     /// **Por defecto se muestra** (`true`), al contrario que
     /// [`with_auto_submit()`](Self::with_auto_submit); con `false` se quita, por ejemplo en un
@@ -240,7 +240,8 @@ impl ListFilter {
         self
     }
 
-    /// Cambia el texto del botón; con [`Lc::none()`] vuelve al predeterminado ("Filtrar").
+    /// Cambia el texto del botón; con [`Lc::none()`] vuelve al predeterminado, el de la clave
+    /// `list_filter_submit`.
     pub fn with_submit(mut self, label: Lc) -> Self {
         self.submit = label;
         self

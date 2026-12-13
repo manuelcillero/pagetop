@@ -93,7 +93,7 @@ impl Mailbox {
 impl From<&str> for Mailbox {
     fn from(value: &str) -> Self {
         let value = value.trim();
-        // "Nombre <dirección>": la dirección es lo que va entre los últimos `<` y `>`.
+        // `Nombre <dirección>`: la dirección es lo que va entre los últimos `<` y `>`.
         if let Some(rest) = value.strip_suffix('>')
             && let Some((name, address)) = rest.rsplit_once('<')
         {

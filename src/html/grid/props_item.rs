@@ -27,7 +27,7 @@ pub enum ItemPlacement {
 }
 
 impl ItemPlacement {
-    // Devuelve el valor CSS de `grid-column`/`grid-row`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `grid-column`/`grid-row`, o `""` para el valor por defecto.
     pub(super) fn value(self) -> CowStr {
         match self {
             Self::Auto => "".into(),
@@ -70,7 +70,7 @@ pub enum ItemJustify {
 }
 
 impl ItemJustify {
-    // Devuelve el valor CSS de `justify-self`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `justify-self`, o `""` para el valor por defecto.
     pub(super) fn value(self) -> CowStr {
         match self {
             Self::Default => "".into(),

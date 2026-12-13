@@ -4,8 +4,8 @@ use chrono::Offset;
 
 /// Componente para crear una **lista de selección de zonas horarias** IANA.
 ///
-/// Ofrece zonas horarias agrupadas por región, con el nombre de la región traducido (*"Europa"*,
-/// *"América"*, etc.). Cada opción tiene como valor el nombre IANA completo (p. ej.
+/// Ofrece zonas horarias agrupadas por región, con el nombre de la región traducido («Europa»,
+/// «América», etc.). Cada opción tiene como valor el nombre IANA completo (p. ej.
 /// `"America/New_York"`) y como etiqueta ese mismo nombre con espacios en lugar de guiones bajos
 /// (p. ej. `"America/New York"`). No admite opciones libres. Se renderiza como cualquier
 /// [`form::select::Field`]. Con [`with_utc_offset(true)`] cada etiqueta añade además el desfase
@@ -16,7 +16,7 @@ use chrono::Offset;
 /// [`Timezone::supported_by_region()`]; [`with_regions()`] y [`with_order()`] permiten cambiarlos
 /// para este componente. Cuando las regiones se ordenan por nombre (con
 /// [`TimezoneOrder::Alphabetical`], o [`TimezoneOrder::Listed`] sin regiones), se ordenan por su
-/// nombre traducido al idioma de la página, sin distinguir mayúsculas ni acentos, y *"Otras"*
+/// nombre traducido al idioma de la página, sin distinguir mayúsculas ni acentos, y «Otras»
 /// (`Etc/UTC`) sigue al final.
 ///
 /// La primera opción, con valor vacío, depende de si el campo es obligatorio:
@@ -30,7 +30,7 @@ use chrono::Offset;
 ///
 /// Si el valor seleccionado es una zona horaria válida que no se ofrece (p. ej. de una región que
 /// se ha dejado de ofrecer después de elegirla), se muestra igualmente, seleccionada, en un grupo
-/// *"Zona horaria actual"* antes de las regiones; así volver a guardar el formulario sin tocarla no
+/// «Zona horaria actual» antes de las regiones; así volver a guardar el formulario sin tocarla no
 /// la descarta.
 ///
 /// El valor recibido debe validarse igualmente en el servidor: con

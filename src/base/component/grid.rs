@@ -391,8 +391,8 @@ impl Grid {
         apply!(cx, classes, self.auto_columns, "_grid-auto-columns_", "grid-auto-columns", val);
         apply!(cx, classes, self.auto_rows, "_grid-auto-rows_", "grid-auto-rows", val);
         // `val`: a diferencia de `flex::Behavior` (una sola palabra en cualquier variante),
-        // `AutoFlow::RowDense`/`ColumnDense` valen "row dense"/"column dense" (con espacio), así
-        // que necesitan pasar por `value_to_token()` igual que `Tracks`/`ItemPlacement`.
+        // `AutoFlow::RowDense`/`ColumnDense` valen `"row dense"`/`"column dense"` (con espacio),
+        // así que necesitan pasar por `value_to_token()` igual que `Tracks`/`ItemPlacement`.
         apply!(cx, classes, self.auto_flow, "_grid-auto-flow_", "grid-auto-flow", val);
         apply!(cx, classes, self.justify_items, "_grid-justify-items_", "justify-items");
         apply!(cx, classes, self.align_items, "_grid-align-items_", "align-items");

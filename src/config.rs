@@ -302,7 +302,7 @@ static CONFIG_VALUES: LazyLock<Result<Config, String>> = LazyLock::new(|| {
     });
 
     // Modo de ejecución. Con la *feature* `testing` activa (usada por `cargo ts` y `cargo tw`), se
-    // fija en "test" en tiempo de compilación, sin manipular el entorno. En caso contrario se lee
+    // fija en `"test"` en tiempo de compilación, sin manipular el entorno. En caso contrario se lee
     // de PAGETOP_RUN_MODE, o se usa DEFAULT_RUN_MODE si la variable no está definida o está vacía.
     let rm = if cfg!(feature = "testing") {
         "test".to_string()

@@ -5,7 +5,7 @@ use chrono::{Datelike, NaiveDate};
 
 /// Precisión a aplicar al mostrar una fecha de inicio o fin.
 ///
-/// Por ejemplo, "desde junio" o "hasta junio de 2026", usada por [`Contextual::format_since()`] y
+/// Por ejemplo, «desde junio» o «hasta junio de 2026», usada por [`Contextual::format_since()`] y
 /// [`Contextual::format_until()`].
 ///
 /// A diferencia de [`DateFormat`], que siempre muestra día, mes y año (sólo cambia el estilo),
@@ -13,12 +13,12 @@ use chrono::{Datelike, NaiveDate};
 /// para mes y año, y `Long` para la fecha completa. El texto de cada nivel es una plantilla
 /// Fluent completa por idioma (traducciones `since_short`/`since_medium`/`since_long` y
 /// `until_short`/`until_medium`/`until_long` en `src/locale/{lang}/datetime.ftl`). En español, por
-/// ejemplo, el artículo "el" sólo aparece delante de un día concreto ("desde el 3 de junio de
-/// 2026", pero "desde junio de 2026" no lleva "el"), así que forma parte de la plantilla de `Long`,
+/// ejemplo, el artículo «el» sólo aparece delante de un día concreto («desde el 3 de junio de
+/// 2026», pero «desde junio de 2026» no lleva «el»), así que forma parte de la plantilla de `Long`,
 /// no de un prefijo genérico compartido.
 ///
-/// No tiene variante `Custom` porque no hay un patrón `strftime` equivalente para "sólo el mes" o
-/// "mes y año" con el nombre del mes traducido (mismo motivo que en [`RelativeFormat`]).
+/// No tiene variante `Custom` porque no hay un patrón `strftime` equivalente para «sólo el mes» o
+/// «mes y año» con el nombre del mes traducido (mismo motivo que en [`RelativeFormat`]).
 ///
 /// # Ejemplo
 ///

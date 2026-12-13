@@ -143,7 +143,7 @@ impl GridItem {
     /// Aplica esta configuración como clases de utilidad responsive en el [`Context`], igual que
     /// hace internamente [`Grid`](crate::base::component::Grid): cada propiedad con valor añade una
     /// declaración de estilo (por punto de corte, si se ha establecido alguno) y su propia clase.
-    /// Un campo sin ningún valor establecido, o con un valor cuya variante es la "por defecto" del
+    /// Un campo sin ningún valor establecido, o con un valor cuya variante es la «por defecto» del
     /// propio enum (p. ej. `ItemJustify::Default`), no añade nada.
     ///
     /// Las clases generadas se añaden a `classes`, separadas con un espacio de las que ya hubiera,

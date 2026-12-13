@@ -43,7 +43,7 @@ pub struct UserSettings {
     /// Permite que los visitantes creen su propia cuenta.
     #[default = true]
     pub allow_registration: bool,
-    /// Las cuentas nuevas quedan pendientes (*"Pending"*) en lugar de activas hasta que su titular
+    /// Las cuentas nuevas quedan pendientes (`Pending`) en lugar de activas hasta que su titular
     /// confirma su dirección desde el enlace del correo de verificación que se le envía al
     /// registrarse.
     #[default = false]
@@ -349,12 +349,12 @@ pub enum IdentityPolicy {
 /// aplicación (ver [`pagetop::web::cookie_name()`]).
 #[settings]
 pub struct SessionSettings {
-    /// Segundos sin uso tras los que caduca una sesión iniciada sin "recordarme". El tiempo se
+    /// Segundos sin uso tras los que caduca una sesión iniciada sin «Recuérdame». El tiempo se
     /// cuenta desde la última petición, con la precisión que fija
     /// [`write_interval_secs`](Self::write_interval_secs).
     #[default = 7_200]
     pub idle_secs: i64,
-    /// Segundos sin uso tras los que caduca una sesión iniciada con "recordarme". El tiempo se
+    /// Segundos sin uso tras los que caduca una sesión iniciada con «Recuérdame». El tiempo se
     /// cuenta desde la última petición, con la precisión que fija
     /// [`write_interval_secs`](Self::write_interval_secs).
     #[default = 1_209_600]
@@ -362,7 +362,7 @@ pub struct SessionSettings {
     /// Segundos mínimos entre dos actualizaciones de la misma sesión en la base de datos.
     ///
     /// Cada petición de una sesión válida la prorroga, pero sólo se escribe en la base de datos
-    /// (y se renueva la cookie de "recordarme") si ha pasado al menos este tiempo desde la última
+    /// (y se renueva la cookie de «Recuérdame») si ha pasado al menos este tiempo desde la última
     /// actualización. A cambio, una sesión puede caducar hasta este tiempo antes de lo configurado
     /// en [`idle_secs`](Self::idle_secs) y [`remember_idle_secs`](Self::remember_idle_secs). Con
     /// `0` se escribe en cada petición.

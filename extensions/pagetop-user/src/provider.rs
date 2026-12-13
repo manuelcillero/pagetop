@@ -668,7 +668,7 @@ pub(crate) fn login_hints() -> (Vec<Lc>, ResetLink) {
     (notes, reset)
 }
 
-// Si alguna fuente admite "Recuérdame".
+// Si alguna fuente admite «Recuérdame».
 pub(crate) fn any_allows_remember() -> bool {
     active_sources().iter().any(|source| match source {
         Source::Local => true,

@@ -310,14 +310,14 @@ pub(crate) async fn create_user(
 
 // **< update_user >********************************************************************************
 
-/// Longitud máxima, en caracteres, del texto "Sobre mí". `u16` porque también limita el campo del
+/// Longitud máxima, en caracteres, del texto «Sobre mí». `u16` porque también limita el campo del
 /// formulario (`maxlength`).
 pub(crate) const ABOUT_MAX_CHARS: u16 = 2000;
 
 /// Longitud máxima, en caracteres, del nombre visible, la de su columna.
 pub(crate) const DISPLAY_NAME_MAX_CHARS: u16 = 128;
 
-// Comprueba que el texto "Sobre mí", con los saltos de línea ya normalizados, no supere su longitud
+// Comprueba que el texto «Sobre mí», con los saltos de línea ya normalizados, no supere su longitud
 // máxima.
 pub(crate) fn validate_about(about: Option<&str>) -> Result<(), AuthError> {
     let max = usize::from(ABOUT_MAX_CHARS);
@@ -350,8 +350,8 @@ pub(crate) struct UserUpdateData<'a> {
 
 /// Roles de una cuenta que guarda [`update_user`].
 pub(crate) struct UserRoles<'a> {
-    /// Roles elegidos. Los de sistema nunca se almacenan, por lo que se descartan: "authenticated"
-    /// es implícito para toda cuenta autenticada y "anonymous" sólo se aplica a las peticiones sin
+    /// Roles elegidos. Los de sistema nunca se almacenan, por lo que se descartan: «authenticated»
+    /// es implícito para toda cuenta autenticada y «anonymous» sólo se aplica a las peticiones sin
     /// sesión.
     pub role_ids: &'a [i32],
     /// Roles que asigna y retira el proveedor que gestiona la cuenta (ver

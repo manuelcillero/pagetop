@@ -1,8 +1,8 @@
 //! Handler de listado de permisos.
 //!
 //! Sólo lectura: los permisos se declaran en código mediante la acción `DeclarePermissions`, no se
-//! crean, editan ni eliminan desde la UI. La única forma de "gestionarlos" es asignarlos a un rol
-//! (ver `handlers::admin::roles::permissions_get/post`).
+//! crean, editan ni eliminan desde la UI. La única forma de «gestionarlos» es asignarlos a un rol
+//! o a un bloque de permisos (ver `handlers::admin::roles` y `handlers::admin::bundles`).
 
 use pagetop::prelude::*;
 

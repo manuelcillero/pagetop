@@ -16,7 +16,7 @@ impl MigrationTrait for Migration {
                     // Datos que guardan otras extensiones, en JSON (`session::set_value()`). Sin
                     // valor por defecto, que MySQL no admite en `TEXT`: el alta lo pone a `{}`.
                     .col(text(Sessions::Data))
-                    // Iniciada con "recordarme": determina el tiempo de inactividad permitido.
+                    // Iniciada con «Recuérdame»: determina el tiempo de inactividad permitido.
                     .col(boolean(Sessions::Remember).default(false))
                     .col(timestamp_null(Sessions::LastActivityAt))
                     .col(timestamp(Sessions::ExpiresAt).default(Expr::current_timestamp()))

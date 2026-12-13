@@ -4,23 +4,23 @@ use chrono::{Months, NaiveDate};
 
 /// Tipo de formato a aplicar al mostrar una fecha **en relación al momento actual**.
 ///
-/// Por ejemplo, "hace 3 años" o "dentro de 5 días", en vez de la fecha absoluta.
+/// Por ejemplo, «hace 3 años» o «dentro de 5 días», en vez de la fecha absoluta.
 ///
 /// El desglose es un cálculo exacto de calendario en años, meses y días (no una duración
-/// redondeada tipo "hace unos 3 años"): `Short` muestra el componente más significativo, `Medium`
+/// redondeada tipo «hace unos 3 años»): `Short` muestra el componente más significativo, `Medium`
 /// hasta dos y `Long` hasta tres. Los componentes en cero se omiten antes de aplicar el límite, no
-/// después: con una diferencia de "2 años, 0 meses y 3 días", tanto `Medium` como `Long` muestran
-/// "2 años y 3 días" (sin un componente de meses que mostrar, `Long` no tiene un tercero disponible
+/// después: con una diferencia de «2 años, 0 meses y 3 días», tanto `Medium` como `Long` muestran
+/// «2 años y 3 días» (sin un componente de meses que mostrar, `Long` no tiene un tercero disponible
 /// y coincide con `Medium`).
 ///
 /// La unidad mínima es el día: la comparación se hace entre fechas civiles (la de `dt`, convertida
-/// a la zona horaria efectiva, y la de "ahora"), no entre instantes. Un valor de hace unos minutos
-/// o dentro de unos minutos, si cae en la misma fecha civil que "ahora", se muestra como "hoy"
+/// a la zona horaria efectiva, y la de «ahora»), no entre instantes. Un valor de hace unos minutos
+/// o dentro de unos minutos, si cae en la misma fecha civil que «ahora», se muestra como «hoy»
 /// (clave Fluent `relative_today`), sin necesidad de ningún umbral de minutos u horas.
 ///
-/// El texto completo ("hace 3 años y 2 meses" / "3 years and 2 months ago") se compone enteramente
+/// El texto completo («hace 3 años y 2 meses» / «3 years and 2 months ago») se compone enteramente
 /// a partir de claves Fluent del idioma efectivo (`src/locale/{lang}/datetime.ftl`): el orden y la
-/// posición de "hace"/"dentro de" (prefijo en español, "ago" como sufijo en inglés), la unión de
+/// posición de «hace»/«dentro de» (prefijo en español, «ago» como sufijo en inglés), la unión de
 /// varios componentes y el plural de cada unidad son propiedades del idioma, no de este tipo.
 ///
 /// # Ejemplo
@@ -117,7 +117,7 @@ fn breakdown(early: NaiveDate, late: NaiveDate) -> (u32, u32, u32) {
     (months / 12, months % 12, days)
 }
 
-// Texto de un componente ("3 años", "1 mes"...), con selección de plural real vía `with_number()`.
+// Texto de un componente («3 años», «1 mes»...), con selección de plural real vía `with_number()`.
 fn unit(key: &'static str, n: u32, language: &impl LangId) -> String {
     Lc::l(key)
         .with_number("n", n)
@@ -125,8 +125,8 @@ fn unit(key: &'static str, n: u32, language: &impl LangId) -> String {
         .unwrap_or_else(|| n.to_string())
 }
 
-// Une de 1 a 3 componentes ya traducidos en una frase natural del idioma ("3 años, 2 meses y 10
-// días"). El punto de unión (con o sin coma, con o sin conjunción final) es una propiedad del
+// Une de 1 a 3 componentes ya traducidos en una frase natural del idioma («3 años, 2 meses y 10
+// días»). El punto de unión (con o sin coma, con o sin conjunción final) es una propiedad del
 // idioma, igual que `datetime_join`.
 fn join(parts: &[String], language: &impl LangId) -> String {
     match parts {

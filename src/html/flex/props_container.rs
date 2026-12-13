@@ -6,7 +6,7 @@ use crate::{AutoDefault, CowStr};
 ///
 /// Si el contenedor aplica [`align::Gap`] y un [`ItemSize`] porcentual en los hijos, entonces usar
 /// [`Behavior::Wrap`] en vez de [`Behavior::NoWrap`] (su valor por defecto) puede provocar saltos
-/// de línea prematuros. En la sección "Cómo combinarlo con `Gap`" de `ItemSize` se explica el
+/// de línea prematuros. En la sección «Cómo combinarlo con `Gap`» de `ItemSize` se explica el
 /// porqué.
 ///
 /// [`Flex`]: crate::base::component::Flex
@@ -26,7 +26,7 @@ pub enum Behavior {
 }
 
 impl Behavior {
-    // Devuelve el valor CSS de `flex-wrap`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `flex-wrap`, o `""` para el valor por defecto.
     pub(crate) fn value(self) -> CowStr {
         match self {
             Self::NoWrap => "".into(),
@@ -62,7 +62,7 @@ pub enum ContentJustify {
 }
 
 impl ContentJustify {
-    // Devuelve el valor CSS de `justify-content`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `justify-content`, o `""` para el valor por defecto.
     pub(crate) fn value(self) -> CowStr {
         match self {
             Self::Normal => "".into(),
@@ -94,7 +94,7 @@ pub enum Direction {
 }
 
 impl Direction {
-    // Devuelve el valor CSS de `flex-direction`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `flex-direction`, o `""` para el valor por defecto.
     pub(crate) fn value(self) -> CowStr {
         match self {
             Self::Row => "".into(),

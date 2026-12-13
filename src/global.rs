@@ -83,7 +83,7 @@ pub struct AppSettings {
     /// Nombre de la aplicación.
     #[default = "PageTop App"]
     pub name: String,
-    /// Idioma predeterminado de la aplicación (p. ej., *"es-ES"* o *"en-US"*).
+    /// Idioma predeterminado de la aplicación (p. ej., `"es-ES"` o `"en-US"`).
     ///
     /// Cuando tiene un valor validado por [`Locale`](crate::locale::Locale), se usa como candidato
     /// para resolver el idioma efectivo de cada petición según la estrategia definida en
@@ -94,14 +94,14 @@ pub struct AppSettings {
     /// otras fuentes como la cabecera `Accept-Language` de la petición o, en último término, del
     /// idioma de respaldo configurado en el sistema.
     pub language: Option<String>,
-    /// Estrategia para resolver el idioma usado en la petición: *"Full"*, *"NoQuery"* o
-    /// *"ConfigOnly"*.
+    /// Estrategia para resolver el idioma usado en la petición: `"Full"`, `"NoQuery"` o
+    /// `"ConfigOnly"`.
     ///
     /// Define las fuentes que intervienen en la negociación del idioma para el renderizado de los
     /// documentos y la generación de URLs. Ver [`LangNegotiation`] para los modos disponibles.
     #[default(LangNegotiation::Full)]
     pub lang_negotiation: LangNegotiation,
-    /// Zona horaria predeterminada de la aplicación (p. ej. *"UTC"* o *"Europe/Madrid"*).
+    /// Zona horaria predeterminada de la aplicación (p. ej. `"UTC"` o `"Europe/Madrid"`).
     ///
     /// Se usa como zona horaria efectiva para las peticiones de usuarios anónimos o sin zona
     /// horaria propia, y para todos si [`timezone_per_user`] es *false*. Ver [`Timezone`] y
@@ -114,13 +114,13 @@ pub struct AppSettings {
     /// [`CurrentUser::timezone()`]: crate::auth::CurrentUser::timezone
     pub timezone: Option<String>,
     /// Regiones de zonas horarias que se ofrecen para elegir, separadas por comas (p. ej.
-    /// *"Europe, America"*); da igual escribirlas en mayúsculas o minúsculas.
+    /// `"Europe, America"`); da igual escribirlas en mayúsculas o minúsculas.
     ///
     /// Limita las zonas horarias de [`Timezone::supported_by_region()`] a las de esas regiones (ver
-    /// [`TzRegion`]): *"Africa"*, *"America"*, *"Antarctica"*, *"Arctic"*, *"Asia"*, *"Atlantic"*,
-    /// *"Australia"*, *"Europe"*, *"Indian"* y *"Pacific"*. Los nombres desconocidos se ignoran con
-    /// un aviso al arrancar. El grupo *"Etc"*, sólo con `Etc/UTC`, se ofrece siempre, se indique o
-    /// no; por eso *"Etc"* como único valor deja `Etc/UTC` como la única zona horaria disponible.
+    /// [`TzRegion`]): `"Africa"`, `"America"`, `"Antarctica"`, `"Arctic"`, `"Asia"`, `"Atlantic"`,
+    /// `"Australia"`, `"Europe"`, `"Indian"` y `"Pacific"`. Los nombres desconocidos se ignoran con
+    /// un aviso al arrancar. El grupo `"Etc"`, sólo con `Etc/UTC`, se ofrece siempre, se indique o
+    /// no; por eso `"Etc"` como único valor deja `Etc/UTC` como la única zona horaria disponible.
     /// Si está vacío se ofrecen todas, y también si ninguna de las indicadas es válida, con un
     /// aviso al arrancar. Se avisa igualmente si la región de [`timezone`] queda fuera de las
     /// ofrecidas.
@@ -141,8 +141,8 @@ pub struct AppSettings {
     /// [`form::SelectTimezone`]: crate::base::component::form::SelectTimezone
     /// [`timezone`]: Self::timezone
     pub timezone_regions: String,
-    /// Orden de las regiones de zonas horarias que se ofrecen para elegir: *"Nearest"*,
-    /// *"Alphabetical"* o *"Listed"*.
+    /// Orden de las regiones de zonas horarias que se ofrecen para elegir: `"Nearest"`,
+    /// `"Alphabetical"` o `"Listed"`.
     ///
     /// Ver [`TimezoneOrder`] para los criterios disponibles. Es el valor por defecto de
     /// [`form::SelectTimezone`], que puede cambiarse para un componente concreto con
@@ -167,8 +167,8 @@ pub struct AppSettings {
     /// [`CurrentUser::with_timezone()`]: crate::auth::CurrentUser::with_timezone
     #[default = true]
     pub timezone_per_user: bool,
-    /// Tema predeterminado: *"Basic"* o el de una extensión enlazada por la aplicación, sin
-    /// distinguir mayúsculas y minúsculas. Si no está habilitado se usa *"Basic"*, con un aviso al
+    /// Tema predeterminado: `"Basic"` o el de una extensión enlazada por la aplicación, sin
+    /// distinguir mayúsculas y minúsculas. Si no está habilitado se usa `"Basic"`, con un aviso al
     /// arrancar. Ver [`default_theme()`](crate::core::theme::default_theme).
     ///
     /// Se usa para las peticiones de usuarios anónimos o sin tema propio, y para todos si
@@ -191,7 +191,7 @@ pub struct AppSettings {
     /// [`CurrentUser::with_theme()`]: crate::auth::CurrentUser::with_theme
     #[default = false]
     pub theme_per_user: bool,
-    /// Ruta raíz del panel de administración (p. ej. *"/admin"* o *"/manage"*).
+    /// Ruta raíz del panel de administración (p. ej. `"/admin"` o `"/manage"`).
     ///
     /// Las secciones y páginas del panel se declaran con rutas relativas a ella, y
     /// [`admin_path()`](crate::admin::admin_path) devuelve la ruta completa. Debe empezar por `/`,
@@ -203,8 +203,8 @@ pub struct AppSettings {
     /// Muestra al iniciar un *banner* ASCII con el nombre de la aplicación (*true*) o no (*false*).
     #[default = true]
     pub startup_banner: bool,
-    /// Modo de ejecución, dado por la variable de entorno `PAGETOP_RUN_MODE`, o *"default"* si no
-    /// está definida o está vacía. Con la *feature* `testing` activa es siempre *"test"*.
+    /// Modo de ejecución, dado por la variable de entorno `PAGETOP_RUN_MODE`, o `"default"` si no
+    /// está definida o está vacía. Con la *feature* `testing` activa es siempre `"test"`.
     pub run_mode: String,
 }
 
@@ -228,23 +228,23 @@ pub struct LogSettings {
     /// Gestión de trazas y registro de eventos activada (*true*) o desactivada (*false*).
     #[default = true]
     pub enabled: bool,
-    /// Opciones, o combinación de opciones separadas por comas, para filtrar las trazas: *"Error"*,
-    /// *"Warn"*, *"Info"*, *"Debug"* o *"Trace"*.
-    /// Ejemplo: *"Error,tower_http=Debug,axum::rejection=trace"*. Si no es válido se usa *"Info"*,
+    /// Opciones, o combinación de opciones separadas por comas, para filtrar las trazas: `"Error"`,
+    /// `"Warn"`, `"Info"`, `"Debug"` o `"Trace"`.
+    /// Ejemplo: `"Error,tower_http=Debug,axum::rejection=trace"`. Si no es válido se usa `"Info"`,
     /// con un aviso al arrancar.
     #[default = "Info"]
     pub tracing: String,
-    /// Muestra los mensajes de traza en el terminal (*"Stdout"*) o los vuelca en archivos con
-    /// rotación: *"Daily"*, *"Hourly"*, *"Minutely"* o *"Endless"*.
+    /// Muestra los mensajes de traza en el terminal (`"Stdout"`) o los vuelca en archivos con
+    /// rotación: `"Daily"`, `"Hourly"`, `"Minutely"` o `"Endless"`.
     #[default(LogRolling::Stdout)]
     pub rolling: LogRolling,
-    /// Directorio para los archivos de traza (si [`rolling`](Self::rolling) ≠ *"Stdout"*).
+    /// Directorio para los archivos de traza (si [`rolling`](Self::rolling) ≠ `"Stdout"`).
     #[default = "log"]
     pub path: String,
-    /// Prefijo para los archivos de traza (si [`rolling`](Self::rolling) ≠ *"Stdout"*).
+    /// Prefijo para los archivos de traza (si [`rolling`](Self::rolling) ≠ `"Stdout"`).
     #[default = "tracing.log"]
     pub prefix: String,
-    /// Formato de salida de las trazas. Opciones: *"Full"*, *"Compact"*, *"Pretty"* o *"Json"*.
+    /// Formato de salida de las trazas. Opciones: `"Full"`, `"Compact"`, `"Pretty"` o `"Json"`.
     #[default(LogFormat::Full)]
     pub format: LogFormat,
 }
@@ -306,7 +306,7 @@ pub struct ServerSettings {
     /// Cada origen es `esquema://servidor[:puerto]`, sin ruta. Uno no válido impide arrancar.
     #[serde(deserialize_with = "origins")]
     pub trusted_origins: Vec<String>,
-    /// Prefijo de los nombres de las *cookies* de la aplicación (p. ej. *"inventory"*). Vacío, se
+    /// Prefijo de los nombres de las *cookies* de la aplicación (p. ej. `"inventory"`). Vacío, se
     /// deriva del nombre de la aplicación, [`name`](AppSettings::name) de `[app]`.
     ///
     /// El navegador no distingue puertos: a cada aplicación de un mismo servidor le envía también
@@ -314,7 +314,7 @@ pub struct ServerSettings {
     /// una no cierra la sesión de la otra. El que se deriva del nombre ya lo es casi siempre; hace
     /// falta indicar uno en dos instancias de la misma aplicación en un servidor (producción y
     /// pruebas), en dos aplicaciones cuyos nombres sólo se diferencian en tildes, mayúsculas o
-    /// signos, y si el nombre no tiene letras latinas ni cifras (se usaría *"pagetop"*, con un
+    /// signos, y si el nombre no tiene letras latinas ni cifras (se usaría `"pagetop"`, con un
     /// aviso al arrancar). También permite cambiar el nombre de la aplicación sin cerrar las
     /// sesiones abiertas.
     ///

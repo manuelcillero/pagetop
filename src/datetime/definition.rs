@@ -51,10 +51,10 @@ static TZ_BY_REGION: LazyLock<Vec<(TzRegion, &'static [&'static str])>> =
 // que duplican a otro sin representar a ningún país (`America/Montreal` es `America/Toronto`).
 //
 // Son los enlaces de cuatro secciones del fichero `backward` de tzdata 2025b (el que incluye
-// `chrono-tz`): "Pre-1993 naming conventions", "Two-part names that were renamed...", "Non-zone.tab
-// locations..." y "Alternate names for the same location"; salvo `Asia/Istanbul` y
+// `chrono-tz`): «Pre-1993 naming conventions», «Two-part names that were renamed...», «Non-zone.tab
+// locations...» y «Alternate names for the same location»; salvo `Asia/Istanbul` y
 // `Europe/Nicosia`, que la IANA mantiene para encontrar Turquía y Chipre en los dos continentes. Se
-// conservan los de la sección "Pre-2013 practice" (`Europe/Oslo`, `Africa/Accra`...); son zonas
+// conservan los de la sección «Pre-2013 practice» (`Europe/Oslo`, `Africa/Accra`...); son zonas
 // fusionadas con otra porque coinciden desde 1970, pero cada una es la referencia de su país.
 //
 // Revisar al actualizar `chrono-tz`. Si quedara desfasada, reaparecería algún duplicado o se
@@ -345,7 +345,7 @@ impl Timezone {
     /// `"Europe/Madrid"`) ordenados por nombre. Las regiones siguen el orden de
     /// [`global::SETTINGS.app.timezone_order`]: por defecto, primero la región de la zona horaria
     /// del sitio, si la tiene, y luego el resto, de la más cercana a la más lejana; con
-    /// *"Alphabetical"*, o *"Listed"* sin regiones, se ordenan por su nombre IANA, y quien las
+    /// `"Alphabetical"`, o `"Listed"` sin regiones, se ordenan por su nombre IANA, y quien las
     /// muestre traducidas debe reordenarlas por el nombre traducido, como hace
     /// [`form::SelectTimezone`]. [`TzRegion::Etc`], sólo con `"Etc/UTC"`, va siempre al final.
     ///

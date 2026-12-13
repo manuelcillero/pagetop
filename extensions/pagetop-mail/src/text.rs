@@ -2,7 +2,7 @@
 //
 // No es un intérprete HTML completo: basta para el HTML de los correos, que normalmente sale de
 // `html!` y está bien formado. Los bloques (párrafos, encabezados, listas, filas de tabla...) se
-// separan con saltos de línea, los elementos de lista se marcan con "- ", los enlaces añaden su
+// separan con saltos de línea, los elementos de lista se marcan con `"- "`, los enlaces añaden su
 // dirección entre paréntesis y las imágenes su texto alternativo. Se descartan `head`, `title`,
 // `style` y `script`, y los comentarios.
 

@@ -15,7 +15,7 @@ const ISO_DATE: &str = "%Y-%m-%d";
 const ISO_TIME: &str = "%H:%M";
 const ISO_DATETIME: [&str; 2] = ["%Y-%m-%dT%H:%M", "%Y-%m-%d %H:%M"];
 
-// Años admitidos. `chrono` acepta `%Y` con cualquier número de cifras, así que "06/10/26" se leería
+// Años admitidos. `chrono` acepta `%Y` con cualquier número de cifras, así que «06/10/26» se leería
 // como el año 26; se rechaza para que no pase inadvertido un año escrito con dos cifras.
 const YEARS: std::ops::RangeInclusive<i32> = 1000..=9999;
 

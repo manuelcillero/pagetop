@@ -5,7 +5,7 @@
 //! estáticos (ver [`pagetop::core::extension::Extension::configure_static_files`]). Inserta
 //! [`pagetop::auth::CurrentUser`] y, si el usuario está autenticado, el [`crate::account::Account`]
 //! con sus datos ricos en las extensiones de la petición HTTP; si no, los permisos del rol
-//! "anonymous".
+//! «anonymous».
 
 use std::sync::Arc;
 
@@ -15,7 +15,7 @@ use crate::account::{Account, PermissionSet};
 use crate::actions::AfterSessionResolved;
 use crate::session;
 
-// Permisos del rol "anonymous", insertados en las peticiones sin sesión. Un tipo propio para que no
+// Permisos del rol «anonymous», insertados en las peticiones sin sesión. Un tipo propio para que no
 // se confundan con los de un `Account`; `Arc` para compartirlos sin copiarlos en cada petición.
 #[derive(Clone)]
 struct AnonymousPermissions(Arc<PermissionSet>);
@@ -25,10 +25,10 @@ struct AnonymousPermissions(Arc<PermissionSet>);
 ///
 /// - Siempre inserta [`pagetop::auth::CurrentUser`] (anónimo o autenticado).
 /// - Si hay sesión activa, inserta también el [`Account`] con sus permisos; si no, los permisos del
-///   rol "anonymous".
+///   rol «anonymous».
 /// - Con sesión, despacha [`AfterSessionResolved`]: si una acción responde, la petición no llega al
 ///   *handler*.
-/// - Si se ha prorrogado una sesión iniciada con "recordarme", renueva su cookie en la respuesta.
+/// - Si se ha prorrogado una sesión iniciada con «Recuérdame», renueva su cookie en la respuesta.
 pub(crate) async fn session_middleware(
     mut req: web::Request,
     next: web::middleware::Next,
@@ -95,7 +95,7 @@ fn sets_cookie(headers: &web::http::HeaderMap, name: &str) -> bool {
 ///
 /// Lee el [`Account`] inyectado por el middleware de sesión desde las extensiones de la petición
 /// HTTP y concede el permiso si el account lo tiene (un administrador lo tiene concedido siempre,
-/// ver [`Account::has_permission`]). Sin sesión, lo concede si lo tiene el rol "anonymous".
+/// ver [`Account::has_permission`]). Sin sesión, lo concede si lo tiene el rol «anonymous».
 pub(crate) fn check_rbac_permission(
     request: &pagetop::web::HttpRequest,
     perm: PermissionRef,

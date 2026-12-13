@@ -1,4 +1,4 @@
-//! Par de campos "contraseña" + "confirmar contraseña", reutilizado en los formularios de
+//! Par de campos «Contraseña» y «Confirmar contraseña», reutilizado en los formularios de
 //! registro, alta, restablecimiento y cambio de contraseña.
 
 use pagetop::prelude::*;
@@ -63,13 +63,15 @@ impl Component for PasswordConfirm {
 impl PasswordConfirm {
     // **< PasswordConfirm BUILDER >****************************************************************
 
-    /// Establece la etiqueta del campo de contraseña (por defecto, "field-password").
+    /// Establece la etiqueta del campo de contraseña (por defecto, el texto de la clave
+    /// `field-password`).
     pub(crate) fn with_password_label(mut self, label: Lc) -> Self {
         self.password_label = label;
         self
     }
 
-    /// Establece la etiqueta del campo de confirmación (por defecto, "field-confirm-password").
+    /// Establece la etiqueta del campo de confirmación (por defecto, el texto de la clave
+    /// `field-confirm-password`).
     pub(crate) fn with_confirm_label(mut self, label: Lc) -> Self {
         self.confirm_label = label;
         self

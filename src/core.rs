@@ -37,7 +37,8 @@ impl TypeInfo {
     // * Los índices positivos cuentan desde la izquierda, empezando en 0.
     // * Los índices negativos cuentan desde la derecha; -1 es el último.
     // * Si `end` es `None`, el corte llega hasta el último segmento.
-    // * Si la selección resulta vacía por índices desordenados o segmento inexistente, devuelve "".
+    // * Si la selección resulta vacía por índices desordenados o segmento inexistente, devuelve
+    //   `""`.
     //
     // Ejemplos con type_name = "alloc::vec::Vec<i32>":
     //

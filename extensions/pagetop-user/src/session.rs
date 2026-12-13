@@ -98,7 +98,7 @@ pub(crate) async fn resolve_session(
 ///
 /// Devuelve la terna `(CurrentUser, Option<Account>, Option<String>)`, cuyo tercer elemento es la
 /// cabecera `Set-Cookie` que renueva la cookie persistente cuando se prorroga una sesión iniciada
-/// con "recordarme". Devuelve `(CurrentUser::anonymous(), None, None)` si la sesión no existe o ha
+/// con «Recuérdame». Devuelve `(CurrentUser::anonymous(), None, None)` si la sesión no existe o ha
 /// expirado, si la cuenta no está activa (p. ej. bloqueada tras iniciar la sesión) o si falla la
 /// consulta, que se registra como aviso.
 pub(crate) async fn load_user_from_session(
@@ -192,7 +192,7 @@ pub(crate) async fn load_user_from_session(
     (current_user, Some(account), renewed_cookie)
 }
 
-// Tiempo sin uso tras el que caduca una sesión, según se iniciara o no con "recordarme".
+// Tiempo sin uso tras el que caduca una sesión, según se iniciara o no con «Recuérdame».
 fn idle_period(remember: bool) -> Duration {
     Duration::seconds(if remember {
         config::SETTINGS.session.remember_idle_secs
@@ -411,7 +411,7 @@ fn parse_data(raw: &str) -> Map<String, Value> {
 
 // **< anonymous_permissions >**********************************************************************
 
-// Los permisos de "anonymous" son los mismos para todas las peticiones sin sesión y cambian muy
+// Los permisos de «anonymous» son los mismos para todas las peticiones sin sesión y cambian muy
 // poco: se guardan en memoria para no consultarlos en cada una. Al cambiarlos se invalidan en esta
 // instancia; en las demás (o si se editan directamente en la base de datos) caducan tras
 // `ANONYMOUS_TTL`. La generación evita guardar una carga que empezó antes de una invalidación.
@@ -427,9 +427,9 @@ static ANONYMOUS_CACHE: RwLock<AnonymousCache> = RwLock::new(AnonymousCache {
     loaded: None,
 });
 
-/// Devuelve los permisos del rol "anonymous", que se aplican a las peticiones sin sesión.
+/// Devuelve los permisos del rol «anonymous», que se aplican a las peticiones sin sesión.
 ///
-/// Un usuario autenticado no los hereda: recibe los de "authenticated" y los de sus roles. Si la
+/// Un usuario autenticado no los hereda: recibe los de «authenticated» y los de sus roles. Si la
 /// consulta falla, devuelve un conjunto vacío (no concede nada), lo registra como aviso y lo vuelve
 /// a intentar en la siguiente petición.
 pub(crate) async fn anonymous_permissions() -> Arc<PermissionSet> {
@@ -465,7 +465,7 @@ pub(crate) async fn anonymous_permissions() -> Arc<PermissionSet> {
     permissions
 }
 
-/// Descarta los permisos de "anonymous" guardados en memoria, para que la siguiente petición sin
+/// Descarta los permisos de «anonymous» guardados en memoria, para que la siguiente petición sin
 /// sesión los vuelva a leer. Se llama al cambiar los permisos de ese rol, también los de un bloque
 /// que incluye.
 pub(crate) fn invalidate_anonymous_permissions() {

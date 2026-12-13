@@ -1053,7 +1053,8 @@ pub(crate) fn column_label(catalog: &Catalog, column: &str) -> Lc {
     }
 }
 
-// "Ya hay otro registro con el mismo código", o "con la misma combinación de sede y nombre".
+// «Ya hay otro registro con el mismo valor en Código», o «... con la misma combinación de Sede y
+// Nombre».
 fn duplicate_message(catalog: &Catalog, columns: &[&str]) -> Lc {
     let mut message = Lc::t(
         if columns.len() == 1 {

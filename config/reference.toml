@@ -391,7 +391,7 @@ local_fallback = "released"            # Si "local" no está en 'sources', qué 
                                        #                 de emergencia si el proveedor cae).
 strict         = false                 # Dificulta que el navegador recuerde o autorrellene las
                                        # credenciales en el formulario de acceso.
-switch_user    = false                 # Ofrece "Cambiar de usuario" en el menú de la cuenta: entrar
+switch_user    = false                 # Ofrece «Cambiar de usuario» en el menú de la cuenta: entrar
                                        # con otra cuenta sin cerrar antes la sesión (equipos
                                        # compartidos). Al entrar cierra la sesión anterior y va
                                        # a la portada.
@@ -399,10 +399,10 @@ switch_user    = false                 # Ofrece "Cambiar de usuario" en el menú
 [user.session]                         # Sesiones de usuario, con la cookie <prefijo>_session
                                        # (ver 'server.cookie_prefix').
 idle_secs           = 7200             # Segundos sin uso tras los que caduca la sesión si no se
-                                       # marca "recordarme" al acceder (2 horas). Se cuentan desde
+                                       # marca «Recuérdame» al acceder (2 horas). Se cuentan desde
                                        # la última petición.
 remember_idle_secs  = 1209600          # Segundos sin uso tras los que caduca la sesión si se marca
-                                       # "recordarme" al acceder (14 días). Se cuentan igual.
+                                       # «Recuérdame» al acceder (14 días). Se cuentan igual.
 write_interval_secs = 60               # Segundos mínimos entre dos escrituras de la misma sesión en
                                        # la base de datos para prorrogarla. La sesión puede caducar
                                        # hasta este tiempo antes de lo configurado. Subirlo (p. ej.

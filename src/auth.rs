@@ -19,7 +19,7 @@
 //!
 //! La resolución concreta del usuario (sesión en BD, LDAP, OAuth, ...) y la lógica de permisos
 //! (RBAC, grupos LDAP, ...) son responsabilidad de las extensiones de autenticación. Un concepto
-//! como "administrador" que tiene todos los permisos no es responsabilidad de PageTop: cada
+//! como «administrador» que tiene todos los permisos no es responsabilidad de PageTop: cada
 //! extensión decide si existe y, si es así, lo aplica dentro de su propio handler
 //! [`CheckPermission`].
 //!

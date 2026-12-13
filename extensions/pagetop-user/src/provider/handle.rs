@@ -1089,7 +1089,7 @@ pub(crate) fn expected_key(value: &str) -> String {
 }
 
 // Marca la cuenta para que el proveedor pueda vincularla cuando entre la persona esperada. Sólo lo
-// hace un administrador (alta de una cuenta de proveedor, o "Permitir vincular" en su ficha), el
+// hace un administrador (alta de una cuenta de proveedor, o «Permitir vincular» en su ficha), el
 // `acting_user_id` que recibe la auditoría.
 pub(crate) async fn allow_linking(
     user_id: i32,

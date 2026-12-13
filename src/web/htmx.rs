@@ -3,7 +3,7 @@
 // El núcleo no carga HTMX ni su JavaScript, ni ofrece API para usarlo: todo eso es de la extensión
 // `pagetop-htmx`. Sólo reconoce sus cabeceras, para responder bien a quien las envía, y declara en
 // `<body>` la marca de la página (`hx-headers`), para que HTMX la envíe sin más JavaScript (ver
-// "Páginas de otro usuario" en la doc de `web`). Vale igual si HTMX lo carga `pagetop-htmx` o la
+// «Páginas de otro usuario» en la doc de `web`). Vale igual si HTMX lo carga `pagetop-htmx` o la
 // propia aplicación.
 //
 // Cualquier otro uso de HTMX en el núcleo va aquí y debe caber en esta descripción. La única

@@ -66,8 +66,8 @@ pub(crate) const MACHINE_NAME_MAX_CHARS: u16 = 64;
 /// Longitud máxima, en caracteres, de la etiqueta de un rol o de un bloque, la de su columna.
 pub(crate) const LABEL_MAX_CHARS: u16 = 128;
 
-// Sólo minúsculas ASCII, dígitos y guiones bajos (ver el texto de ayuda del formulario,
-// "help-machine-name-immutable"); el nombre técnico es inmutable tras la creación.
+// Sólo minúsculas ASCII, dígitos y guiones bajos (ver el texto de ayuda del formulario, clave
+// `help-machine-name-immutable`); el nombre técnico es inmutable tras la creación.
 fn is_valid_machine_name(name: &str) -> bool {
     (1..=usize::from(MACHINE_NAME_MAX_CHARS)).contains(&name.len())
         && name

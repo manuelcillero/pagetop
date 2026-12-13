@@ -96,13 +96,13 @@ impl Locale {
             return Self::Unspecified;
         };
 
-        // Intenta aplicar coincidencia exacta con el código completo (p. ej. "es-MX").
+        // Intenta aplicar coincidencia exacta con el código completo (p. ej. `"es-MX"`).
         let lang = language.to_ascii_lowercase();
         if let Some(langid) = LANGUAGES.get(lang.as_str()).map(|(langid, _)| langid) {
             return Self::Resolved(langid);
         }
 
-        // Si la variante regional no existe, retrocede al idioma base (p. ej. "es").
+        // Si la variante regional no existe, retrocede al idioma base (p. ej. `"es"`).
         if let Some((base_lang, _)) = lang.split_once('-')
             && let Some(langid) = LANGUAGES.get(base_lang).map(|(langid, _)| langid)
         {
@@ -144,7 +144,7 @@ impl Locale {
     ///
     /// Incluye una entrada por identificador canónico (p. ej. `"es-ES"`), sin los alias de idioma
     /// base (`"es"`) que [`Locale::resolve()`] también acepta. El nombre es, por tanto, el de la
-    /// variante regional (p. ej. *"Español (España)"*, no *"Español"*). Útil para ofrecer un
+    /// variante regional (p. ej. «Español (España)», no «Español»). Útil para ofrecer un
     /// selector de idioma.
     ///
     /// # Ejemplo

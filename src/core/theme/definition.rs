@@ -78,12 +78,12 @@ pub trait Theme: Extension + Send + Sync {
     /// en un `@media` (ver [`ResponsiveStyles::render()`]). Por tanto, pasa a aplicarse siempre,
     /// exactamente igual que si nunca se hubiera pedido ningún punto de corte. Un tema sin diseño
     /// *responsive* puede traducir así todas las variantes a `""`; no por eso se vuelve un tema
-    /// "desktop-first", sino que cada punto de corte pedido pasa a aplicarse siempre, sin ninguna
+    /// *desktop-first*, sino que cada punto de corte pedido pasa a aplicarse siempre, sin ninguna
     /// condición de ancho.
     ///
     /// **Temas con menos puntos de corte que variantes.** Dos variantes consecutivas que devuelvan
     /// el mismo ancho no vacío se funden en la práctica: ambas generan un `@media (min-width: ...)`
-    /// idéntico, así que no hay forma de distinguir en CSS "a partir de `Md`" de "a partir de `Lg`"
+    /// idéntico, así que no hay forma de distinguir en CSS «a partir de `Md`» de «a partir de `Lg`»
     /// si las dos resuelven, por ejemplo, a `"992px"`. Es la forma correcta de implementar menos
     /// puntos de corte reales que las siete variantes de `Breakpoint`: repetir el mismo ancho en
     /// las variantes consecutivas que no se quieran distinguir. Por ejemplo, un tema con tres
@@ -328,7 +328,7 @@ pub trait Theme: Extension + Send + Sync {
         None
     }
 
-    /// Contenido predefinido para la página de error "*403 - Forbidden*" (acceso denegado).
+    /// Contenido predefinido para la página de error 403 (*Forbidden*, acceso denegado).
     ///
     /// Normalmente se renderiza con la plantilla ya activa en la página (por ejemplo
     /// [`CoreTemplates::Standard`](crate::core::theme::CoreTemplates::Standard)), para que el
@@ -354,7 +354,7 @@ pub trait Theme: Extension + Send + Sync {
         );
     }
 
-    /// Contenido predefinido para la página de error "*404 - Not Found*" (recurso no encontrado).
+    /// Contenido predefinido para la página de error 404 (*Not Found*, recurso no encontrado).
     ///
     /// Normalmente se renderiza con la plantilla ya activa en la página (por ejemplo
     /// [`CoreTemplates::Standard`](crate::core::theme::CoreTemplates::Standard)). Los temas pueden

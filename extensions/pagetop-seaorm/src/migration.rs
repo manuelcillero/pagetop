@@ -166,7 +166,7 @@ use crate::DbError;
 
 impl<M: MigrationTrait> MigrationName for M {
     fn name(&self) -> &str {
-        // Extrae el módulo contenedor, descartando el segmento final "Migration".
+        // Extrae el módulo contenedor, descartando el segmento final `"Migration"`.
         TypeInfo::NameTo(-2).of::<M>()
     }
 }

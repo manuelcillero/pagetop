@@ -237,7 +237,7 @@ fn demo_box(label: Lc) -> Container {
     sized_box(label, "0.5rem 1rem")
 }
 
-// Etiqueta "Tarjeta N" para las cajas de la rejilla responsive.
+// Etiqueta «Tarjeta N» para las cajas de la rejilla responsive.
 fn card_label(n: usize) -> Lc {
     Lc::t("responsive_box_card", &LOC).with_arg("n", n.to_string())
 }

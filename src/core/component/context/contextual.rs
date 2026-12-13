@@ -578,9 +578,9 @@ pub trait Contextual {
     /// A diferencia de [`format_datetime()`] y [`format_time()`], que reciben [`DateTime<Utc>`] y
     /// convierten a la zona horaria efectiva, aquí no hay ninguna conversión que aplicar. El
     /// argumento `date` ya es la fecha civil a mostrar. No es una inconsistencia de tipos entre
-    /// métodos de la misma familia. Un `DateTime<Utc>` es un instante grabado en UTC ("qué día es"
+    /// métodos de la misma familia. Un `DateTime<Utc>` es un instante grabado en UTC («qué día es»
     /// depende de la zona horaria de quien mira); un `NaiveDate` es una fecha civil sin hora ni
-    /// zona horaria asociada (una fecha de nacimiento, "socio desde junio de 2020", etc.), es el
+    /// zona horaria asociada (una fecha de nacimiento, «socio desde junio de 2020», etc.), es el
     /// mismo dato en cualquier sitio desde el que se mire. Forzar aquí un `DateTime<Utc>` obligaría
     /// a inventar una hora falsa para encajar en el tipo, y expondría el dato al error que se
     /// quiere evitar. Si se convierte a un huso horario negativo, esa hora inventada puede hacer
@@ -658,12 +658,12 @@ pub trait Contextual {
             .to_string()
     }
 
-    /// Formatea `dt` en relación al momento actual ("hace 3 años", "dentro de 5 días"), en la zona
+    /// Formatea `dt` en relación al momento actual («hace 3 años», «dentro de 5 días»), en la zona
     /// horaria efectiva del documento ([`timezone()`](Self::timezone)). Usa [`RelativeFormat`].
     ///
-    /// La comparación es entre fechas civiles (la de `dt` y la de "ahora", ambas convertidas a la
+    /// La comparación es entre fechas civiles (la de `dt` y la de «ahora», ambas convertidas a la
     /// zona horaria efectiva), no entre instantes. Un valor de hace unos minutos o dentro de unos
-    /// minutos se muestra como "hoy" si cae en la misma fecha civil que "ahora".
+    /// minutos se muestra como «hoy» si cae en la misma fecha civil que «ahora».
     ///
     /// # Ejemplo
     ///
@@ -682,8 +682,8 @@ pub trait Contextual {
         format.apply(target, today, self)
     }
 
-    /// Formatea `date` como fecha de **inicio**, con la precisión indicada ("desde junio", "desde
-    /// junio de 2026", "desde el 3 de junio de 2026"). Usa [`DatePrecision`].
+    /// Formatea `date` como fecha de **inicio**, con la precisión indicada («desde junio», «desde
+    /// junio de 2026», «desde el 3 de junio de 2026»). Usa [`DatePrecision`].
     ///
     /// # Ejemplo
     ///
@@ -700,8 +700,8 @@ pub trait Contextual {
         precision.apply_since(date, self)
     }
 
-    /// Formatea `date` como fecha de **fin**, con la precisión indicada ("hasta junio", "hasta
-    /// junio de 2026", "hasta el 3 de junio de 2026"). Usa [`DatePrecision`].
+    /// Formatea `date` como fecha de **fin**, con la precisión indicada («hasta junio», «hasta
+    /// junio de 2026», «hasta el 3 de junio de 2026»). Usa [`DatePrecision`].
     ///
     /// # Ejemplo
     ///

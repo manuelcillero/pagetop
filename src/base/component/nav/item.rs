@@ -249,9 +249,10 @@ impl Item {
     /// Crea un elemento de navegación que contiene un menú desplegable
     /// [`Dropdown`](super::super::Dropdown).
     ///
-    /// Sólo se tienen en cuenta **el título** (si no existe, se asigna uno por defecto) y **la
-    /// lista de elementos** del [`Dropdown`](super::super::Dropdown); el resto de propiedades no
-    /// afectarán a su representación en [`Nav`](super::Nav).
+    /// Sólo se tienen en cuenta **el título** (si no existe, se usa el de la clave
+    /// `dropdown_default_title`) y **la lista de elementos** del
+    /// [`Dropdown`](super::super::Dropdown); el resto de propiedades no afectarán a su
+    /// representación en [`Nav`](super::Nav).
     pub fn dropdown(menu: Dropdown) -> Self {
         Self {
             item_kind: ItemKind::Dropdown(Embed::with(menu)),

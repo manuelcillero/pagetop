@@ -148,8 +148,8 @@ impl Route {
     /// Crea una `Route` para una URL externa fija.
     ///
     /// Una URL externa nunca debe llevar el parámetro `lang` ya que no pertenece al espacio de
-    /// rutas de la aplicación. Un literal o un `String` con pinta de URL externa (ver "Detección
-    /// automática de URLs externas" más arriba) ya se comportan así al convertirse a `Route`; usa
+    /// rutas de la aplicación. Un literal o un `String` con pinta de URL externa (ver «Detección
+    /// automática de URLs externas» más arriba) ya se comportan así al convertirse a `Route`; usa
     /// `external()` explícitamente para dejar la intención clara sin ambigüedad, o cuando el
     /// heurístico no reconozca el esquema.
     pub fn external(url: impl Into<RoutePath>) -> Self {

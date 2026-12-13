@@ -21,7 +21,7 @@ const SEC_FETCH_SITE: HeaderName = HeaderName::from_static("sec-fetch-site");
 // cada petición a su ruta y a las que cuelgan de ella.
 const MAX_STATE_LEN: usize = 1024;
 
-// Parámetro que olvida el estado guardado. Lo añade el enlace "Limpiar" de `ListFilter`.
+// Parámetro que olvida el estado guardado. Lo añade el enlace «Limpiar» de `ListFilter`.
 const RESET_PARAM: &str = "reset";
 
 /// Hace que un listado recuerde su último estado (filtros, orden y página) mientras dure la sesión
@@ -37,7 +37,7 @@ const RESET_PARAM: &str = "reset";
 /// Si todos los parámetros llegan vacíos (`?q=&status=`, un filtro enviado sin rellenar), equivale
 /// a no filtrar: no se guarda nada y se olvida el estado anterior.
 ///
-/// Con el parámetro `reset` (`?reset`), que añade el enlace "Limpiar" de [`ListFilter`], olvida el
+/// Con el parámetro `reset` (`?reset`), que añade el enlace «Limpiar» de [`ListFilter`], olvida el
 /// estado y redirige a la ruta sin parámetros. El parámetro `lang` no se guarda nunca: se conserva
 /// el de la petición en curso. Las peticiones de HTMX se redirigen igual: HTMX sigue la redirección
 /// y, si actualiza el historial del navegador, guarda la URL final, con el estado.
@@ -70,7 +70,7 @@ const RESET_PARAM: &str = "reset";
 /// - Un enlace a la ruta con parámetros propios es un estado nuevo y no restaura el guardado.
 /// - Cada ruta tiene su propio estado: `/projects/5/tasks` y `/projects/6/tasks` se recuerdan por
 ///   separado.
-/// - Un formulario de filtros propio, en lugar de [`ListFilter`], debe enlazar su "Limpiar" a la
+/// - Un formulario de filtros propio, en lugar de [`ListFilter`], debe enlazar su «Limpiar» a la
 ///   ruta con `?reset` (con [`RoutePath::with_flag("reset")`][with_flag]); si no, volvería a
 ///   restaurar el filtro que se quería quitar.
 ///

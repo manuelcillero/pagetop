@@ -3,7 +3,7 @@ use crate::prelude::*;
 /// Componente para representar **tablas de datos**.
 ///
 /// `Table` resuelve la estructura HTML de cualquier listado tabular (`<table>`, `<thead>`,
-/// `<tbody>` y la fila para una tabla "sin resultados") y deja el resto en manos de quien lo usa:
+/// `<tbody>` y la fila para una tabla «sin resultados») y deja el resto en manos de quien lo usa:
 /// qué contiene cada celda, qué columnas son ordenables y hacia dónde apuntan sus enlaces, y la
 /// paginación (que se compone aparte, normalmente junto a `Table` dentro de un mismo contenedor).
 ///
@@ -151,9 +151,9 @@ impl Table {
         self
     }
 
-    /// Sustituye el mensaje mostrado cuando no hay filas, o lo desactiva con `None`: en ese caso,
-    /// una tabla sin filas no muestra ninguna fila de reemplazo; sólo se renderizan `<table>` y, si
-    /// hay columnas, `<thead>`.
+    /// Sustituye el mensaje mostrado cuando no hay filas (por defecto, el de la clave
+    /// `table_empty`), o lo desactiva con `None`: en ese caso, una tabla sin filas no muestra
+    /// ninguna fila de reemplazo; sólo se renderizan `<table>` y, si hay columnas, `<thead>`.
     ///
     /// Ese mismo resultado se obtiene también si la traducción no resuelve a ningún texto (por
     /// ejemplo, con `Lc::n("")`).

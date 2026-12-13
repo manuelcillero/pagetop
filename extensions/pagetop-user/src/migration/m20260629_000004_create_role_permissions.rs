@@ -11,7 +11,7 @@ impl MigrationTrait for Migration {
                     .table(RolePermissions::Table)
                     .if_not_exists()
                     .col(integer(RolePermissions::RoleId))
-                    // Clave del permiso como string con namespace: "provider.action"
+                    // Clave del permiso, p. ej. `"user:view_profiles"`.
                     .col(string_len(RolePermissions::PermissionKey, 190))
                     .col(timestamp(RolePermissions::GrantedAt).default(Expr::current_timestamp()))
                     .primary_key(

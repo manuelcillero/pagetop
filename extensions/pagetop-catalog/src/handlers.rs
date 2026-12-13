@@ -128,7 +128,7 @@ async fn qualifier_names(
         .collect())
 }
 
-// Nombre con el que se identifica un registro: "código - nombre" o, sin código, el nombre,
+// Nombre con el que se identifica un registro: «código - nombre» o, sin código, el nombre,
 // calificado si el catálogo tiene calificador.
 fn record_label(
     catalog: &Catalog,
@@ -930,7 +930,7 @@ async fn form_page(
         .into_response())
 }
 
-// Respuesta tras guardar: vuelta al listado o, con "Guardar y nuevo", un formulario de alta vacío.
+// Respuesta tras guardar: vuelta al listado o, con «Guardar y nuevo», un formulario de alta vacío.
 fn saved(
     catalog: &Catalog,
     request: HttpRequest,

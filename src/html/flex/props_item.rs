@@ -14,7 +14,7 @@ pub enum ItemGrow {
 }
 
 impl ItemGrow {
-    // Devuelve el valor CSS de `flex-grow`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `flex-grow`, o `""` para el valor por defecto.
     pub(super) fn value(self) -> CowStr {
         match self {
             Self::Default => "".into(),
@@ -31,7 +31,7 @@ impl ItemGrow {
 /// [`ItemOffset::Percent33`] deja libre el primer tercio del contenedor antes de empezar. No tiene
 /// relación con [`FlexItem::push_end()`](super::FlexItem::push_end). Ambos aplican la misma
 /// propiedad CSS (`margin-inline-start`), pero para casos de uso distintos (un desplazamiento fijo
-/// en fracción del contenedor, frente a "ocupa todo el espacio sobrante"); combinarlos no tiene
+/// en fracción del contenedor, frente a «ocupa todo el espacio sobrante»); combinarlos no tiene
 /// sentido, y si se aplican los dos, gana el último que se llame.
 #[derive(AutoDefault, Clone, Copy, Debug, PartialEq)]
 pub enum ItemOffset {
@@ -132,7 +132,7 @@ pub enum ItemOrder {
 }
 
 impl ItemOrder {
-    // Devuelve el valor CSS de `order`, o "" para el valor por defecto. `First`/`Last` usan el
+    // Devuelve el valor CSS de `order`, o `""` para el valor por defecto. `First`/`Last` usan el
     // primer entero fuera del rango de `Custom` (`i8::MIN - 1` / `i8::MAX + 1`), para quedar
     // siempre antes o después de cualquier valor que éste pueda representar.
     pub(super) fn value(self) -> CowStr {
@@ -177,7 +177,7 @@ pub enum ItemShrink {
 }
 
 impl ItemShrink {
-    // Devuelve el valor CSS de `flex-shrink`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `flex-shrink`, o `""` para el valor por defecto.
     pub(super) fn value(self) -> CowStr {
         match self {
             Self::Default => "".into(),
@@ -257,7 +257,7 @@ pub enum ItemSize {
 }
 
 impl ItemSize {
-    // Devuelve el valor CSS de `flex-basis`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `flex-basis`, o `""` para el valor por defecto.
     pub(super) fn value(self) -> CowStr {
         match self {
             Self::Default => "".into(),

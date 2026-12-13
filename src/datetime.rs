@@ -29,12 +29,12 @@
 //! [`Contextual::parse_time()`] y [`Contextual::parse_datetime()`] las leen y devuelven un
 //! [`DateInputError`] si no se pueden interpretar.
 //!
-//! [`RelativeFormat`] muestra una fecha en relación al momento actual ("hace 3 años", "dentro de 5
-//! días") en vez de como fecha absoluta, con el mismo mecanismo de claves Fluent, vía
+//! [`RelativeFormat`] muestra una fecha en relación al momento actual («hace 3 años», «dentro de 5
+//! días») en vez de como fecha absoluta, con el mismo mecanismo de claves Fluent, vía
 //! [`Contextual::format_relative()`].
 //!
-//! [`DatePrecision`] muestra una fecha de inicio o fin con precisión reducida ("desde junio",
-//! "hasta junio de 2026"), vía [`Contextual::format_since()`] y [`Contextual::format_until()`].
+//! [`DatePrecision`] muestra una fecha de inicio o fin con precisión reducida («desde junio»,
+//! «hasta junio de 2026»), vía [`Contextual::format_since()`] y [`Contextual::format_until()`].
 //!
 //! [ISO 8601]: https://en.wikipedia.org/wiki/ISO_8601
 //! [chrono]: https://docs.rs/chrono
@@ -56,7 +56,7 @@ use thiserror::Error;
 
 // Reexportado para que el resto del código y las extensiones se refieran siempre a `datetime::X`,
 // nunca a `chrono` directamente (mismo criterio que `Tz`/`TZ_VARIANTS` más abajo). No es todo el
-// `chrono::prelude` porque se excluyen `Local` (incompatible con el invariante "siempre UTC" de
+// `chrono::prelude` porque se excluyen `Local` (incompatible con el invariante «siempre UTC» de
 // este módulo), `Month` (su nombre de mes es inglés fijo, contradice el mecanismo Fluent de este
 // módulo) y `SubsecRound`/`SecondsFormat`/`Offset` (sin ningún consumidor, ni directo ni
 // indirecto). `Weekday` y `FixedOffset` se mantienen pese a no tener tampoco uso propio: `Weekday`

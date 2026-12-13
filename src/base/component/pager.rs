@@ -441,7 +441,7 @@ impl Pager {
     }
 
     /// Establece la etiqueta de accesibilidad (`aria-label`) del elemento `<nav>`. Por defecto es
-    /// "Page navigation" (clave `pager_aria_label`), igual que hace el paginador de Bootstrap.
+    /// el texto de la clave `pager_aria_label`.
     pub fn with_aria_label(mut self, aria_label: Lc) -> Self {
         self.aria_label = aria_label;
         self

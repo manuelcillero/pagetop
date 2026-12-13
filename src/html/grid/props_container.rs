@@ -28,7 +28,7 @@ pub enum AutoFlow {
 }
 
 impl AutoFlow {
-    // Devuelve el valor CSS de `grid-auto-flow`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `grid-auto-flow`, o `""` para el valor por defecto.
     pub(crate) fn value(self) -> CowStr {
         match self {
             Self::Row => "".into(),
@@ -48,7 +48,7 @@ impl AutoFlow {
 ///
 /// Es al eje de columnas lo que [`align::Items`] es al eje transversal de [`Flex`], pero Grid, a
 /// diferencia de Flexbox, sí tiene una propiedad CSS propia para ello (`justify-items`), porque en
-/// Grid ningún eje se resuelve "girando" al otro.
+/// Grid ningún eje se resuelve «girando» al otro.
 ///
 /// [`align::Items`]: crate::html::align::Items
 /// [`Flex`]: crate::base::component::Flex
@@ -71,7 +71,7 @@ pub enum DefaultJustify {
 }
 
 impl DefaultJustify {
-    // Devuelve el valor CSS de `justify-items`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `justify-items`, o `""` para el valor por defecto.
     pub(crate) fn value(self) -> CowStr {
         match self {
             Self::Normal => "".into(),
@@ -118,7 +118,7 @@ pub enum ContentJustify {
 }
 
 impl ContentJustify {
-    // Devuelve el valor CSS de `justify-content`, o "" para el valor por defecto.
+    // Devuelve el valor CSS de `justify-content`, o `""` para el valor por defecto.
     pub(crate) fn value(self) -> CowStr {
         match self {
             Self::Normal => "".into(),
@@ -170,7 +170,7 @@ pub enum AxisTrack {
 
 impl AxisTrack {
     // Devuelve el valor CSS de esta pista. A diferencia del resto de propiedades de Grid/GridItem,
-    // un `AxisTrack::Auto` (el valor por defecto del enum) sí produce un valor no vacío ("auto").
+    // un `AxisTrack::Auto` (el valor por defecto del enum) sí produce un valor no vacío (`"auto"`).
     // En vez de omitir la propiedad entera, una lista de pistas necesita un valor por cada hueco
     // para que el número de pistas declaradas sea el correcto.
     pub(crate) fn value(self) -> CowStr {
@@ -249,7 +249,7 @@ impl Tracks {
 
     // Serializa como valor CSS. Las pistas separadas por un espacio, en orden, ignorando los huecos
     // vacíos. Cadena vacía si no hay ninguna pista (para que `apply!` no genere ninguna clase,
-    // igual que el resto de propiedades con valor "por defecto" de Flex).
+    // igual que el resto de propiedades con valor «por defecto» de Flex).
     pub(crate) fn value(self) -> CowStr {
         self.tracks
             .iter()

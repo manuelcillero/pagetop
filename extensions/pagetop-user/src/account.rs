@@ -77,7 +77,7 @@ impl UserStatus {
 // **< PermissionSet >******************************************************************************
 
 // Conjunto de permisos resuelto para una petición: los de una cuenta autenticada o, sin sesión, los
-// del rol "anonymous".
+// del rol «anonymous».
 #[derive(AutoDefault, Clone, Debug)]
 pub(crate) struct PermissionSet(HashSet<String>);
 
@@ -113,7 +113,7 @@ pub struct Account {
     /// Estado de la cuenta.
     #[getters(copy)]
     status: UserStatus,
-    // Unión de permisos de sus roles y del rol implícito "authenticated". Vacío si es
+    // Unión de permisos de sus roles y del rol implícito «authenticated». Vacío si es
     // administrador: no se cargan porque `has_permission()` ya concede todos. Sin getter para que
     // la única consulta posible sea `has_permission()`.
     #[getters(skip)]
@@ -220,7 +220,7 @@ pub fn role_ids_query(user_id: i32) -> query::SelectStatement {
 }
 
 // Condición de que `column` sea uno de los roles de la cuenta `user_id`: los asignados en
-// `user_role` más "authenticated". "anonymous" se excluye aunque figure en `user_role` (p. ej.
+// `user_role` más «authenticated». «anonymous» se excluye aunque figure en `user_role` (p. ej.
 // insertado directamente en la base de datos): sus permisos nunca llegan a una cuenta. La usan la
 // consulta de permisos de la sesión y `role_ids_query()`, para que las dos sigan la misma regla.
 pub(crate) fn in_account_roles<C: ColumnTrait>(column: C, user_id: i32) -> query::Condition {

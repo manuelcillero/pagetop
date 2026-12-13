@@ -149,7 +149,7 @@ impl fmt::Debug for Lc {
 }
 
 impl Lc {
-    /// **n** = *“native”*. Crea una instancia con una cadena literal sin traducción.
+    /// **n** = «native». Crea una instancia con una cadena literal sin traducción.
     pub fn n(text: impl Into<CowStr>) -> Self {
         Self {
             op: LcKind::Text(text.into()),
@@ -157,7 +157,7 @@ impl Lc {
         }
     }
 
-    /// **l** = *“library”*. Crea una instancia con una clave del conjunto de traducciones
+    /// **l** = «library». Crea una instancia con una clave del conjunto de traducciones
     /// predefinidas propias de PageTop.
     pub fn l(key: impl Into<CowStr>) -> Self {
         Self {
@@ -166,7 +166,7 @@ impl Lc {
         }
     }
 
-    /// **t** = *“translate”*. Crea una instancia con una clave de un conjunto de traducciones
+    /// **t** = «translate». Crea una instancia con una clave de un conjunto de traducciones
     /// específico.
     pub fn t(key: impl Into<CowStr>, locales: &'static Locales) -> Self {
         Self {

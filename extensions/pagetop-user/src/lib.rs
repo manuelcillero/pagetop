@@ -378,12 +378,12 @@ identificador aleatorio que la aplicación guarda en la base de datos. Se borra 
 viaja por HTTPS y lleva `__Host-` delante del nombre, para que otro subdominio no pueda
 suplantarla.
 
-Sin marcar "Recuérdame", el navegador la borra al cerrarse, y la sesión deja de valer tras
+Sin marcar «Recuérdame», el navegador la borra al cerrarse, y la sesión deja de valer tras
 `idle_secs` sin uso. Es una *cookie* de autenticación para un servicio que el propio usuario pide,
 así que en España y en la Unión Europea no requiere su aceptación: las normas y guías en que se basa
 están en [*Cookies*](pagetop::web#cookies), en el módulo `web` de PageTop.
 
-Con "Recuérdame", la sesión se conserva aunque se cierre el navegador, hasta `remember_idle_secs`
+Con «Recuérdame», la sesión se conserva aunque se cierre el navegador, hasta `remember_idle_secs`
 sin uso (14 días por defecto). El dictamen 04/2012 del Grupo de Trabajo del Artículo 29 (WP194) no
 exime estas *cookies* de inicio de sesión persistente, pero considera suficiente que sea el usuario
 quien la pida marcando expresamente la casilla, siempre que sepa que se usa una *cookie*. Por eso el
@@ -523,7 +523,7 @@ fn bundle_path(id: i32, tail: &str) -> String {
 // **< Páginas del panel de administración >********************************************************
 
 // Declara las páginas de usuarios, roles, bloques de permisos y permisos en el panel de
-// administración, bajo la sección integrada "people". Las rutas y sus handlers ya están
+// administración, bajo la sección integrada `"people"`. Las rutas y sus handlers ya están
 // registrados en `configure_router()`; esta declaración sólo aporta el metadato (título, sección,
 // permiso) para que aparezcan en el panel. Los bloques exigen el permiso de administrar permisos:
 // incluir uno en un rol o cambiar los suyos concede permisos.
@@ -583,7 +583,7 @@ const ANONYMOUS_ROLE_ID: i32 = 1;
 // Implícito para toda cuenta autenticada; sus permisos se aplican a todas ellas.
 const AUTHENTICATED_ROLE_ID: i32 = 2;
 
-// Un rol de sistema no se asigna a ningún usuario: si "anonymous" llegara a `user_role`, esa cuenta
+// Un rol de sistema no se asigna a ningún usuario: si «anonymous» llegara a `user_role`, esa cuenta
 // recibiría los permisos pensados sólo para peticiones sin sesión.
 fn is_system_role(role_id: i32) -> bool {
     role_id == ANONYMOUS_ROLE_ID || role_id == AUTHENTICATED_ROLE_ID
@@ -657,7 +657,7 @@ impl Extension for User {
         )?;
         signing::check_settings()?;
         provider::initialize()?;
-        // Los permisos de "anonymous" en memoria sobreviven a una nueva preparación en el mismo
+        // Los permisos de «anonymous» en memoria sobreviven a una nueva preparación en el mismo
         // proceso (las pruebas lo hacen), que puede usar otra base de datos.
         session::invalidate_anonymous_permissions();
         auth::seed_initial_data().await?;

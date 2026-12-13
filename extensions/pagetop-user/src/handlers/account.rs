@@ -287,7 +287,7 @@ async fn profile_roles(roles: &[role::Model], cx: &mut Context) -> Block {
 
 // **< public_profile_get >*************************************************************************
 
-/// GET /user/{id} - Perfil público de un usuario: nombre de usuario, nombre visible, "Sobre mí" y
+/// GET /user/{id} - Perfil público de un usuario: nombre de usuario, nombre visible, «Sobre mí» y
 /// fecha de alta. Requiere `user:view_profiles`, salvo para ver el propio. El perfil de una cuenta
 /// que no está activa sólo lo ve quien administra usuarios.
 pub(crate) async fn public_profile_get(

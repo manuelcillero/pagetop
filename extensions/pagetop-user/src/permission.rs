@@ -16,9 +16,9 @@ use crate::LOCALES_USER;
 #[derive(Clone, Copy, Debug)]
 pub enum UserPermission {
     /// Ver el perfil público de otros usuarios (`/user/{id}`): nombre de usuario, nombre visible,
-    /// "Sobre mí" y fecha de alta.
+    /// «Sobre mí» y fecha de alta.
     ViewProfiles,
-    /// Editar los datos del perfil propio: email, nombre visible, "Sobre mí", idioma, zona horaria
+    /// Editar los datos del perfil propio: email, nombre visible, «Sobre mí», idioma, zona horaria
     /// y tema. Nunca los roles, el estado de la cuenta ni el acceso total.
     EditOwnProfile,
     /// Cambiar el nombre de usuario propio. Complementa a `EditOwnProfile`: el campo está en el
@@ -39,7 +39,7 @@ pub enum UserPermission {
     /// roles.
     ///
     /// Es el permiso más sensible del catálogo: con `AdminRoles`, quien lo tiene puede conceder
-    /// cualquier permiso al rol "authenticated", que tienen todas las cuentas, incluida la suya. Y
+    /// cualquier permiso al rol «authenticated», que tienen todas las cuentas, incluida la suya. Y
     /// aun sin `AdminRoles`, cambiar los permisos de un bloque cambia los de todos los roles que lo
     /// incluyen.
     AdminPermissions,

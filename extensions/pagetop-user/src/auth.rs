@@ -55,7 +55,7 @@ fn acceptable_password(password: &util::SecretStr) -> bool {
 pub(crate) struct NewSession {
     /// Identificador de la sesión, para la *cookie*.
     pub(crate) sid: String,
-    /// Si se ha aplicado "Recuérdame": se pidió y la fuente que autenticó lo admite.
+    /// Si se ha aplicado «Recuérdame»: se pidió y la fuente que autenticó lo admite.
     pub(crate) remember: bool,
     /// La cuenta que ha entrado, leída al anotar su acceso.
     pub(crate) user: user::Model,
@@ -1032,7 +1032,7 @@ async fn withdraw_attempt(user_id: i32) {
 /// con las credenciales configuradas en `[user.seed]`. La contraseña se genera aleatoriamente
 /// si no está configurada, y se imprime por stdout una sola vez para que el operador la recoja.
 ///
-/// Concede además al rol "authenticated" los permisos que todo usuario espera tener sobre su
+/// Concede además al rol «authenticated» los permisos que todo usuario espera tener sobre su
 /// propia cuenta: editar su perfil y cambiar su contraseña. Sólo en la instalación nueva; después
 /// los gestiona el administrador desde la interfaz.
 ///

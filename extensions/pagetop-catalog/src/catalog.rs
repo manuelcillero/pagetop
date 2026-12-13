@@ -57,7 +57,7 @@ pub struct Catalog {
     path: String,
     /// Devuelve la clave de la sección del panel en la que aparece.
     section: String,
-    /// Devuelve el título del catálogo, en plural ("Colores").
+    /// Devuelve el título del catálogo, en plural («Colores»).
     title: Lc,
     /// Devuelve la descripción del catálogo, en la página de su sección.
     description: Lc,

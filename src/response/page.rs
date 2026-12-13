@@ -35,7 +35,7 @@ use crate::web::{HttpRequest, htmx};
 /// regiones que maqueta la plantilla activa. Las renderiza directamente [`Page::render()`],
 /// envolviendo el resultado de
 /// [`Theme::render_page_body()`](crate::core::theme::Theme::render_page_body). **No suelen usarse
-/// como regiones "visibles" en los temas**, sino para inyectar contenido global o técnico.
+/// como regiones «visibles» en los temas**, sino para inyectar contenido global o técnico.
 #[derive(AutoDefault)]
 pub enum ReservedRegions {
     /// Región interna situada al **inicio del `<body>`**, de nombre `"page-top"`.

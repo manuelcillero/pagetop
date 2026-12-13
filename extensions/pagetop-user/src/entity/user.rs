@@ -30,7 +30,7 @@ pub struct Model {
     /// Nombre corto del tema preferido (p. ej. `"Bootsier"`), si tiene uno.
     pub theme: Option<String>,
     pub display_name: Option<String>,
-    /// Texto libre "Sobre mí" que el propio usuario escribe en su perfil.
+    /// Texto libre «Sobre mí» que el propio usuario escribe en su perfil.
     pub about: Option<String>,
     pub last_login_at: Option<DateTimeUtc>,
     /// Último acceso: al iniciar sesión y al prorrogar la sesión, con la precisión de

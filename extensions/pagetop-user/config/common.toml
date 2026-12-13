@@ -26,7 +26,7 @@ max_email_changes          = 2
 [server]
 secure_cookies = true
 
-# Sesiones con "Recuérdame" renovadas en cada petición, para probar que la renovación convive con
+# Sesiones con «Recuérdame» renovadas en cada petición, para probar que la renovación convive con
 # otras cookies de la respuesta.
 [user.session]
 write_interval_secs = 0

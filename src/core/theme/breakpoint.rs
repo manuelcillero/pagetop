@@ -11,7 +11,7 @@ use crate::core::component::{Context, Contextual};
 /// [`Theme::breakpoint_entry()`]: crate::core::theme::Theme::breakpoint_entry
 #[derive(AutoDefault, Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Breakpoint {
-    /// Base *mobile-first*, equivale a "siempre aplica".
+    /// Base *mobile-first*, equivale a «siempre aplica».
     #[default]
     Xs,
     /// Aplica a partir del ancho donde un tema suele pasar de móvil a tableta.

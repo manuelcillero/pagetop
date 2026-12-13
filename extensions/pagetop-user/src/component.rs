@@ -35,7 +35,7 @@ use crate::{LOCALES_USER, PROFILE_PATH};
 use crate::{config, provider};
 
 // Texto libre de varias líneas como contenido seguro: cada salto de línea se convierte en `<br>`,
-// sin depender del CSS del tema. Se usa para mostrar el "Sobre mí" del usuario.
+// sin depender del CSS del tema. Se usa para mostrar el «Sobre mí» del usuario.
 pub(crate) fn multiline_text(text: String) -> Html {
     Html::with(move |_| {
         html! {
@@ -47,7 +47,7 @@ pub(crate) fn multiline_text(text: String) -> Html {
     })
 }
 
-// Nombre traducido del idioma guardado en el perfil de un usuario, o "-" si no tiene ninguno. Un
+// Nombre traducido del idioma guardado en el perfil de un usuario, o «-» si no tiene ninguno. Un
 // identificador que ya no esté entre los soportados se muestra tal cual.
 pub(crate) fn language_name(language: Option<&str>) -> Lc {
     let Some(code) = language else {

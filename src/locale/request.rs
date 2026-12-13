@@ -23,8 +23,8 @@ pub struct RequestLocale {
     // Idioma finalmente aplicado a la petición (puede coincidir con `base` o no).
     effective: &'static LanguageIdentifier,
     // Valor original de `?lang=...`, tal como llegó en la petición, si resultó en un idioma
-    // soportado. Permite propagarlo en los enlaces con su grafía original (p. ej. "en") en vez de
-    // expandirlo siempre a la forma canónica del idioma resuelto (p. ej. "en-US").
+    // soportado. Permite propagarlo en los enlaces con su grafía original (p. ej. `"en"`) en vez de
+    // expandirlo siempre a la forma canónica del idioma resuelto (p. ej. `"en-US"`).
     query_lang: Option<String>,
 }
 
@@ -84,7 +84,7 @@ impl RequestLocale {
                         .and_then(|req| req.headers().get("Accept-Language"))
                         .and_then(|value| value.to_str().ok())
                         .and_then(|header| {
-                            // Puede tener varios idiomas, p. ej. "es-ES,es;q=0.9,en;q=0.8".
+                            // Puede tener varios idiomas, p. ej. `"es-ES,es;q=0.9,en;q=0.8"`.
                             //
                             // Y cada idioma puede aplicar un factor de calidad. Actualmente se
                             // aplica una estrategia sencilla: usar sólo el primer idioma declarado
@@ -93,7 +93,8 @@ impl RequestLocale {
                             let first = header.split(',').next()?.trim();
 
                             // En este primer elemento también puede aparecer `;q=...`, así que se
-                            // extrae únicamente la etiqueta de idioma: "es-ES;q=0.9" -> "es-ES".
+                            // extrae únicamente la etiqueta de idioma: `"es-ES;q=0.9"` ->
+                            // `"es-ES"`.
                             let tag = util::non_blank(first.split(';').next()?)?;
 
                             // TODO: Mejorar el soporte de `Accept-Language` en el futuro:

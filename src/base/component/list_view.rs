@@ -20,7 +20,7 @@ use crate::prelude::*;
 /// tabla también cuando se actualiza sólo el listado.
 ///
 /// El listado lleva además un resumen del número de resultados (atributo `data-summary`, p. ej.
-/// "23 resultados"): el total del paginador o, sin él, las filas de la tabla. Si JavaScript está
+/// «23 resultados»): el total del paginador o, sin él, las filas de la tabla. Si JavaScript está
 /// activo, cuando el listado se actualiza sin recargar la página, al filtrar, ordenar o cambiar de
 /// página, el resumen se anuncia a los lectores de pantalla.
 ///

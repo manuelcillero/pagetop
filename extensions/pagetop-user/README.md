@@ -373,12 +373,12 @@ identificador aleatorio que la aplicación guarda en la base de datos. Se borra 
 viaja por HTTPS y lleva `__Host-` delante del nombre, para que otro subdominio no pueda
 suplantarla.
 
-Sin marcar "Recuérdame", el navegador la borra al cerrarse, y la sesión deja de valer tras
+Sin marcar «Recuérdame», el navegador la borra al cerrarse, y la sesión deja de valer tras
 `idle_secs` sin uso. Es una *cookie* de autenticación para un servicio que el propio usuario pide,
 así que en España y en la Unión Europea no requiere su aceptación: las normas y guías en que se basa
 están en la sección *Cookies* del módulo `web` de PageTop.
 
-Con "Recuérdame", la sesión se conserva aunque se cierre el navegador, hasta `remember_idle_secs`
+Con «Recuérdame», la sesión se conserva aunque se cierre el navegador, hasta `remember_idle_secs`
 sin uso (14 días por defecto). El dictamen 04/2012 del Grupo de Trabajo del Artículo 29 (WP194) no
 exime estas *cookies* de inicio de sesión persistente, pero considera suficiente que sea el usuario
 quien la pida marcando expresamente la casilla, siempre que sepa que se usa una *cookie*. Por eso el

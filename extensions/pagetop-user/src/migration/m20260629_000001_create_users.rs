@@ -28,7 +28,7 @@ impl MigrationTrait for Migration {
                     .col(string_len_null(Users::Timezone, 64))
                     .col(string_len_null(Users::Theme, 64))
                     .col(string_len_null(Users::DisplayName, 128))
-                    // Texto libre "Sobre mí" que el propio usuario escribe en su perfil.
+                    // Texto libre «Sobre mí» que el propio usuario escribe en su perfil.
                     .col(text_null(Users::About))
                     .col(timestamp_null(Users::LastLoginAt))
                     .col(timestamp_null(Users::LastAccessAt))

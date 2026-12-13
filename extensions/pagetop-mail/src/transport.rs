@@ -94,7 +94,7 @@ pub(crate) fn compose(mailer: &Mailer, email: Email) -> Result<Composed, MailErr
 }
 
 // Entrega un mensaje ya compuesto, con la plaza obtenida antes con `Mailer::ticket()`. Espera su
-// turno de envío sin ocupar un hilo. El transporte "memory" guarda también el correo completo, si
+// turno de envío sin ocupar un hilo. El transporte `"memory"` guarda también el correo completo, si
 // se conoce, para que las pruebas lo consulten.
 //
 // SMTP usa el transporte síncrono de `lettre` en un hilo de `spawn_blocking`, porque el asíncrono
@@ -110,7 +110,7 @@ pub(crate) async fn deliver_raw(
     raw: Vec<u8>,
     email: Option<Email>,
 ) -> Result<(), MailError> {
-    // Sólo "memory" usa el correo completo. Los demás lo liberan antes de esperar turno: sus
+    // Sólo `"memory"` usa el correo completo. Los demás lo liberan antes de esperar turno: sus
     // adjuntos también van en el mensaje compuesto, y cada correo en espera los tendría dos veces.
     let email = email.filter(|_| matches!(mailer.transport, Transport::Memory));
     let redirected;

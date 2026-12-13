@@ -4,7 +4,7 @@ use crate::prelude::*;
 ///
 /// Ofrece un elemento por cada idioma de [`Locale::supported_languages()`], con su identificador
 /// como valor (p. ej. `"es-ES"`) y su nombre escrito en ese mismo idioma como etiqueta (p. ej.
-/// *"Español (España)"* o *"English (United States)"*), sea cual sea el idioma de la página; así
+/// «Español (España)» o «English (United States)»), sea cual sea el idioma de la página; así
 /// cualquiera reconoce el suyo aunque no entienda el de la página. Se ordenan por ese nombre, sin
 /// distinguir mayúsculas ni acentos. Se renderiza como cualquier [`form::select::Field`].
 ///

@@ -78,7 +78,7 @@ impl Item {
 /// ```
 ///
 /// El navegador envía una entrada por cada casilla marcada, todas bajo la misma clave (por ejemplo,
-/// si el usuario marca "Technology" y "Science", `interests=tech&interests=science`) y ninguna si
+/// si el usuario marca «Technology» y «Science», `interests=tech&interests=science`) y ninguna si
 /// no marca ninguna. El servidor no necesita conocer de antemano qué opciones existían, lo que hace
 /// de `Field` la opción adecuada también para listas de opciones dinámicas (por ejemplo, cargadas
 /// de una base de datos). [`web::Form`] (basado en `serde_urlencoded`) no deserializa claves

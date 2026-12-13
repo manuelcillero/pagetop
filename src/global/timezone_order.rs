@@ -8,7 +8,7 @@ use serde::{Deserialize, Deserializer};
 /// Se obtiene de [`global::SETTINGS.app.timezone_order`] y determina el orden de los grupos de
 /// [`Timezone::supported_by_region()`]. Es también el orden por defecto de
 /// [`form::SelectTimezone`], que puede cambiarse con `with_order()`. En todos los casos el grupo
-/// *"Etc"* (`Etc/UTC`) va siempre al final.
+/// `"Etc"` (`Etc/UTC`) va siempre al final.
 ///
 /// [`global::SETTINGS.app.timezone_order`]: crate::global::AppSettings::timezone_order
 /// [`Timezone::supported_by_region()`]: crate::datetime::Timezone::supported_by_region

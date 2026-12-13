@@ -86,7 +86,7 @@ impl TzRegion {
         .find(|region| region.as_str().eq_ignore_ascii_case(name))
     }
 
-    /// Devuelve el nombre traducido de la región (p. ej. *"Europa"* en español).
+    /// Devuelve el nombre traducido de la región (p. ej. «Europa» en español).
     pub fn label(&self) -> Lc {
         Lc::l(match self {
             Self::Africa => "timezone_region_africa",

@@ -20,7 +20,7 @@ pub enum LogRolling {
     Hourly,
     /// Rotación por minutos de archivos de traza.
     Minutely,
-    /// Archivo de traza "infinito", sin rotación.
+    /// Archivo de traza «infinito», sin rotación.
     Endless,
 }
 

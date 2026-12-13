@@ -171,7 +171,7 @@ pub(crate) async fn new_get(
         Ok(roles) => roles,
         Err(_) => return Err(ErrorPage::InternalError(request)),
     };
-    // El campo "administrador" sólo se ofrece si quien da de alta ya es administrador: no es un
+    // La casilla «Administrador» sólo se ofrece si quien da de alta ya es administrador: no es un
     // permiso del catálogo (igual que conceder/revocar en la edición, ver `set_user_admin`). Una
     // cuenta de proveedor nunca puede serlo.
     let viewer_is_admin = request.extension::<Account>().is_some_and(|a| a.is_admin());
@@ -353,7 +353,7 @@ async fn render_user_edit(request: HttpRequest, id: i32, error: Option<Lc>) -> R
 
 // Pantalla de edición del usuario `id` (con su nombre de usuario guardado, `username`) con `form`
 // ya relleno, sea con los datos guardados o con los enviados que no se pudieron guardar. Siempre
-// lleva la botonera de `edit_actions()`, porque en modo `Edit` el botón "Guardar" está en ella y no
+// lleva la botonera de `edit_actions()`, porque en modo `Edit` el botón «Guardar» está en ella y no
 // dentro del formulario, y lo que aporten otras extensiones a la ficha (`UserRecord`): sus botones
 // tras los de la botonera y su contenido después.
 async fn render_edit_page(
@@ -449,11 +449,11 @@ const ADMIN_DIALOG: &str = "admin-access";
 
 // Botonera de la edición: el enlace a la pantalla de restablecer contraseña, los botones de
 // bloqueo/activación (sólo si `can_change_status`), de vinculación con proveedores y de
-// concesión/revocación de acceso total (sólo si `can_toggle_admin`) y, al final, "Guardar" y
-// "Cancelar", que cierran el formulario como en el resto de formularios.
+// concesión/revocación de acceso total (sólo si `can_toggle_admin`) y, al final, «Guardar» y
+// «Cancelar», que cierran el formulario como en el resto de formularios.
 //
-// "Guardar" (envía el `<form>` de `UserForm` vía el atributo `form`, ver `USER_ADMIN_FORM_ID`),
-// "Cancelar" y "Restablecer contraseña" son botones sueltos; bloqueo/activación y
+// «Guardar» (envía el `<form>` de `UserForm` vía el atributo `form`, ver `USER_ADMIN_FORM_ID`),
+// «Cancelar» y «Restablecer contraseña» son botones sueltos; bloqueo/activación y
 // concesión/revocación de admin van cada uno en su propio `Form`, con un campo `Hidden` para el
 // nuevo valor, para conservar el envío nativo sin JavaScript. Bloquear y conceder o revocar el
 // acceso total piden antes confirmación, cada uno en su diálogo (`hx_confirm::dialog()`), que se

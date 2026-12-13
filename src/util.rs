@@ -59,7 +59,7 @@ pub enum NormalizeAsciiError {
 /// Recorta espacios y convierte una cadena vacía en `None`.
 ///
 /// Pensada para campos de formulario opcionales, de tal manera que si una cadena queda vacía tras
-/// recortar, entonces se trata como "no proporcionado" en lugar de como un valor válido.
+/// recortar, entonces se trata como «no proporcionado» en lugar de como un valor válido.
 ///
 /// # Ejemplo
 ///

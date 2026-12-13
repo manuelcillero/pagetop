@@ -522,7 +522,7 @@ fn demo_box(label: Lc) -> Container {
     sized_box(label, "0.5rem 1rem")
 }
 
-// Etiqueta "Flex item N" para las cajas que solo se distinguen por su posicion.
+// Etiqueta «Flex item N» para las cajas que sólo se distinguen por su posición.
 fn flex_item(n: impl Into<CowStr>) -> Lc {
     Lc::t("flex_item_label", &LOC).with_arg("n", n)
 }

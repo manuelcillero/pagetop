@@ -137,8 +137,8 @@ impl GuardBag {
 
 /// Acción para declarar salvaguardas de desactivación.
 ///
-/// Una salvaguarda es una regla como "un color no se puede desactivar mientras lo use algún
-/// producto activo". Las claves foráneas ya impiden **borrar** un registro que otros usan, pero no
+/// Una salvaguarda es una regla como «un color no se puede desactivar mientras lo use algún
+/// producto activo». Las claves foráneas ya impiden **borrar** un registro que otros usan, pero no
 /// **desactivarlo**, y muchas reglas dependen de datos de extensiones posteriores al catálogo, que
 /// el catálogo no conoce. Con esta acción es la extensión que usa el catálogo la que declara la
 /// regla, sin que el catálogo dependa de ella. Antes de desactivar o borrar un registro se

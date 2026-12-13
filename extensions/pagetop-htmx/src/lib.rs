@@ -200,7 +200,7 @@ impl Extension for Htmx {
 }
 
 // Sin copias de las páginas en el navegador, volver atrás siempre pide la página al servidor, y sin
-// `HX-Request` el *handler* la devuelve entera (ver "Historial del navegador" en la doc del crate).
+// `HX-Request` el *handler* la devuelve entera (ver «Historial del navegador» en la doc del crate).
 const HTMX_CONFIG: &str = r#"{"historyCacheSize":0,"historyRestoreAsHxRequest":false}"#;
 
 fn add_htmx_script(page: &mut Page) {

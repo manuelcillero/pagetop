@@ -71,7 +71,7 @@ async fn main() -> std::io::Result<()> {
 ```
 
 Este programa implementa una extensión llamada `HelloWorld` que sirve una página web en la ruta raíz
-(`/`) mostrando el texto "Hello World!" dentro de un elemento HTML `<h1>`.
+(`/`) mostrando el texto «Hello World!» dentro de un elemento HTML `<h1>`.
 
 ## Proyecto
 

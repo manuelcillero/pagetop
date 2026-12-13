@@ -150,7 +150,7 @@ impl Favicon {
     /// Infiere el tipo MIME (`type="..."`) a partir de la extensión del recurso.
     #[inline]
     fn infer_mime(href: &str) -> Option<&'static str> {
-        // Ignora query/fragment sin asignaciones (p. ej. ".png?v=1" o ".svg#v2").
+        // Ignora query/fragment sin asignaciones (p. ej. `".png?v=1"` o `".svg#v2"`).
         let href = href.split_once('#').map(|(s, _)| s).unwrap_or(href);
         let href = href.split_once('?').map(|(s, _)| s).unwrap_or(href);
 

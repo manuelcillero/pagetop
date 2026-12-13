@@ -31,14 +31,14 @@ pub(crate) struct UserForm {
     username: String,
     email: String,
     display_name: String,
-    /// Texto "Sobre mí"; sólo se edita en los modos `Edit` y `Profile`, no en el alta.
+    /// Texto «Sobre mí»; sólo se edita en los modos `Edit` y `Profile`, no en el alta.
     about: String,
     language: String,
     timezone: String,
     theme: String,
-    /// Roles asignables (excluye "anonymous" y "authenticated"); si no hay ninguno, no se muestra.
+    /// Roles asignables (excluye «anonymous» y «authenticated»); si no hay ninguno, no se muestra.
     roles: Vec<(i32, String, bool)>,
-    /// Si se ofrece la casilla "administrador"; sólo cuando quien da de alta ya es administrador.
+    /// Si se ofrece la casilla «Administrador»; sólo cuando quien da de alta ya es administrador.
     allow_admin_field: bool,
     /// En modo `Profile`, si el nombre de usuario es editable; si no, se muestra de sólo lectura.
     allow_username_field: bool,
@@ -231,7 +231,7 @@ impl Component for UserForm {
             form = form.with_child(ChildOp::AddMany(self.fields().to_vec()));
         }
 
-        // En modo `Edit`, "Guardar" y "Cancelar" se renderizan fuera del formulario, junto al resto
+        // En modo `Edit`, «Guardar» y «Cancelar» se renderizan fuera del formulario, junto al resto
         // de acciones de la pantalla (ver `USER_ADMIN_FORM_ID`).
         let save = Button::save();
         match self.mode() {

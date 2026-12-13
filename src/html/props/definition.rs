@@ -772,7 +772,7 @@ impl Props {
         }
     }
 
-    // Añade o sustituye una declaración "propiedad: valor". Si la propiedad ya existe, sustituye
+    // Añade o sustituye una declaración `propiedad: valor`. Si la propiedad ya existe, sustituye
     // su valor conservando la posición; si no, la añade al final. Ignora la declaración si la
     // propiedad o el valor quedan vacíos tras recortar espacios. No aplica `normalize_ascii`: ver
     // la documentación de `PropsOp::AddStyle` sobre por qué los valores de estilo no se restringen

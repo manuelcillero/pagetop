@@ -201,7 +201,7 @@ async fn actions_cell(user: &UserListItem, viewer_is_admin: bool, cx: &mut Conte
 }
 
 // Construye la celda de roles: sólo la insignia de administrador si lo es (tiene acceso sin
-// restricciones, así que sus roles no añaden nada), o las insignias de cada rol asignado, o "-" si
+// restricciones, así que sus roles no añaden nada), o las insignias de cada rol asignado, o «-» si
 // no tiene ninguno. Los badges se renderizan aquí mismo (con el `cx` del ciclo de renderizado de
 // `Table`); el resto del marcado se difiere al `Html` que se devuelve, como en las demás celdas.
 async fn roles_cell(user: &UserListItem, cx: &mut Context) -> Html {

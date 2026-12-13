@@ -34,6 +34,6 @@ desarrollado por *Nick Milton*, para implementar la navegación de sus menús co
 
 # Icono
 
-"La Mascota" sonriente es una simpática creación de [Webalys](https://www.iconfinder.com/webalys).
+«La Mascota» sonriente es una simpática creación de [Webalys](https://www.iconfinder.com/webalys).
 Forma parte de su colección [Nasty Icons](https://www.iconfinder.com/iconsets/nasty), disponible en
 [ICONFINDER](https://www.iconfinder.com).
