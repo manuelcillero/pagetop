@@ -178,12 +178,15 @@ cuando lo que escribes depende de lo que lees; las que sólo leen se abren con
 en SQLite, que bloquea toda la base de datos al escribir: la transacción espera su turno en lugar
 de fallar (ver «Transacciones que escriben» en [`db`]).
 
-**Audita los cambios** con el módulo [`db::audit`]: las extensiones que escriben datos (los
-registros de `pagetop-catalog`, los ajustes de `pagetop-admin`, las cuentas y los roles de
+**Audita los cambios** con el módulo [`db::audit`]: las extensiones que escriben datos (como los
+registros de `pagetop-catalog`, los ajustes de `pagetop-admin`, o las cuentas y los roles de
 `pagetop-user`) entregan cada cambio, dentro de su transacción, a los auditores que declara la
 aplicación, que deciden dónde guardar quién cambió qué, cuándo y de qué valor a cuál. Si un auditor
-falla, el cambio se deshace; sin auditores, no se entrega nada. El módulo llega con
-`use pagetop_seaorm::db::*;` y se usa con su prefijo (`audit::Change`, `audit::deliver()`).
+falla, el cambio se deshace; sin auditores, no se entrega nada. La aplicación puede además exigir
+que algunos cambios, como los de un catálogo, se confirmen antes de guardarlos, con su motivo o con
+la firma de quien los hace ([`db::audit::Confirmation`]), y los auditores reciben con ellos lo que
+se confirmó. El módulo llega con `use pagetop_seaorm::db::*;` y se usa con su prefijo
+(`audit::Change`, `audit::deliver()`).
 */
 
 #![doc(

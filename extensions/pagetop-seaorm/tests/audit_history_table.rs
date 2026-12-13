@@ -1,7 +1,7 @@
 // What a secret delivers instead of its value, the names of the actions, and how `HistoryTable`
-// shows the entries of a history: the user, the action, each column with its values, the comment,
-// the labels and values that the owner of the record gives instead of the plain ones, and what
-// users wrote escaped.
+// shows the entries of a history: the user, the action, each column with its values, the notes, the
+// labels and values that the owner of the record gives instead of the plain ones, and what users
+// wrote escaped.
 
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
@@ -39,7 +39,9 @@ fn entry() -> audit::HistoryEntry {
             audit::FieldChange::new("weight", 1, 2),
             audit::FieldChange::new("identities", json!(null), json!({"ldap": "ann", "uid": 7})),
         ])
-        .with_comment("Moved by the river".to_owned())
+        .with_note(Lc::n("Signed by Ann"))
+        .with_note(Lc::none())
+        .with_note(Lc::n("Moved by the river"))
 }
 
 // Each action has its name in every language of the extension.
@@ -73,7 +75,11 @@ async fn the_history_shows_each_entry_with_plain_values() {
     assert!(html.contains("audit-history"), "{html}");
     assert!(html.contains("<td>Ann</td>"), "{html}");
     assert!(html.contains("<td>Modified</td>"), "{html}");
-    assert!(html.contains("<td>-</td><td>Created</td>"), "{html}");
+    // Without columns or notes, there is no empty list either.
+    assert!(
+        html.contains("<td>-</td><td>Created</td><td></td>"),
+        "{html}"
+    );
     assert!(
         html.contains("<li>name: North bed -&gt; River bed</li>"),
         "{html}"
@@ -92,10 +98,29 @@ async fn the_history_shows_each_entry_with_plain_values() {
         html.contains("<li>identities: - -&gt; ldap: ann; uid: 7</li>"),
         "{html}"
     );
-    assert!(html.contains("Moved by the river"), "{html}");
+    // Each note in its own line, in order; without a text there is no note.
+    let notes = "<p class=\"audit-history-note\">Signed by Ann</p>\
+                 <p class=\"audit-history-note\">Moved by the river</p></td>";
+    assert!(html.contains(notes), "{html}");
+    assert_eq!(html.matches("audit-history-note").count(), 2, "{html}");
 }
 
-// What users wrote (values, names, comments) is shown as text, never as markup.
+// The source writes the notes as localized texts, shown in the language of whoever reads them.
+#[pagetop::test]
+async fn notes_are_shown_in_the_language_of_the_page() {
+    Application::prepare(&TestApp).await;
+    let entry = audit::HistoryEntry::new(Utc::now(), audit::AuditAction::Update)
+        .with_note(audit::AuditAction::Import.label());
+    for (language, note) in [("en-US", "Imported"), ("es-ES", "Importación")] {
+        let mut cx = Context::default().with_langid(&Locale::resolve(language));
+        let mut table = audit::HistoryTable::new().with_entries(vec![entry.clone()]);
+        let html = table.render(&mut cx).await.into_string();
+        let note = format!("<p class=\"audit-history-note\">{note}</p>");
+        assert!(html.contains(&note), "{note}: {html}");
+    }
+}
+
+// What users wrote (values, names, notes) is shown as text, never as markup.
 #[pagetop::test]
 async fn the_history_escapes_what_users_wrote() {
     Application::prepare(&TestApp).await;
@@ -105,7 +130,7 @@ async fn the_history_escapes_what_users_wrote() {
             audit::FieldChange::new("<i>name</i>", "<em>old</em>", "<script>x()</script>"),
             audit::FieldChange::new("tags", json!(null), json!(["<u>a</u>"])),
         ])
-        .with_comment("<s>why</s>".to_owned());
+        .with_note(Lc::n("<s>why</s>"));
     let mut table = audit::HistoryTable::new().with_entries(vec![entry]);
 
     let html = table.render(&mut Context::default()).await.into_string();

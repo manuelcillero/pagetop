@@ -11,18 +11,21 @@ use crate::LOCALES_SEAORM;
 type FnColumnLabel = Arc<dyn Fn(&str) -> Lc + Send + Sync>;
 type FnValue = Arc<dyn Fn(&str, &Json, &Context) -> Option<Lc> + Send + Sync>;
 
-/// Tabla con el historial de un registro: cuándo, quién, qué le pasó y qué columnas cambiaron, con
-/// sus valores anterior y nuevo.
+/// Tabla con el historial de los cambios de un registro.
 ///
 /// Pinta las entradas que da la fuente del historial ([`HistorySource::history()`]) en el orden en
-/// que llegan. Por defecto, cada columna se muestra con su nombre, y cada valor como texto: `-` si
-/// no lo hay, «Sí» o «No», los elementos de una lista separados por comas, las claves de un objeto
-/// con sus valores y un secreto como oculto (ver [`FieldChange::redacted()`]). La extensión dueña
-/// del registro puede nombrar sus columnas con [`with_column_label()`](Self::with_column_label) y
+/// que llegan: de cada una, cuándo fue, quién la hizo, qué le pasó al registro y qué columnas
+/// cambiaron, con sus valores anterior y nuevo, y sus notas.
+///
+/// Por defecto, cada columna se muestra con su nombre, y cada valor como texto: `-` si no lo hay,
+/// «Sí» o «No», los elementos de una lista separados por comas, las claves de un objeto con sus
+/// valores y un secreto como oculto (ver [`FieldChange::redacted()`]). La extensión dueña del
+/// registro puede nombrar sus columnas con [`with_column_label()`](Self::with_column_label) y
 /// mostrar sus valores a su manera con [`with_value()`](Self::with_value).
 ///
-/// Los valores, los nombres de quien hizo cada cambio y los comentarios se escapan: lo que escribió
-/// un usuario nunca se pinta como marcado.
+/// Los valores y los nombres de quien hizo cada cambio se escapan: lo que escribió un usuario nunca
+/// se pinta como marcado. En las notas depende de cómo las redacte la fuente (ver
+/// [`HistoryEntry::with_note()`]).
 ///
 /// [`HistorySource::history()`]: super::HistorySource::history
 /// [`FieldChange::redacted()`]: super::FieldChange::redacted
@@ -83,41 +86,29 @@ impl Component for HistoryTable {
             .with_empty(t("history-empty"));
         for entry in self.entries() {
             let when = cx.format_datetime(entry.at(), DateFormat::Medium, TimeFormat::Short);
-            let changes: Vec<(Lc, Lc, Lc)> = entry
-                .fields()
-                .iter()
-                .map(|change| {
-                    (
-                        self.column_label_of(change.column()),
-                        self.value_of(change.column(), change.before(), cx),
-                        self.value_of(change.column(), change.after(), cx),
-                    )
-                })
-                .collect();
-            let comment = entry.comment().map(str::to_owned);
-            let changes = Html::with(move |cx| {
-                html! {
-                    @if !changes.is_empty() {
-                        ul class="audit-history-changes" {
-                            @for (label, before, after) in &changes {
-                                li {
-                                    (label.using(cx)) ": " (before.using(cx)) " -> "
-                                    (after.using(cx))
-                                }
+            let changes = html! {
+                @if !entry.fields().is_empty() {
+                    ul class="audit-history-changes" {
+                        @for change in entry.fields() {
+                            li {
+                                (self.column_label_of(change.column()).using(cx)) ": "
+                                (self.value_of(change.column(), change.before(), cx).using(cx))
+                                " -> "
+                                (self.value_of(change.column(), change.after(), cx).using(cx))
                             }
                         }
                     }
-                    @if let Some(comment) = &comment {
-                        p class="audit-history-comment" { (comment) }
-                    }
                 }
-            });
+                @for note in entry.notes() {
+                    p class="audit-history-note" { (note.using(cx)) }
+                }
+            };
             table = table.with_row(
                 table::Row::new()
                     .with_cell(when)
                     .with_cell(entry.user().unwrap_or("-").to_owned())
                     .with_cell(entry.action().label())
-                    .with_cell(table::Cell::new(changes)),
+                    .with_cell(Html::with(move |_| changes.clone())),
             );
         }
         Ok(table.render(cx).await)
@@ -174,9 +165,11 @@ fn t(key: &'static str) -> Lc {
     Lc::t(key, &LOCALES_SEAORM)
 }
 
-/// Un valor de una columna como texto, tal como lo muestra el historial ([`HistoryTable`]) cuando
-/// la extensión no da el suyo: `-` si no lo hay, sí o no, un secreto como oculto, los elementos de
-/// una lista separados por comas y las claves de un objeto con sus valores.
+/// El valor de una columna como texto, tal como lo muestra [`HistoryTable`].
+///
+/// Es el que se ve en el historial si la extensión no da el suyo: `-` si no lo hay, «Sí» o «No», un
+/// secreto como oculto, los elementos de una lista separados por comas y las claves de un objeto
+/// con sus valores.
 ///
 /// Sirve para mostrar en otra pantalla un valor que también se audita, con el mismo aspecto que en
 /// su historial (p. ej. `["north", "south"]` como «north, south»).

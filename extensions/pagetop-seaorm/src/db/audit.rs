@@ -95,6 +95,14 @@
 //! }
 //! ```
 //!
+//! # Confirmar los cambios
+//!
+//! Los datos más delicados pueden exigir algo más al cambiarlos: un motivo, la firma de quien hace
+//! el cambio... La aplicación lo pide en el propio formulario implementando [`Confirmation`], y la
+//! extensión que escribe los datos entrega los cambios confirmados con [`Confirmed::deliver()`],
+//! que lleva hasta los auditores lo que se confirmó ([`ChangeSet::confirmation_data()`]). En
+//! `pagetop-catalog` se indica en la declaración de cada catálogo.
+//!
 //! # Mostrar el historial
 //!
 //! Quien guarda los cambios no tiene por qué saber leerlos (puede, por ejemplo, enviarlos a otro
@@ -106,10 +114,15 @@ use pagetop::prelude::*;
 
 use serde_json::Value as Json;
 
+use std::any::Any;
 use std::sync::LazyLock;
 
 use crate::LOCALES_SEAORM;
 use crate::db::*;
+
+mod confirmation;
+use confirmation::ConfirmationData;
+pub use confirmation::{Confirmation, Confirmed, PendingChange};
 
 mod history_table;
 pub use history_table::{HistoryTable, display_value};
@@ -307,6 +320,34 @@ pub struct ChangeSet {
     user_id: Option<i32>,
     /// Devuelve los cambios, en el orden en que se hacen.
     changes: Vec<Change>,
+    // Ver `confirmation_data()`.
+    #[getters(skip)]
+    confirmation: Option<ConfirmationData>,
+}
+
+impl ChangeSet {
+    /// Devuelve lo que se confirmó antes de hacer los cambios ([`Confirmed::with_data()`]), si es
+    /// de tipo `T`.
+    ///
+    /// `None` si los cambios no se confirmaron, pero también si se confirmaron sin datos o con los
+    /// de otro tipo: un auditor que espera varios tipos los prueba uno a uno.
+    ///
+    /// # Ejemplo
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// # use pagetop_seaorm::db::*;
+    /// struct Reason(String);
+    ///
+    /// fn reason(set: &audit::ChangeSet) -> Option<&str> {
+    ///     set.confirmation_data::<Reason>().map(|reason| reason.0.as_str())
+    /// }
+    /// ```
+    pub fn confirmation_data<T: Any>(&self) -> Option<&T> {
+        // Sin el tipo, `downcast_ref()` sería el de `AnyCast`, y miraría dentro del `Arc`.
+        let data: &(dyn Any + Send + Sync) = self.confirmation.as_deref()?;
+        data.downcast_ref()
+    }
 }
 
 /// Una entrada del historial de un registro. Ver [`HistorySource`].
@@ -323,21 +364,20 @@ pub struct HistoryEntry {
     action: AuditAction,
     /// Devuelve las columnas que cambiaron.
     fields: Vec<FieldChange>,
-    // Ver `comment()`.
-    #[getters(skip)]
-    comment: Option<String>,
+    /// Devuelve las notas del cambio, en el orden en que se muestran.
+    notes: Vec<Lc>,
 }
 
 #[builder_impl]
 impl HistoryEntry {
-    /// Entrada del cambio `action` hecho en el momento `at`, sin usuario, columnas ni comentario.
+    /// Entrada del cambio `action` hecho en el momento `at`, sin usuario, columnas ni notas.
     pub fn new(at: DateTime<Utc>, action: AuditAction) -> Self {
         HistoryEntry {
             at,
             user: None,
             action,
             fields: Vec::new(),
-            comment: None,
+            notes: Vec::new(),
         }
     }
 
@@ -353,20 +393,23 @@ impl HistoryEntry {
         self
     }
 
-    /// Establece el motivo o comentario del cambio.
-    pub fn with_comment(mut self, comment: impl Into<Option<String>>) -> Self {
-        self.comment = comment.into();
+    /// Añade una nota, que el historial muestra en su propia línea tras las columnas: el motivo del
+    /// cambio, el comentario de quien lo hizo, quién lo firmó... La redacta la fuente del
+    /// historial, y se traduce al idioma de quien lo consulta. Con [`Lc::none()`] no añade nada.
+    ///
+    /// Lo que escribió un usuario va como texto fijo ([`Lc::n()`]) o como argumento de una
+    /// traducción ([`Lc::with_arg()`]): en los dos casos se escapa. Nunca con
+    /// [`Lc::with_markup()`], que lo pintaría como marcado.
+    pub fn with_note(mut self, note: Lc) -> Self {
+        if !note.is_none() {
+            self.notes.push(note);
+        }
         self
     }
 
     /// Devuelve el nombre de quien hizo el cambio, si se conoce.
     pub fn user(&self) -> Option<&str> {
         self.user.as_deref()
-    }
-
-    /// Devuelve el motivo o comentario del cambio, si lo hubo.
-    pub fn comment(&self) -> Option<&str> {
-        self.comment.as_deref()
     }
 }
 
@@ -443,15 +486,25 @@ static AUDITORS: LazyLock<Vec<&'static dyn Auditor>> = LazyLock::new(|| {
 /// de confirmarla. Los auditores reciben los cambios en el orden en que se declaran (antes los de
 /// las acciones de menor peso); si uno falla, devuelve su error sin llamar a los siguientes, y la
 /// transacción no se debe confirmar. Sin cambios no llama a ninguno.
+///
+/// Los cambios que se han confirmado antes de hacerlos se entregan con [`Confirmed::deliver()`].
 pub async fn deliver(
     txn: &DatabaseTransaction,
     user_id: Option<i32>,
     changes: Vec<Change>,
 ) -> Result<(), DbErr> {
-    if changes.is_empty() {
+    let set = ChangeSet {
+        user_id,
+        changes,
+        confirmation: None,
+    };
+    deliver_set(txn, set).await
+}
+
+async fn deliver_set(txn: &DatabaseTransaction, set: ChangeSet) -> Result<(), DbErr> {
+    if set.changes.is_empty() {
         return Ok(());
     }
-    let set = ChangeSet { user_id, changes };
     for auditor in AUDITORS.iter() {
         auditor.audit(txn, &set).await?;
     }
