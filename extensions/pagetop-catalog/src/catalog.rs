@@ -1,8 +1,10 @@
 use pagetop::prelude::*;
+use pagetop_seaorm::db::*;
 
 use crate::LOCALES_CATALOG;
 use crate::group::FieldGroup;
 use crate::record::Record;
+use crate::service::choice_input;
 
 use std::fmt;
 
@@ -99,6 +101,8 @@ pub struct Catalog {
     #[getters(skip)]
     qualifier: Option<(&'static str, FnQualify)>,
     #[getters(skip)]
+    confirmation: Option<Box<dyn audit::Confirmation>>,
+    #[getters(skip)]
     permission_prefix: &'static str,
     #[getters(skip)]
     permissions: Option<(PermissionRef, PermissionRef)>,
@@ -146,6 +150,7 @@ impl Catalog {
             groups: Vec::new(),
             validator: None,
             qualifier: None,
+            confirmation: None,
             permission_prefix: "catalog",
             permissions: None,
             view: CatalogPermission::default(),
@@ -297,6 +302,23 @@ impl Catalog {
         self
     }
 
+    /// Pide confirmar todos los cambios del catálogo antes de guardarlos, p. ej. con su motivo o
+    /// con la firma de quien los hace (ver [`audit::Confirmation`]).
+    ///
+    /// El control de la confirmación va al final del formulario de alta y edición, en lugar de sus
+    /// botones de guardar, y en la vista previa de la importación de un CSV, una sola vez para
+    /// todas sus filas. Desactivar, reactivar y borrar un registro dejan de hacerse desde el
+    /// listado: llevan a una página con el registro y el control.
+    ///
+    /// Los datos se comprueban antes de confirmar el cambio, para no pedirlo dos veces por un error
+    /// que ya se puede ver, y se guarda sólo lo que se ha mostrado: si otra persona cambia
+    /// entretanto el registro (o alguno de los que modificaría el CSV), se vuelve a mostrar para
+    /// confirmarlo de nuevo. Un formulario que no cambia ningún valor no llega a confirmarse.
+    pub fn with_confirmation(mut self, confirmation: impl audit::Confirmation + 'static) -> Self {
+        self.confirmation = Some(Box::new(confirmation));
+        self
+    }
+
     /// Usa permisos propios de la aplicación en lugar de los dos que genera el catálogo: `view`
     /// para consultarlo y `manage` para gestionarlo (pueden ser el mismo). La aplicación los
     /// declara con [`DeclarePermissions`](pagetop::base::action::auth::DeclarePermissions).
@@ -353,6 +375,10 @@ impl Catalog {
 
     pub(crate) fn qualifier(&self) -> Option<(&'static str, FnQualify)> {
         self.qualifier
+    }
+
+    pub(crate) fn confirmation(&self) -> Option<&dyn audit::Confirmation> {
+        self.confirmation.as_deref()
     }
 
     /// La columna propia `column`, si existe.
@@ -566,6 +592,9 @@ impl Field {
     }
 
     /// Ninguno, uno o varios de los valores `options`, cada uno con su etiqueta.
+    ///
+    /// Los valores no pueden estar vacíos ni llevar comas o espacios en los extremos, y tampoco
+    /// distinguirse sólo por las mayúsculas o los espacios.
     pub fn choices(column: &'static str, label: Lc, options: Vec<(&'static str, Lc)>) -> Self {
         // En el CSV van separados por comas y sin espacios en los extremos.
         debug_assert!(
@@ -573,6 +602,17 @@ impl Field {
                 && !value.contains(',')
                 && value.trim() == *value),
             "the values of a multiple choice cannot be empty, contain commas or surrounding spaces"
+        );
+        // En el formulario, cada uno da nombre a su casilla, y los nombres se normalizan: «C» y «c»
+        // serían la misma, y marcar una guardaría las dos.
+        debug_assert!(
+            options.iter().enumerate().all(|(i, (value, _))| {
+                let name = choice_input(column, value);
+                options[..i]
+                    .iter()
+                    .all(|(other, _)| choice_input(column, other) != name)
+            }),
+            "the values of a multiple choice must differ in more than case and spaces"
         );
         Self::new(column, label, FieldKind::Choices(options))
     }

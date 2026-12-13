@@ -49,7 +49,15 @@ confirm-delete = ¿Borrar «{ $name }»? No se puede deshacer.
 title-new = Nuevo registro: { $catalog }
 title-edit = Editar registro: { $catalog }
 title-view = Registro: { $catalog }
+title-deactivate = Desactivar registro: { $catalog }
+title-reactivate = Reactivar registro: { $catalog }
+title-delete = Borrar registro: { $catalog }
 title-history = Historial de { $record }
+
+# En las páginas que confirman una acción sobre un registro, en los catálogos que lo piden.
+help-deactivate = El registro dejará de ofrecerse para los datos nuevos; donde ya se usa, seguirá valiendo.
+help-reactivate = El registro volverá a ofrecerse para los datos nuevos.
+help-delete = El registro se borrará. No se puede deshacer.
 
 # **< Resultados >**********************************************************************************
 done-created = Se ha dado de alta el registro.
@@ -69,6 +77,10 @@ error-duplicate-any = Ya hay otro registro con alguno de estos valores.
 error-not-a-decimal = { $field } debe ser un número.
 error-invalid-characters = { $field } tiene caracteres que no se pueden guardar.
 error-conflict = Otra persona ha cambiado este registro desde que lo abrió. Estos son los valores actuales; vuelva a hacer sus cambios.
+error-conflict-review = Otra persona ha cambiado este registro desde que lo abrió. Revise sus valores actuales antes de continuar.
+error-unchanged = No ha cambiado ningún valor: no hay nada que guardar.
+error-already-active = El registro ya está activo.
+error-already-inactive = El registro ya está inactivo.
 error-lock-conflict = Se estaba guardando otro cambio a la vez. Vuelva a intentarlo.
 error-in-use = El registro está en uso y no se puede borrar. Puede desactivarlo.
 error-required = { $field } es obligatorio.
@@ -120,5 +132,5 @@ import-error-too-large = El archivo es demasiado grande: se pueden importar como
 import-error-unknown-column = Columna desconocida «{ $column }».
 import-error-missing-column = Falta la columna «{ $column }».
 import-error-repeated = El código está repetido en la línea { $line }.
-import-error-changed = Los datos han cambiado desde la previsualización. Vuelva a subir el archivo.
+import-error-changed = Los datos han cambiado desde la previsualización. Revise lo que se hará ahora antes de continuar.
 import-error-line = Línea { $line }: { $error }

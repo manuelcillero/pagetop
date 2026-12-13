@@ -52,6 +52,11 @@ resto:
   valores que tenía). La entidad es la tabla del catálogo; la clave, el `id` del registro; y el
   código, el suyo (o su nombre, si el catálogo no tiene código). Si la aplicación declara también
   una fuente del historial, cada registro muestra el suyo en el panel.
+- **Confirmación de los cambios** ([`Catalog::with_confirmation()`]), en los catálogos que la pidan:
+  antes de guardar se exige algo más, como el motivo del cambio o la firma de quien lo hace, que
+  llega a los auditores con los cambios. Lo que se pide lo decide la aplicación, y aparece en los
+  propios formularios del catálogo y en la importación; desactivar, reactivar y borrar un registro
+  pasan a hacerse desde una página que lo muestra.
 - **Permisos**: uno para consultar el catálogo y otro para gestionarlo, declarados en el catálogo
   de permisos de PageTop (`<prefijo>:view_<catálogo>` y `<prefijo>:manage_<catálogo>`).
 - **Traducciones** del nombre a los idiomas de la aplicación, si el catálogo las admite.
@@ -275,10 +280,30 @@ impl Extension for Catalogs {
 // consultarlo (el de su página); las que lo cambian comprueban además el permiso para gestionarlo.
 fn mount(routes: Routes, catalog: &'static Catalog) -> Routes {
     use handlers::ListQuery;
+    use service::RowAction;
     use web::{Form, Path, Query};
 
     type Fields = Form<HashMap<String, String>>;
     let p = catalog.path();
+    // Desde el listado o, si el catálogo pide confirmar los cambios, desde su propia página.
+    let row_action = |action: RowAction| {
+        if catalog.confirmation().is_some() {
+            web::get(move |r: HttpRequest, Path(id): Path<i32>| {
+                handlers::confirm_get(catalog, r, action, id)
+            })
+            .post(
+                move |r: HttpRequest, Path(id): Path<i32>, Form(f): Fields| {
+                    handlers::confirm_post(catalog, r, action, id, f)
+                },
+            )
+        } else {
+            web::post(
+                move |r: HttpRequest, Path(id): Path<i32>, Query(q): Query<ListQuery>| {
+                    handlers::row_action_post(catalog, r, action, id, q)
+                },
+            )
+        }
+    };
     routes
         .admin_route(
             p,
@@ -302,27 +327,15 @@ fn mount(routes: Routes, catalog: &'static Catalog) -> Routes {
         )
         .admin_route(
             &util::join!(p, "/{id}/deactivate"),
-            web::post(
-                move |r: HttpRequest, Path(id): Path<i32>, Query(q): Query<ListQuery>| {
-                    handlers::status_post(catalog, r, id, q, false)
-                },
-            ),
+            row_action(RowAction::Deactivate),
         )
         .admin_route(
             &util::join!(p, "/{id}/reactivate"),
-            web::post(
-                move |r: HttpRequest, Path(id): Path<i32>, Query(q): Query<ListQuery>| {
-                    handlers::status_post(catalog, r, id, q, true)
-                },
-            ),
+            row_action(RowAction::Reactivate),
         )
         .admin_route(
             &util::join!(p, "/{id}/delete"),
-            web::post(
-                move |r: HttpRequest, Path(id): Path<i32>, Query(q): Query<ListQuery>| {
-                    handlers::delete_post(catalog, r, id, q)
-                },
-            ),
+            row_action(RowAction::Delete),
         )
         .admin_route(
             &util::join!(p, "/export.csv"),

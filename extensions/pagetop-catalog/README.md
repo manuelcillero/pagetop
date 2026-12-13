@@ -50,6 +50,11 @@ panel en la que aparece, el título y sus columnas propias (`Field`). La extensi
   valores que tenía). La entidad es la tabla del catálogo; la clave, el `id` del registro; y el
   código, el suyo (o su nombre, si el catálogo no tiene código). Si la aplicación declara también
   una fuente del historial, cada registro muestra el suyo en el panel.
+- **Confirmación de los cambios** (`Catalog::with_confirmation()`), en los catálogos que la pidan:
+  antes de guardar se exige algo más, como el motivo del cambio o la firma de quien lo hace, que
+  llega a los auditores con los cambios. Lo que se pide lo decide la aplicación, y aparece en los
+  propios formularios del catálogo y en la importación; desactivar, reactivar y borrar un registro
+  pasan a hacerse desde una página que lo muestra.
 - **Permisos**: uno para consultar el catálogo y otro para gestionarlo, declarados en el catálogo
   de permisos de PageTop (`<prefijo>:view_<catálogo>` y `<prefijo>:manage_<catálogo>`).
 - **Traducciones** del nombre a los idiomas de la aplicación, si el catálogo las admite.

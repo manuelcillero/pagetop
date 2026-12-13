@@ -7,6 +7,8 @@ use pagetop_seaorm::db::*;
 use serde_json::Value as Json;
 
 use std::collections::{BTreeMap, HashMap};
+use std::fmt::{self, Write};
+use std::hash::{DefaultHasher, Hasher};
 
 use crate::catalog::{Catalog, FieldKind};
 use crate::declare::{catalog as find_catalog, guard_reasons};
@@ -35,6 +37,12 @@ pub(crate) enum CatalogError {
     LockConflict,
     #[error("record in use")]
     InUse(Vec<Lc>),
+    // Sólo antes de confirmar un cambio: no se pide confirmar lo que no cambia nada.
+    #[error("nothing to change")]
+    Unchanged(Lc),
+    // El control de la confirmación, listo para volver a pintarlo.
+    #[error("change not confirmed")]
+    NotConfirmed(Child),
 }
 
 // Una transacción abortada por un conflicto con otra simultánea (los catálogos jerárquicos bloquean
@@ -63,6 +71,9 @@ impl CatalogError {
             }
             Self::Conflict => t("error-conflict"),
             Self::LockConflict => t("error-lock-conflict"),
+            Self::Unchanged(message) => vec![message.clone()],
+            // El motivo lo muestra el propio control.
+            Self::NotConfirmed(_) => Vec::new(),
         }
     }
 
@@ -90,6 +101,52 @@ impl CatalogError {
         } else {
             err.into()
         }
+    }
+}
+
+// **< Author >*************************************************************************************
+
+// Quién hace un cambio.
+pub(crate) enum Author {
+    // El usuario de la sesión, si hay alguno identificado.
+    Session(Option<i32>),
+    // Quien ha confirmado el cambio, en un catálogo que lo pide.
+    Confirmed(audit::Confirmed),
+}
+
+impl Author {
+    fn user_id(&self) -> Option<i32> {
+        match self {
+            Self::Session(user_id) => *user_id,
+            Self::Confirmed(confirmed) => confirmed.user_id(),
+        }
+    }
+
+    // Respuesta tras guardar el cambio, que lleva a `to`.
+    pub(crate) async fn respond(self, request: &HttpRequest, to: RoutePath) -> Response {
+        match self {
+            Self::Session(_) => Redirect::see_other(to),
+            Self::Confirmed(confirmed) => confirmed.respond(request, to).await,
+        }
+    }
+}
+
+// Entrega los cambios a los auditores. Toda escritura pasa por aquí antes de cerrar su transacción,
+// así que es donde se asegura que un catálogo que pide confirmar los cambios no escribe ninguno sin
+// confirmar, llegue por donde llegue.
+async fn deliver(
+    txn: &DatabaseTransaction,
+    catalog: &Catalog,
+    author: &Author,
+    changes: Vec<audit::Change>,
+) -> Result<(), DbErr> {
+    match author {
+        Author::Confirmed(confirmed) => confirmed.deliver(txn, changes).await,
+        Author::Session(_) if catalog.confirmation().is_some() => Err(DbErr::Custom(format!(
+            "catalog \"{}\" requires its changes to be confirmed",
+            catalog.name()
+        ))),
+        Author::Session(user_id) => audit::deliver(txn, *user_id, changes).await,
     }
 }
 
@@ -430,9 +487,15 @@ async fn find_with(
 
 // **< Entrada del formulario >*********************************************************************
 
+// Un nombre de campo que lleva un valor (un idioma, una opción), tal como lo pintan los componentes
+// de formulario, que lo normalizan (minúsculas, sin espacios). Es el que envía el navegador.
+fn input_name(name: String) -> String {
+    AttrName::new(name).get().unwrap_or_default()
+}
+
 // Nombre del campo del formulario con la traducción del nombre al idioma `langid`.
 pub(crate) fn translation_input(langid: &str) -> String {
-    util::join!("i18n-", langid)
+    input_name(util::join!("i18n-", langid))
 }
 
 // Idiomas a los que se puede traducir el nombre: los de la aplicación salvo el predeterminado, en
@@ -718,7 +781,7 @@ impl Input {
 
 // Nombre de la casilla de la opción `option` de un campo de varias opciones.
 pub(crate) fn choice_input(column: &str, option: &str) -> String {
-    util::join!(column, ":", option)
+    input_name(util::join!(column, ":", option))
 }
 
 // Comprueba los grupos de campos, que pueden normalizar sus valores. Se llama antes de abrir la
@@ -944,6 +1007,19 @@ async fn inactive_references(
     Ok(reasons)
 }
 
+// Los motivos por los que el registro con los valores `values` no puede reactivarse: su registro
+// superior o alguna de sus referencias está inactivo.
+async fn reactivation_reasons(
+    db: &impl ConnectionTrait,
+    catalog: &Catalog,
+    values: &[FieldValue],
+) -> Result<Vec<Lc>, CatalogError> {
+    let parent = inactive_parent(db, catalog, values).await?;
+    let mut reasons: Vec<Lc> = parent.into_iter().collect();
+    reasons.extend(inactive_references(db, catalog, values).await?);
+    Ok(reasons)
+}
+
 // Cuántos registros cuelgan directamente de `id` (sólo los activos, con `active_only`).
 async fn count_children(
     db: &impl ConnectionTrait,
@@ -1086,6 +1162,94 @@ fn record_change(
     audit::Change::new(catalog.table(), id.to_string(), action)
         .with_code(if catalog.has_code() { code } else { name }.to_owned())
         .with_fields(fields)
+}
+
+// **< Comprobaciones antes de confirmar >**********************************************************
+
+// Comprueba un alta o, con `target` (el `id` y la versión con la que se leyó), una modificación,
+// sin escribir nada. Se llama antes de pedir que se confirme el cambio, para no pedirlo por algo
+// que no se podrá guardar; la escritura lo vuelve a comprobar todo, en su transacción.
+pub(crate) async fn check(
+    catalog: &Catalog,
+    input: &Input,
+    target: Option<(i32, i32)>,
+) -> Result<(), CatalogError> {
+    let mut input = input.clone();
+    let current = match target {
+        Some((id, row_version)) => {
+            let current = find(catalog, id).await?;
+            if current.row_version() != row_version {
+                return Err(CatalogError::Conflict);
+            }
+            input.code = current.code().to_owned();
+            Some(current)
+        }
+        None => None,
+    };
+    check_groups(catalog, &mut input, current.as_ref()).await?;
+    if let Some(current) = &current
+        && diff(catalog, Some(&Input::from_record(current)), &input).is_empty()
+    {
+        return Err(CatalogError::Unchanged(Lc::t(
+            "error-unchanged",
+            &LOCALES_CATALOG,
+        )));
+    }
+    validate(dbconn(), catalog, &input, current.as_ref()).await
+}
+
+// Acción sobre un registro del listado.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RowAction {
+    Deactivate,
+    Reactivate,
+    Delete,
+}
+
+impl RowAction {
+    pub(crate) const fn audit_action(&self) -> audit::AuditAction {
+        match self {
+            Self::Deactivate => audit::AuditAction::Deactivate,
+            Self::Reactivate => audit::AuditAction::Reactivate,
+            Self::Delete => audit::AuditAction::Delete,
+        }
+    }
+
+    // Último tramo de su ruta.
+    pub(crate) const fn as_str(&self) -> &'static str {
+        self.audit_action().as_str()
+    }
+}
+
+// Como `check()`, para una acción sobre el registro `id`, que devuelve. Con `row_version`, exige
+// que siga en esa versión.
+pub(crate) async fn check_row_action(
+    catalog: &Catalog,
+    action: RowAction,
+    id: i32,
+    row_version: Option<i32>,
+) -> Result<Record, CatalogError> {
+    let record = find(catalog, id).await?;
+    let done = match action {
+        RowAction::Deactivate if !record.is_active() => Some("error-already-inactive"),
+        RowAction::Reactivate if record.is_active() => Some("error-already-active"),
+        _ => None,
+    };
+    if let Some(key) = done {
+        return Err(CatalogError::Unchanged(Lc::t(key, &LOCALES_CATALOG)));
+    }
+    if row_version.is_some_and(|version| version != record.row_version()) {
+        return Err(CatalogError::Conflict);
+    }
+    let reasons = match action {
+        RowAction::Deactivate | RowAction::Delete => guard_reasons(catalog, id).await?,
+        RowAction::Reactivate => reactivation_reasons(dbconn(), catalog, record.values()).await?,
+    };
+    if reasons.is_empty() {
+        Ok(record)
+    } else {
+        Err(CatalogError::InUse(reasons))
+    }
 }
 
 // **< Escritura >**********************************************************************************
@@ -1297,20 +1461,20 @@ async fn update_in(
 pub(crate) async fn create(
     catalog: &Catalog,
     input: &Input,
-    user_id: Option<i32>,
+    author: &Author,
 ) -> Result<i32, CatalogError> {
     let mut input = input.clone();
     check_groups(catalog, &mut input, None).await?;
     let txn = begin_write().await?;
     validate(&txn, catalog, &input, None).await?;
-    let (id, change) = match insert_in(&txn, catalog, &input, true, user_id).await {
+    let (id, change) = match insert_in(&txn, catalog, &input, true, author.user_id()).await {
         Err(err @ CatalogError::Duplicate(_)) => {
             drop(txn);
             return Err(precise_duplicate(catalog, &input, None, err).await);
         }
         result => result?,
     };
-    audit::deliver(&txn, user_id, vec![change]).await?;
+    deliver(&txn, catalog, author, vec![change]).await?;
     txn.commit().await?;
     Ok(id)
 }
@@ -1322,7 +1486,7 @@ pub(crate) async fn update(
     id: i32,
     row_version: i32,
     input: &Input,
-    user_id: Option<i32>,
+    author: &Author,
 ) -> Result<(), CatalogError> {
     let mut input = input.clone();
     // Los grupos, fuera de la transacción (ver `check_groups()`), con los valores de la versión que
@@ -1341,6 +1505,7 @@ pub(crate) async fn update(
     }
     input.code = current.code().to_owned();
     validate(&txn, catalog, &input, Some(&current)).await?;
+    let user_id = author.user_id();
     let change = match update_in(&txn, catalog, &current, &input, None, user_id).await {
         Err(err @ CatalogError::Duplicate(_)) => {
             drop(txn);
@@ -1349,19 +1514,36 @@ pub(crate) async fn update(
         result => result?,
     };
     if let Some(change) = change {
-        audit::deliver(&txn, user_id, vec![change]).await?;
+        deliver(&txn, catalog, author, vec![change]).await?;
         txn.commit().await?;
     }
     Ok(())
 }
 
+// Aplica `action` al registro `id` (ver `set_active()` y `delete()`). Con `row_version`, sólo si
+// sigue en esa versión, la que ha visto quien ha confirmado el cambio.
+pub(crate) async fn apply_row_action(
+    catalog: &Catalog,
+    action: RowAction,
+    id: i32,
+    row_version: Option<i32>,
+    author: &Author,
+) -> Result<(), CatalogError> {
+    match action {
+        RowAction::Deactivate => set_active(catalog, id, row_version, false, author).await,
+        RowAction::Reactivate => set_active(catalog, id, row_version, true, author).await,
+        RowAction::Delete => delete(catalog, id, row_version, author).await,
+    }
+}
+
 // Desactiva o reactiva el registro `id`. Desactivarlo exige que ninguna salvaguarda lo impida, y
 // reactivarlo, que sus referencias y su registro superior estén activos.
-pub(crate) async fn set_active(
+async fn set_active(
     catalog: &Catalog,
     id: i32,
+    row_version: Option<i32>,
     active: bool,
-    user_id: Option<i32>,
+    author: &Author,
 ) -> Result<(), CatalogError> {
     if !active {
         let reasons = guard_reasons(catalog, id).await?;
@@ -1371,16 +1553,17 @@ pub(crate) async fn set_active(
     }
     let txn = begin_write().await?;
     let hierarchical = catalog.parent().is_some();
-    let current = find_with(&txn, catalog, id, hierarchical).await?;
+    // Bloqueado también si se exige una versión: sigue siendo la misma hasta la escritura.
+    let lock = hierarchical || row_version.is_some();
+    let current = find_with(&txn, catalog, id, lock).await?;
+    if row_version.is_some_and(|version| version != current.row_version()) {
+        return Err(CatalogError::Conflict);
+    }
     if current.is_active() == active {
         return Ok(());
     }
     if active {
-        let mut reasons: Vec<Lc> = inactive_parent(&txn, catalog, current.values())
-            .await?
-            .into_iter()
-            .collect();
-        reasons.extend(inactive_references(&txn, catalog, current.values()).await?);
+        let reasons = reactivation_reasons(&txn, catalog, current.values()).await?;
         if !reasons.is_empty() {
             return Err(CatalogError::InUse(reasons));
         }
@@ -1399,7 +1582,7 @@ pub(crate) async fn set_active(
     stmt.table(col(catalog.table()))
         .value(col(IS_ACTIVE), active)
         .value(col(UPDATED_AT), now())
-        .value(col(UPDATED_BY), user_id)
+        .value(col(UPDATED_BY), author.user_id())
         .value(col(ROW_VERSION), query::Expr::col(col(ROW_VERSION)).add(1))
         .and_where(query::Expr::col(col(ID)).eq(id))
         .and_where(query::Expr::col(col(IS_ACTIVE)).eq(!active));
@@ -1421,17 +1604,18 @@ pub(crate) async fn set_active(
         },
         vec![audit::FieldChange::new(IS_ACTIVE, !active, active)],
     );
-    audit::deliver(&txn, user_id, vec![change]).await?;
+    deliver(&txn, catalog, author, vec![change]).await?;
     txn.commit().await?;
     Ok(())
 }
 
 // Borra el registro `id` si ninguna salvaguarda lo impide y nadie lo referencia (lo garantizan las
 // claves foráneas).
-pub(crate) async fn delete(
+async fn delete(
     catalog: &Catalog,
     id: i32,
-    user_id: Option<i32>,
+    row_version: Option<i32>,
+    author: &Author,
 ) -> Result<(), CatalogError> {
     let reasons = guard_reasons(catalog, id).await?;
     if !reasons.is_empty() {
@@ -1441,6 +1625,9 @@ pub(crate) async fn delete(
     // Bloqueado: una edición simultánea espera al borrado (y después no encuentra el registro), así
     // que lo que se entrega a los auditores es lo último que tenía.
     let current = find_locked(&txn, catalog, id).await?;
+    if row_version.is_some_and(|version| version != current.row_version()) {
+        return Err(CatalogError::Conflict);
+    }
     let mut stmt = query::Query::delete();
     stmt.from_table(col(catalog.table()))
         .and_where(query::Expr::col(col(ID)).eq(id));
@@ -1473,7 +1660,7 @@ pub(crate) async fn delete(
         audit::AuditAction::Delete,
         fields,
     );
-    audit::deliver(&txn, user_id, vec![change]).await?;
+    deliver(&txn, catalog, author, vec![change]).await?;
     txn.commit().await?;
     Ok(())
 }
@@ -1632,6 +1819,31 @@ impl ImportPlan {
 
     pub(crate) fn count(&self, f: impl Fn(&RowOutcome) -> bool) -> usize {
         self.rows.iter().filter(|r| f(&r.outcome)).count()
+    }
+
+    // Si todas las filas son válidas y alguna cambia algo.
+    pub(crate) fn is_importable(&self) -> bool {
+        self.is_valid() && !self.steps.is_empty()
+    }
+
+    // Huella de lo que se va a escribir, con los registros que se modifican tal como están (sus
+    // valores y su versión). La vista previa la envía con el CSV para que, al confirmar la
+    // importación, se sepa si lo que se haría ahora es lo que se mostró. No protege de nada: quien
+    // envía la petición es quien confirma.
+    pub(crate) fn fingerprint(&self) -> String {
+        struct HashWriter(DefaultHasher);
+
+        impl fmt::Write for HashWriter {
+            fn write_str(&mut self, s: &str) -> fmt::Result {
+                self.0.write(s.as_bytes());
+                Ok(())
+            }
+        }
+
+        let mut writer = HashWriter(DefaultHasher::new());
+        // `HashWriter` nunca falla.
+        let _ = write!(writer, "{:?}", self.steps);
+        format!("{:016x}", writer.0.finish())
     }
 }
 
@@ -1953,23 +2165,19 @@ async fn tree_errors_in_import(
     }))
 }
 
-// Importa `text` en una sola transacción, todo o nada: vuelve a preparar la importación (los datos
-// pueden haber cambiado desde que se previsualizó) y, si alguna fila no es válida, no escribe nada.
-// Devuelve las altas y las modificaciones.
+// Escribe la importación `plan` en una sola transacción, todo o nada: si alguna fila no es válida o
+// algún registro ha cambiado desde que se preparó, no escribe nada. Se prepara de nuevo con cada
+// petición, también al confirmarla, porque los datos pueden haber cambiado desde que se
+// previsualizó. Devuelve las altas y las modificaciones.
 pub(crate) async fn import(
     catalog: &Catalog,
-    text: &str,
-    user_id: Option<i32>,
-    cx: &Context,
+    plan: &ImportPlan,
+    author: &Author,
 ) -> Result<(usize, usize), CatalogError> {
-    let plan = plan_import(catalog, text, cx).await?;
     if !plan.is_valid() {
-        let mut messages = plan.errors.clone();
-        if messages.is_empty() {
-            messages.push(Lc::t("import-error-changed", &LOCALES_CATALOG));
-        }
-        return Err(CatalogError::Invalid(messages));
+        return Err(CatalogError::Conflict);
     }
+    let user_id = author.user_id();
     let txn = begin_write().await?;
     let mut changes = Vec::new();
     let (mut created, mut updated) = (0, 0);
@@ -1995,7 +2203,50 @@ pub(crate) async fn import(
     for change in &mut changes {
         change.alter_action(audit::AuditAction::Import);
     }
-    audit::deliver(&txn, user_id, changes).await?;
+    deliver(&txn, catalog, author, changes).await?;
     txn.commit().await?;
     Ok((created, updated))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct AskNothing;
+
+    #[async_trait]
+    impl audit::Confirmation for AskNothing {
+        fn control(&self, _: &audit::PendingChange, _: &HashMap<String, String>) -> Child {
+            Child::default()
+        }
+
+        async fn confirm(
+            &self,
+            _: &HttpRequest,
+            _: &audit::PendingChange,
+            _: &HashMap<String, String>,
+        ) -> Result<audit::Confirmed, Child> {
+            Ok(audit::Confirmed::new(None))
+        }
+    }
+
+    // No page writes without a confirmation, so only a mistake in a new one would get here.
+    #[pagetop::test]
+    async fn a_catalog_with_a_confirmation_delivers_nothing_unconfirmed() {
+        let db = sea_orm::Database::connect("sqlite::memory:").await.unwrap();
+        let txn = db.begin().await.unwrap();
+        let confirmed = Author::Confirmed(audit::Confirmed::new(None));
+
+        let free = Catalog::new("free", "tests", Lc::n("Free"));
+        for author in [&Author::Session(Some(1)), &confirmed] {
+            assert!(deliver(&txn, &free, author, Vec::new()).await.is_ok());
+        }
+        let rules = Catalog::new("rules", "tests", Lc::n("Rules")).with_confirmation(AskNothing);
+        assert!(deliver(&txn, &rules, &confirmed, Vec::new()).await.is_ok());
+        let err = deliver(&txn, &rules, &Author::Session(Some(1)), Vec::new()).await;
+        assert_eq!(
+            err.unwrap_err().to_string(),
+            "Custom Error: catalog \"rules\" requires its changes to be confirmed"
+        );
+    }
 }

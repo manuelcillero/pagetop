@@ -49,7 +49,15 @@ confirm-delete = Delete "{ $name }"? This cannot be undone.
 title-new = New record: { $catalog }
 title-edit = Edit record: { $catalog }
 title-view = Record: { $catalog }
+title-deactivate = Deactivate record: { $catalog }
+title-reactivate = Reactivate record: { $catalog }
+title-delete = Delete record: { $catalog }
 title-history = History of { $record }
+
+# In the pages that confirm an action on a record, in the catalogs that ask for it.
+help-deactivate = The record will no longer be offered for new data; where it is already used, it stays valid.
+help-reactivate = The record will be offered for new data again.
+help-delete = The record will be deleted. This cannot be undone.
 
 # **< Results >*************************************************************************************
 done-created = The record has been created.
@@ -69,6 +77,10 @@ error-duplicate-any = Another record already has some of these values.
 error-not-a-decimal = { $field } must be a number.
 error-invalid-characters = { $field } has characters that cannot be stored.
 error-conflict = Someone else has changed this record since you opened it. These are the current values; make your changes again.
+error-conflict-review = Someone else has changed this record since you opened it. Review its current values before continuing.
+error-unchanged = No value has changed: there is nothing to save.
+error-already-active = The record is already active.
+error-already-inactive = The record is already inactive.
 error-lock-conflict = Another change was being saved at the same time. Try again.
 error-in-use = The record is in use and cannot be deleted. You can deactivate it instead.
 error-required = { $field } is required.
@@ -120,5 +132,5 @@ import-error-too-large = The file is too large: at most { $max } can be imported
 import-error-unknown-column = Unknown column "{ $column }".
 import-error-missing-column = Missing column "{ $column }".
 import-error-repeated = The code is repeated in line { $line }.
-import-error-changed = The data have changed since the preview. Upload the file again.
+import-error-changed = The data have changed since the preview. Review what will be done now before continuing.
 import-error-line = Line { $line }: { $error }

@@ -17,8 +17,8 @@ use crate::declare::catalog as find_catalog;
 use crate::record::{FieldValue, Record};
 use crate::schema::{CODE, NAME, NAME_MAX_LEN, WEIGHT};
 use crate::service::{
-    self, CatalogError, Input, ListParams, SortField, StatusFilter, column_label,
-    translation_input, translation_languages,
+    self, Author, CatalogError, Input, ListParams, RowAction, SortField, StatusFilter,
+    column_label, translation_input, translation_languages,
 };
 use crate::{LOCALES_CATALOG, config};
 
@@ -52,6 +52,48 @@ fn user_id(request: &HttpRequest) -> Option<i32> {
 fn internal_error(request: &HttpRequest, err: impl std::fmt::Display) -> ErrorPage {
     trace::error!("Catalog page failed: {err}");
     ErrorPage::InternalError(request.clone())
+}
+
+// **< Confirmación de los cambios >****************************************************************
+
+// Valores enviados con un formulario, por su nombre.
+type Values = HashMap<String, String>;
+
+fn pending_change(catalog: &'static Catalog, action: audit::AuditAction) -> audit::PendingChange {
+    audit::PendingChange::new(action, catalog.manage_permission())
+}
+
+// Quién hace el cambio `action`: el usuario de la sesión o, si el catálogo pide confirmarlo, quien
+// lo confirma con los valores enviados. Se llama con los datos ya comprobados y antes de escribir.
+async fn author(
+    catalog: &'static Catalog,
+    request: &HttpRequest,
+    action: audit::AuditAction,
+    values: &Values,
+) -> Result<Author, CatalogError> {
+    let Some(confirmation) = catalog.confirmation() else {
+        return Ok(Author::Session(user_id(request)));
+    };
+    confirmation
+        .confirm(request, &pending_change(catalog, action), values)
+        .await
+        .map(Author::Confirmed)
+        .map_err(CatalogError::NotConfirmed)
+}
+
+// El control con el que se confirma el cambio `action`, si el catálogo lo pide: el que trae `err`,
+// si no se ha podido confirmar, o uno con los valores enviados.
+fn confirmation_control(
+    catalog: &'static Catalog,
+    action: audit::AuditAction,
+    values: &Values,
+    err: Option<&CatalogError>,
+) -> Option<Child> {
+    let confirmation = catalog.confirmation()?;
+    Some(match err {
+        Some(CatalogError::NotConfirmed(control)) => control.clone(),
+        _ => confirmation.control(&pending_change(catalog, action), values),
+    })
 }
 
 // **< Listado >************************************************************************************
@@ -486,7 +528,8 @@ async fn list_view(
 }
 
 // Botones de una fila: editar (o ver, sin permiso para gestionar), desactivar o reactivar y
-// borrar. Las dos últimas se envían con HTMX y devuelven el listado actualizado, con su estado.
+// borrar. Los dos últimos se envían con HTMX y devuelven el listado actualizado, con su estado; en
+// un catálogo que pide confirmar los cambios, son enlaces a la página que los confirma.
 async fn row_actions(
     catalog: &Catalog,
     cx: &mut Context,
@@ -510,33 +553,35 @@ async fn row_actions(
             .with_size(button::Size::Small)
             .with_hidden_label(hidden.clone()),
     );
-    let action_route = |action: &str| {
-        with_state(
-            cx.route(record_path(catalog, record.id(), action)),
-            state,
-            true,
-        )
-        .to_string()
-    };
     let (status_action, status_label) = if record.is_active() {
-        ("deactivate", "btn-deactivate")
+        (RowAction::Deactivate, "btn-deactivate")
     } else {
-        ("reactivate", "btn-reactivate")
+        (RowAction::Reactivate, "btn-reactivate")
     };
+    let status = Button::plain(t(status_label))
+        .with_style(button::Style::Outline(Intent::Neutral))
+        .with_size(button::Size::Small)
+        .with_hidden_label(hidden.clone());
+    let delete = Button::delete()
+        .with_size(button::Size::Small)
+        .with_hidden_label(hidden);
+    let route = |action: RowAction| cx.route(record_path(catalog, record.id(), action.as_str()));
+
+    if catalog.confirmation().is_some() {
+        return buttons
+            .with_child(status.with_href(route(status_action)))
+            .with_child(delete.with_href(route(RowAction::Delete)));
+    }
+    let post = |action| with_state(route(action), state, true).to_string();
     buttons = buttons.with_child(
-        Button::plain(t(status_label))
-            .with_style(button::Style::Outline(Intent::Neutral))
-            .with_size(button::Size::Small)
-            .with_hidden_label(hidden.clone())
-            .with_prop(PropsOp::set(hx::POST, action_route(status_action)))
+        status
+            .with_prop(PropsOp::set(hx::POST, post(status_action)))
             .with_prop(PropsOp::set(hx::TARGET, LIST_TARGET))
             .with_prop(PropsOp::set(hx::SWAP, hx::swap::OUTER_HTML)),
     );
     buttons.with_child(hx_confirm::confirm_delete(
-        Button::delete()
-            .with_size(button::Size::Small)
-            .with_hidden_label(hidden)
-            .with_prop(PropsOp::set(hx::POST, action_route("delete")))
+        delete
+            .with_prop(PropsOp::set(hx::POST, post(RowAction::Delete)))
             .with_prop(PropsOp::set(hx::TARGET, LIST_TARGET))
             .with_prop(PropsOp::set(hx::SWAP, hx::swap::OUTER_HTML_SCROLL_TOP)),
         t("confirm-delete").with_arg("name", name),
@@ -568,17 +613,18 @@ async fn list_response(
     let list = list_view(catalog, page.context_mut(), params)
         .await
         .map_err(|e| internal_error(&request, e))?;
-    Ok(page
+    let mut page = page
         .with_child(
             filter(catalog, params, &Context::admin(request.clone()))
                 .await
                 .map_err(|e| internal_error(&request, e))?,
         )
-        .with_child(list)
-        .with_child(hx_confirm::dialog_delete())
-        .render()
-        .await?
-        .into_response())
+        .with_child(list);
+    // Si el catálogo pide confirmar los cambios, se borra desde otra página (ver `row_actions()`).
+    if catalog.confirmation().is_none() {
+        page = page.with_child(hx_confirm::dialog_delete());
+    }
+    Ok(page.render().await?.into_response())
 }
 
 /// GET {catálogo} - Listado del catálogo.
@@ -597,10 +643,10 @@ async fn row_action_response(
     request: HttpRequest,
     query: ListQuery,
     result: Result<(), CatalogError>,
-    done: &'static str,
+    done: Lc,
 ) -> Result<Response, ErrorPage> {
     let messages = match &result {
-        Ok(()) => vec![(MessageLevel::Info, t(done))],
+        Ok(()) => vec![(MessageLevel::Info, done)],
         Err(CatalogError::Db(err)) => return Err(internal_error(&request, err)),
         Err(CatalogError::NotFound) if !request.is_htmx() => {
             return Err(ErrorPage::NotFound(request));
@@ -623,34 +669,28 @@ async fn row_action_response(
     Ok(response)
 }
 
-/// POST {catálogo}/{id}/deactivate y {catálogo}/{id}/reactivate.
-pub(crate) async fn status_post(
-    catalog: &'static Catalog,
-    request: HttpRequest,
-    id: i32,
-    query: ListQuery,
-    active: bool,
-) -> Result<Response, ErrorPage> {
-    require_permission(&request, catalog.manage_permission())?;
-    let result = service::set_active(catalog, id, active, user_id(&request)).await;
-    let done = if active {
-        "done-reactivated"
-    } else {
-        "done-deactivated"
-    };
-    row_action_response(catalog, request, query, result, done).await
+// Mensaje tras aplicar una acción sobre un registro.
+fn row_action_done(action: RowAction) -> Lc {
+    t(match action {
+        RowAction::Deactivate => "done-deactivated",
+        RowAction::Reactivate => "done-reactivated",
+        RowAction::Delete => "done-deleted",
+    })
 }
 
-/// POST {catálogo}/{id}/delete - Borra el registro si nadie lo usa.
-pub(crate) async fn delete_post(
+/// POST {catálogo}/{id}/deactivate, {catálogo}/{id}/reactivate y {catálogo}/{id}/delete -
+/// Desactiva, reactiva o borra el registro desde el listado.
+pub(crate) async fn row_action_post(
     catalog: &'static Catalog,
     request: HttpRequest,
+    action: RowAction,
     id: i32,
     query: ListQuery,
 ) -> Result<Response, ErrorPage> {
     require_permission(&request, catalog.manage_permission())?;
-    let result = service::delete(catalog, id, user_id(&request)).await;
-    row_action_response(catalog, request, query, result, "done-deleted").await
+    let author = Author::Session(user_id(&request));
+    let result = service::apply_row_action(catalog, action, id, None, &author).await;
+    row_action_response(catalog, request, query, result, row_action_done(action)).await
 }
 
 // **< Formularios >********************************************************************************
@@ -796,19 +836,45 @@ async fn reference_options(
 
 enum FormMode {
     Create,
-    Edit { id: i32, row_version: i32 },
-    View { id: i32 },
+    Edit {
+        id: i32,
+        row_version: i32,
+    },
+    View {
+        id: i32,
+    },
+    // El registro en sólo lectura, para confirmar una acción sobre él.
+    Confirm {
+        id: i32,
+        row_version: i32,
+        action: RowAction,
+    },
 }
 
+impl FormMode {
+    // El cambio que guarda el formulario, si guarda alguno.
+    fn action(&self) -> Option<audit::AuditAction> {
+        match self {
+            Self::Create => Some(audit::AuditAction::Create),
+            Self::Edit { .. } => Some(audit::AuditAction::Update),
+            Self::View { .. } => None,
+            Self::Confirm { action, .. } => Some(action.audit_action()),
+        }
+    }
+}
+
+// Formulario de un registro con los valores `input`. `values` es todo lo enviado, para la
+// confirmación del cambio, y `err`, el error con el que vuelve.
 async fn form_page(
     catalog: &'static Catalog,
     request: HttpRequest,
     mode: FormMode,
     input: &Input,
-    errors: Vec<Lc>,
+    values: &Values,
+    err: Option<CatalogError>,
 ) -> Result<Response, ErrorPage> {
     let mut page = Page::admin(request.clone());
-    for error in errors {
+    for error in err.iter().flat_map(CatalogError::messages) {
         page.push_message(MessageLevel::Error, error);
     }
     let options = reference_options(catalog, input, page.context())
@@ -829,11 +895,29 @@ async fn form_page(
             true,
             true,
         ),
+        FormMode::Confirm { id, action, .. } => (
+            t(match action {
+                RowAction::Deactivate => "title-deactivate",
+                RowAction::Reactivate => "title-reactivate",
+                RowAction::Delete => "title-delete",
+            }),
+            record_path(catalog, *id, action.as_str()),
+            true,
+            true,
+        ),
     };
     let title = title.with_lc("catalog", catalog.title().clone());
 
+    let help = match &mode {
+        FormMode::Confirm { action, .. } => t(match action {
+            RowAction::Deactivate => "help-deactivate",
+            RowAction::Reactivate => "help-reactivate",
+            RowAction::Delete => "help-delete",
+        }),
+        _ => catalog.form_help().clone(),
+    };
     let mut fields = form::Fieldset::new()
-        .with_help(catalog.form_help().clone())
+        .with_help(help)
         .with_disabled(readonly);
     if catalog.has_code() {
         fields = fields.with_child(
@@ -901,11 +985,18 @@ async fn form_page(
 
     let list = path(catalog, "");
     let mut form = Form::new().with_action(action).with_child(fields);
-    if let FormMode::Edit { row_version, .. } = mode {
+    if let FormMode::Edit { row_version, .. } | FormMode::Confirm { row_version, .. } = mode {
         form = form.with_child(form::Hidden::field("row_version", row_version.to_string()));
     }
+    let control = mode
+        .action()
+        .and_then(|action| confirmation_control(catalog, action, values, err.as_ref()));
     let mut buttons = Flex::buttons();
-    if readonly {
+    if let Some(control) = control {
+        // El control trae sus propios botones de envío.
+        form = form.with_child(control);
+        buttons = buttons.with_child(Button::cancel(list));
+    } else if readonly {
         buttons = buttons.with_child(Button::back(list));
     } else {
         buttons = buttons.with_child(Button::save());
@@ -931,13 +1022,14 @@ async fn form_page(
 }
 
 // Respuesta tras guardar: vuelta al listado o, con «Guardar y nuevo», un formulario de alta vacío.
-fn saved(
+async fn saved(
     catalog: &Catalog,
     request: HttpRequest,
+    author: Author,
     save_and_new: bool,
     done: &'static str,
 ) -> Response {
-    let cx = Context::admin(request);
+    let cx = Context::admin(request.clone());
     let target = if save_and_new {
         path(catalog, "new")
     } else {
@@ -948,8 +1040,9 @@ fn saved(
     } else {
         t(done)
     };
-    Redirect::see_other(cx.route(target))
-        .into_response()
+    author
+        .respond(&request, cx.route(target))
+        .await
         .with_message(&cx, MessageLevel::Info, message)
 }
 
@@ -964,7 +1057,8 @@ pub(crate) async fn new_get(
         request,
         FormMode::Create,
         &Input::empty(catalog),
-        Vec::new(),
+        &Values::new(),
+        None,
     )
     .await
 }
@@ -973,25 +1067,41 @@ pub(crate) async fn new_get(
 pub(crate) async fn new_post(
     catalog: &'static Catalog,
     request: HttpRequest,
-    form: HashMap<String, String>,
+    form: Values,
 ) -> Result<Response, ErrorPage> {
     require_permission(&request, catalog.manage_permission())?;
     let (input, errors) = Input::parse(catalog, &form, true, &Context::admin(request.clone()));
-    let result = if errors.is_empty() {
-        service::create(catalog, &input, user_id(&request))
-            .await
-            .map(|_| ())
-    } else {
-        Err(CatalogError::Invalid(errors))
-    };
-    match result {
-        Ok(()) => {
+    match create(catalog, &request, &form, &input, errors).await {
+        Ok(author) => {
             let save_and_new = form.contains_key("save_and_new");
-            Ok(saved(catalog, request, save_and_new, "done-created"))
+            Ok(saved(catalog, request, author, save_and_new, "done-created").await)
         }
         Err(CatalogError::Db(err)) => Err(internal_error(&request, err)),
-        Err(err) => form_page(catalog, request, FormMode::Create, &input, err.messages()).await,
+        Err(err) => {
+            let mode = FormMode::Create;
+            form_page(catalog, request, mode, &input, &form, Some(err)).await
+        }
     }
+}
+
+// Da de alta el registro, con los errores de leer sus valores en `errors`, y devuelve quién lo
+// hace.
+async fn create(
+    catalog: &'static Catalog,
+    request: &HttpRequest,
+    form: &Values,
+    input: &Input,
+    errors: Vec<Lc>,
+) -> Result<Author, CatalogError> {
+    if !errors.is_empty() {
+        return Err(CatalogError::Invalid(errors));
+    }
+    if catalog.confirmation().is_some() {
+        service::check(catalog, input, None).await?;
+    }
+    let author = author(catalog, request, audit::AuditAction::Create, form).await?;
+    service::create(catalog, input, &author).await?;
+    Ok(author)
 }
 
 /// GET {catálogo}/{id}/edit - Formulario de edición, o de consulta sin permiso para gestionar.
@@ -1013,14 +1123,8 @@ pub(crate) async fn edit_get(
     } else {
         FormMode::View { id }
     };
-    form_page(
-        catalog,
-        request,
-        mode,
-        &Input::from_record(&record),
-        Vec::new(),
-    )
-    .await
+    let input = Input::from_record(&record);
+    form_page(catalog, request, mode, &input, &Values::new(), None).await
 }
 
 /// POST {catálogo}/{id}/edit - Modifica un registro.
@@ -1028,21 +1132,13 @@ pub(crate) async fn edit_post(
     catalog: &'static Catalog,
     request: HttpRequest,
     id: i32,
-    form: HashMap<String, String>,
+    form: Values,
 ) -> Result<Response, ErrorPage> {
     require_permission(&request, catalog.manage_permission())?;
-    let row_version = form
-        .get("row_version")
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(0);
+    let row_version = row_version(&form);
     let (input, errors) = Input::parse(catalog, &form, false, &Context::admin(request.clone()));
-    let result = if errors.is_empty() {
-        service::update(catalog, id, row_version, &input, user_id(&request)).await
-    } else {
-        Err(CatalogError::Invalid(errors))
-    };
-    match result {
-        Ok(()) => Ok(saved(catalog, request, false, "done-updated")),
+    match update(catalog, &request, id, row_version, &form, &input, errors).await {
+        Ok(author) => Ok(saved(catalog, request, author, false, "done-updated").await),
         Err(CatalogError::NotFound) => Err(ErrorPage::NotFound(request)),
         Err(CatalogError::Db(err)) => Err(internal_error(&request, err)),
         // Con otra versión, se muestra la vigente: lo que se había escrito se perdería sin
@@ -1057,21 +1153,140 @@ pub(crate) async fn edit_post(
                 id,
                 row_version: record.row_version(),
             };
-            let messages = CatalogError::Conflict.messages();
-            form_page(
-                catalog,
-                request,
-                mode,
-                &Input::from_record(&record),
-                messages,
-            )
-            .await
+            let input = Input::from_record(&record);
+            let err = Some(CatalogError::Conflict);
+            form_page(catalog, request, mode, &input, &form, err).await
         }
         Err(err) => {
             let mode = FormMode::Edit { id, row_version };
-            form_page(catalog, request, mode, &input, err.messages()).await
+            form_page(catalog, request, mode, &input, &form, Some(err)).await
         }
     }
+}
+
+// Versión del registro que se mostró en el formulario, o 0, que no es la de ninguno, si no llega.
+fn row_version(form: &Values) -> i32 {
+    form.get("row_version")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0)
+}
+
+// Modifica el registro `id`, como `create()` da uno de alta.
+async fn update(
+    catalog: &'static Catalog,
+    request: &HttpRequest,
+    id: i32,
+    row_version: i32,
+    form: &Values,
+    input: &Input,
+    errors: Vec<Lc>,
+) -> Result<Author, CatalogError> {
+    if !errors.is_empty() {
+        return Err(CatalogError::Invalid(errors));
+    }
+    if catalog.confirmation().is_some() {
+        service::check(catalog, input, Some((id, row_version))).await?;
+    }
+    let author = author(catalog, request, audit::AuditAction::Update, form).await?;
+    service::update(catalog, id, row_version, input, &author).await?;
+    Ok(author)
+}
+
+// **< Acciones confirmadas sobre un registro >*****************************************************
+
+// Vuelta al listado, que recupera su estado, con los motivos por los que no se ha hecho nada.
+fn back_to_list(catalog: &Catalog, request: HttpRequest, err: &CatalogError) -> Response {
+    let cx = Context::admin(request);
+    let mut response = Redirect::see_other(cx.route(path(catalog, ""))).into_response();
+    for message in err.messages() {
+        response = response.with_message(&cx, MessageLevel::Error, message);
+    }
+    response
+}
+
+// Página que confirma una acción sobre el registro `id`, tal como está ahora. Si no se puede hacer,
+// no pide confirmarla: vuelve al listado con los motivos.
+async fn confirm_page(
+    catalog: &'static Catalog,
+    request: HttpRequest,
+    action: RowAction,
+    id: i32,
+    values: &Values,
+    err: Option<CatalogError>,
+) -> Result<Response, ErrorPage> {
+    let record = match service::check_row_action(catalog, action, id, None).await {
+        Ok(record) => record,
+        Err(CatalogError::NotFound) => return Err(ErrorPage::NotFound(request)),
+        Err(CatalogError::Db(err)) => return Err(internal_error(&request, err)),
+        Err(err) => return Ok(back_to_list(catalog, request, &err)),
+    };
+    let mode = FormMode::Confirm {
+        id,
+        row_version: record.row_version(),
+        action,
+    };
+    let input = Input::from_record(&record);
+    form_page(catalog, request, mode, &input, values, err).await
+}
+
+/// GET {catálogo}/{id}/deactivate, {catálogo}/{id}/reactivate y {catálogo}/{id}/delete - En un
+/// catálogo que pide confirmar los cambios, el registro en sólo lectura con el control de la
+/// confirmación.
+pub(crate) async fn confirm_get(
+    catalog: &'static Catalog,
+    request: HttpRequest,
+    action: RowAction,
+    id: i32,
+) -> Result<Response, ErrorPage> {
+    require_permission(&request, catalog.manage_permission())?;
+    confirm_page(catalog, request, action, id, &Values::new(), None).await
+}
+
+/// POST {catálogo}/{id}/deactivate, {catálogo}/{id}/reactivate y {catálogo}/{id}/delete - En un
+/// catálogo que pide confirmar los cambios, hace el que confirma la página anterior.
+pub(crate) async fn confirm_post(
+    catalog: &'static Catalog,
+    request: HttpRequest,
+    action: RowAction,
+    id: i32,
+    form: Values,
+) -> Result<Response, ErrorPage> {
+    require_permission(&request, catalog.manage_permission())?;
+    match apply_confirmed(catalog, &request, action, id, &form).await {
+        Ok(author) => {
+            let cx = Context::admin(request.clone());
+            Ok(author
+                .respond(&request, cx.route(path(catalog, "")))
+                .await
+                .with_message(&cx, MessageLevel::Info, row_action_done(action)))
+        }
+        Err(CatalogError::NotFound) => Err(ErrorPage::NotFound(request)),
+        Err(CatalogError::Db(err)) => Err(internal_error(&request, err)),
+        // Con otra versión, se muestra la vigente, para confirmar la acción sobre lo que se ve.
+        Err(CatalogError::Conflict) => {
+            let err = CatalogError::Invalid(vec![t("error-conflict-review")]);
+            confirm_page(catalog, request, action, id, &form, Some(err)).await
+        }
+        Err(err @ (CatalogError::NotConfirmed(_) | CatalogError::LockConflict)) => {
+            confirm_page(catalog, request, action, id, &form, Some(err)).await
+        }
+        Err(err) => Ok(back_to_list(catalog, request, &err)),
+    }
+}
+
+// Aplica la acción sobre el registro `id` si se confirma, y devuelve quién la hace.
+async fn apply_confirmed(
+    catalog: &'static Catalog,
+    request: &HttpRequest,
+    action: RowAction,
+    id: i32,
+    form: &Values,
+) -> Result<Author, CatalogError> {
+    let row_version = Some(row_version(form));
+    service::check_row_action(catalog, action, id, row_version).await?;
+    let author = author(catalog, request, action.audit_action(), form).await?;
+    service::apply_row_action(catalog, action, id, row_version, &author).await?;
+    Ok(author)
 }
 
 // **< Historial >**********************************************************************************
@@ -1276,42 +1491,67 @@ enum CsvField {
     TooLarge(usize),
 }
 
-// Lee el campo `name` de un envío `multipart`. El CSV se lee entero en memoria, así que admite
-// como mucho `[catalog] import_max_size` bytes; los dos pasos de la importación lo envían como
-// `multipart` para que el campo de la confirmación no crezca al codificarlo y quepa igual que el
-// archivo subido. `Err` si el envío no se puede leer.
-async fn read_csv(mut multipart: web::Multipart, name: &str) -> Result<CsvField, ()> {
+// Lo que admiten, entre todos, los nombres y los valores que se envían con el CSV para confirmar la
+// importación, en bytes.
+const MAX_VALUES_SIZE: usize = 64 * 1024;
+
+// Lee de un envío `multipart` el CSV del campo `name` y, con `with_values`, los valores de los
+// demás campos (si no, los ignora). El CSV se lee entero en memoria, así que admite como mucho
+// `[catalog] import_max_size` bytes; los dos pasos de la importación lo envían como `multipart`
+// para que el campo de la confirmación no crezca al codificarlo y quepa igual que el archivo
+// subido. `Err` si el envío no se puede leer, o si los demás campos no son texto o pasan de
+// `MAX_VALUES_SIZE`.
+async fn read_csv(
+    mut multipart: web::Multipart,
+    name: &str,
+    with_values: bool,
+) -> Result<(CsvField, Values), ()> {
     let max = config::SETTINGS.import_max_size;
     let mut bytes = Vec::new();
+    let mut values = Values::new();
+    let mut values_size = 0;
     while let Some(mut field) = multipart.next_field().await.map_err(|_| ())? {
-        if field.name() != Some(name) {
-            continue;
-        }
-        while let Some(chunk) = field.chunk().await.map_err(|_| ())? {
-            if max > 0 && bytes.len() + chunk.len() > max {
-                return Ok(CsvField::TooLarge(max));
+        if field.name() == Some(name) {
+            while let Some(chunk) = field.chunk().await.map_err(|_| ())? {
+                if max > 0 && bytes.len() + chunk.len() > max {
+                    return Ok((CsvField::TooLarge(max), values));
+                }
+                bytes.extend_from_slice(&chunk);
             }
-            bytes.extend_from_slice(&chunk);
+        } else if with_values {
+            let name = field.name().unwrap_or_default().to_owned();
+            values_size += name.len();
+            let mut value = Vec::new();
+            while let Some(chunk) = field.chunk().await.map_err(|_| ())? {
+                values_size += chunk.len();
+                if values_size > MAX_VALUES_SIZE {
+                    return Err(());
+                }
+                value.extend_from_slice(&chunk);
+            }
+            values.insert(name, String::from_utf8(value).map_err(|_| ())?);
         }
     }
-    Ok(match String::from_utf8(bytes) {
+    let csv = match String::from_utf8(bytes) {
         Ok(text) if text.trim().is_empty() => CsvField::Empty,
         Ok(text) => CsvField::Text(text),
         Err(_) => CsvField::NotUtf8,
-    })
+    };
+    Ok((csv, values))
 }
 
-// El texto del CSV o, si no se puede importar, el formulario de importación con el motivo.
+// El texto del CSV con los demás valores enviados o, si no se puede importar, el formulario de
+// importación con el motivo.
 async fn csv_or_page(
     catalog: &'static Catalog,
     request: &HttpRequest,
-    field: Result<CsvField, ()>,
-) -> Result<Result<String, Response>, ErrorPage> {
-    let error = match field {
-        Ok(CsvField::Text(text)) => return Ok(Ok(text)),
-        Ok(CsvField::Empty) => t("import-error-empty"),
-        Ok(CsvField::NotUtf8) => t("import-error-encoding"),
-        Ok(CsvField::TooLarge(max)) => {
+    read: Result<(CsvField, Values), ()>,
+) -> Result<Result<(String, Values), Response>, ErrorPage> {
+    let error = match read {
+        Ok((CsvField::Text(text), values)) => return Ok(Ok((text, values))),
+        Ok((CsvField::Empty, _)) => t("import-error-empty"),
+        Ok((CsvField::NotUtf8, _)) => t("import-error-encoding"),
+        Ok((CsvField::TooLarge(max), _)) => {
             t("import-error-too-large").with_arg("max", util::format_size(max as u64))
         }
         Err(()) => return Err(ErrorPage::BadRequest(request.clone())),
@@ -1328,8 +1568,9 @@ pub(crate) async fn import_post(
     multipart: web::Multipart,
 ) -> Result<Response, ErrorPage> {
     require_permission(&request, catalog.manage_permission())?;
-    let text = match csv_or_page(catalog, &request, read_csv(multipart, "file").await).await? {
-        Ok(text) => text,
+    let read = read_csv(multipart, "file", false).await;
+    let text = match csv_or_page(catalog, &request, read).await? {
+        Ok((text, _)) => text,
         Err(page) => return Ok(page),
     };
     let cx = Context::admin(request.clone());
@@ -1339,21 +1580,28 @@ pub(crate) async fn import_post(
     if !plan.errors.is_empty() {
         return import_page(catalog, request, plan.errors).await;
     }
-    preview_page(catalog, request, &plan, text).await
+    preview_page(catalog, request, &plan, text, &Values::new(), None).await
 }
 
 // Lo que haría cada fila del CSV. Si todas son válidas y alguna cambia algo, el formulario para
 // confirmarlo, con el propio CSV en un campo oculto: la importación no guarda nada en el servidor
-// entre la previsualización y la confirmación.
+// entre la previsualización y la confirmación. En un catálogo que pide confirmar los cambios, lleva
+// además la huella de lo que se muestra y el control de la confirmación, con lo que se hubiera
+// enviado (`values`) y el error con el que vuelve (`err`).
 async fn preview_page(
     catalog: &'static Catalog,
     request: HttpRequest,
     plan: &service::ImportPlan,
     text: String,
+    values: &Values,
+    err: Option<CatalogError>,
 ) -> Result<Response, ErrorPage> {
     use service::RowOutcome;
 
     let mut page = Page::admin(request);
+    for error in err.iter().flat_map(CatalogError::messages) {
+        page.push_message(MessageLevel::Error, error);
+    }
     let created = plan.count(|o| matches!(o, RowOutcome::Create));
     let updated = plan.count(|o| matches!(o, RowOutcome::Update(_)));
     let unchanged = plan.count(|o| matches!(o, RowOutcome::Unchanged));
@@ -1412,9 +1660,11 @@ async fn preview_page(
         );
     }
 
-    let importable = plan.is_valid() && created + updated > 0;
+    let importable = plan.is_importable();
+    let action = audit::AuditAction::Import;
+    let control = confirmation_control(catalog, action, values, err.as_ref());
     let mut buttons = Flex::buttons();
-    if importable {
+    if importable && control.is_none() {
         buttons = buttons.with_child(
             Button::submit(t("btn-import")).with_style(button::Style::Solid(Intent::Primary)),
         );
@@ -1426,18 +1676,24 @@ async fn preview_page(
         .with_title(t("title-import").with_lc("catalog", catalog.title().clone()))
         .with_child(table);
     let mut page = if importable {
-        page.with_child(
-            Form::new()
-                .with_action(path(catalog, "import/confirm"))
-                .with_enctype(form::Enctype::Multipart)
-                .with_child(form::Hidden::field("csv", text))
-                .with_child(buttons),
-        )
+        let mut form = Form::new()
+            .with_action(path(catalog, "import/confirm"))
+            .with_enctype(form::Enctype::Multipart)
+            .with_child(form::Hidden::field("csv", text));
+        if let Some(control) = control {
+            form = form
+                .with_child(form::Hidden::field(PLAN, plan.fingerprint()))
+                .with_child(control);
+        }
+        page.with_child(form.with_child(buttons))
     } else {
         page.with_child(buttons)
     };
     Ok(page.render().await?.into_response())
 }
+
+// Campo oculto con la huella de la importación que se muestra en la vista previa.
+const PLAN: &str = "import_plan";
 
 /// POST {catálogo}/import/confirm - Importa el CSV previsualizado, todo o nada.
 pub(crate) async fn import_confirm_post(
@@ -1446,14 +1702,29 @@ pub(crate) async fn import_confirm_post(
     multipart: web::Multipart,
 ) -> Result<Response, ErrorPage> {
     require_permission(&request, catalog.manage_permission())?;
-    let text = match csv_or_page(catalog, &request, read_csv(multipart, "csv").await).await? {
-        Ok(text) => text,
+    let confirmed = catalog.confirmation().is_some();
+    let read = read_csv(multipart, "csv", confirmed).await;
+    let (text, values) = match csv_or_page(catalog, &request, read).await? {
+        Ok(read) => read,
         Err(page) => return Ok(page),
     };
     let cx = Context::admin(request.clone());
-    match service::import(catalog, &text, user_id(&request), &cx).await {
-        Ok((created, updated)) => Ok(Redirect::see_other(cx.route(path(catalog, "")))
-            .into_response()
+    let plan = service::plan_import(catalog, &text, &cx)
+        .await
+        .map_err(|e| internal_error(&request, e))?;
+    if !plan.errors.is_empty() {
+        return import_page(catalog, request, plan.errors).await;
+    }
+    // Si alguna fila ha dejado de ser válida, o si lo que se confirma ya no es lo que mostraba la
+    // vista previa, se vuelve a mostrar con lo que se haría ahora.
+    let changed = || Some(CatalogError::Invalid(vec![t("import-error-changed")]));
+    if !plan.is_valid() || (confirmed && values.get(PLAN) != Some(&plan.fingerprint())) {
+        return preview_page(catalog, request, &plan, text, &values, changed()).await;
+    }
+    match import(catalog, &request, &plan, &values).await {
+        Ok((author, created, updated)) => Ok(author
+            .respond(&request, cx.route(path(catalog, "")))
+            .await
             .with_message(
                 &cx,
                 MessageLevel::Info,
@@ -1462,11 +1733,28 @@ pub(crate) async fn import_confirm_post(
                     .with_number("updated", updated as u32),
             )),
         Err(CatalogError::Db(err)) => Err(internal_error(&request, err)),
-        // Un registro que ha cambiado o se ha borrado desde la vista previa: no hay valores
-        // actuales que mostrar.
+        Err(err @ (CatalogError::NotConfirmed(_) | CatalogError::LockConflict)) => {
+            preview_page(catalog, request, &plan, text, &values, Some(err)).await
+        }
+        // Un registro ha cambiado o se ha borrado después de preparar la importación.
         Err(CatalogError::Conflict | CatalogError::NotFound) => {
-            import_page(catalog, request, vec![t("import-error-changed")]).await
+            let plan = service::plan_import(catalog, &text, &cx)
+                .await
+                .map_err(|e| internal_error(&request, e))?;
+            preview_page(catalog, request, &plan, text, &values, changed()).await
         }
         Err(err) => import_page(catalog, request, err.messages()).await,
     }
+}
+
+// Importa `plan` si se confirma. Devuelve quién lo hace, las altas y las modificaciones.
+async fn import(
+    catalog: &'static Catalog,
+    request: &HttpRequest,
+    plan: &service::ImportPlan,
+    values: &Values,
+) -> Result<(Author, usize, usize), CatalogError> {
+    let author = author(catalog, request, audit::AuditAction::Import, values).await?;
+    let (created, updated) = service::import(catalog, plan, &author).await?;
+    Ok((author, created, updated))
 }

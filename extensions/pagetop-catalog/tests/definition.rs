@@ -32,3 +32,12 @@ async fn a_range_needs_an_integer() {
 async fn a_decimal_range_needs_a_decimal() {
     let _ = Field::integer("shade", Lc::n("Shade")).with_decimal_range(1.0, 10.0);
 }
+
+// Each option is painted as a checkbox with its value in the name, which is normalized: marking one
+// of these would mark the other too.
+#[pagetop::test]
+#[should_panic(expected = "must differ in more than case and spaces")]
+async fn the_options_of_a_multiple_choice_do_not_share_their_checkbox() {
+    let options = vec![("C", Lc::n("C antigen")), ("c", Lc::n("c antigen"))];
+    let _ = Field::choices("antigens", Lc::n("Antigens"), options);
+}

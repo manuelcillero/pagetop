@@ -258,6 +258,8 @@ fn declare_catalogs(bag: &mut CatalogBag) {
                         ("red", Lc::n("Red")),
                         ("green", Lc::n("Green")),
                         ("blue", Lc::n("Blue")),
+                        // Names of fields are painted in lower case and without spaces.
+                        ("Pale Pink", Lc::n("Pale pink")),
                     ],
                 )
                 .with_in_list(true),
@@ -637,7 +639,7 @@ async fn a_record_is_created_with_its_fields(client: &Client) {
                 ("finish", "gloss"),
                 ("family_id", &warm),
                 ("weight", "5"),
-                ("i18n-es-ES", "Rojo"),
+                ("i18n-es-es", "Rojo"),
                 ("save_and_new", "1"),
             ],
             "manager",
@@ -663,6 +665,54 @@ async fn a_record_is_created_with_its_fields(client: &Client) {
         .get("/admin/tests/colors?lang=es-ES", "manager")
         .await;
     assert!(list.body.contains("Rojo"), "{}", list.body);
+    a_form_sent_as_painted_changes_nothing(client, "/admin/tests/colors", "RED").await;
+}
+
+// The fields of the edit form of `body` as a browser sends them if nothing is touched. The rest of
+// the tests write the names of the fields by hand, so they do not see whether the ones painted are
+// those that the server reads.
+fn painted_fields(body: &str) -> Vec<(String, String)> {
+    let form = body
+        .split("<form")
+        .find(|form| form.contains(r#"name="row_version""#))
+        .and_then(|form| form.split("</form>").next())
+        .unwrap_or_else(|| panic!("no edit form in {body}"));
+    let mut fields = Vec::new();
+    let mut select = String::new();
+    for element in form.split('<').skip(1) {
+        let (tag, text) = element.split_once('>').unwrap_or((element, ""));
+        let attr = |name: &str| {
+            tag.split_once(&format!(r#" {name}=""#))
+                .and_then(|(_, rest)| rest.split('"').next())
+                .map(str::to_owned)
+        };
+        let value = || attr("value").unwrap_or_default();
+        match tag.split_whitespace().next() {
+            Some("input") => {
+                if attr("type").as_deref() != Some("checkbox") || tag.contains(" checked") {
+                    fields.extend(attr("name").map(|name| (name, value())));
+                }
+            }
+            Some("textarea") => fields.extend(attr("name").map(|name| (name, text.to_owned()))),
+            Some("select") => select = attr("name").unwrap_or_default(),
+            Some("option") if tag.contains(" selected") => fields.push((select.clone(), value())),
+            _ => {}
+        }
+    }
+    fields
+}
+
+async fn a_form_sent_as_painted_changes_nothing(client: &Client, list: &str, code: &str) {
+    let edit = format!("{list}/{}/edit", id_of(client, list, code).await);
+    let fields = painted_fields(&client.get(&edit, "manager").await.body);
+    let fields: Vec<(&str, &str)> = fields
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    let before = changes();
+    let reply = client.post(&edit, &fields, "manager").await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(changes(), before, "{fields:?}");
 }
 
 async fn invalid_input_is_reported(client: &Client) {
@@ -1373,6 +1423,14 @@ async fn choices_dates_and_groups_are_stored(client: &Client) {
         scalar("SELECT COUNT(*) FROM units WHERE code = 'U2' AND tags IS NULL").await,
         1
     );
+
+    let csv =
+        "code;name;family_id;tags;valid_to;badge\nPINK;Unit;TEAL;green,Pale Pink;2031-01-15;\n";
+    let reply = client
+        .confirm(&format!("{units}/import/confirm"), csv)
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    a_form_sent_as_painted_changes_nothing(client, units, "PINK").await;
 }
 
 // A single number of a query.
