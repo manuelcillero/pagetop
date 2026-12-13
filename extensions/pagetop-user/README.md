@@ -356,13 +356,14 @@ pone a cero y avisa a quien firma de los que había, por si no son suyos; hasta 
 otra clave, se le avisa también cada vez que inicia sesión. La clave no depende de la contraseña:
 cambiar o restablecer una no cambia la otra.
 
-Con «No soy Ana», firma otra persona, Luis por ejemplo, con su usuario y su contraseña, que cuentan
-como un inicio de sesión: si Luis puede hacer la operación, se guarda con su firma y la sesión pasa
-a ser de Luis; si no, no se guarda nada y la sesión no cambia. La clave también puede pedirse una
-sola vez, para entrar en una pantalla: lo que se hace dentro se atribuye a la sesión, y lo que deba
-firmarse sigue pidiéndola. Y las operaciones más críticas pueden pedir siempre la contraseña, aunque
-haya claves de firma (`signing::Credential::Password`). El módulo `signing` lo explica con ejemplos
-y con los niveles de comprobación que se pueden combinar.
+Con «No soy Ana García», firma otra persona, Luis por ejemplo, con su usuario y su contraseña, que
+cuentan como un inicio de sesión: si Luis puede hacer la operación, se guarda con su firma y la
+sesión pasa a ser de Luis; si no, no se guarda nada y la sesión no cambia. La clave también puede
+pedirse una sola vez, para entrar en una pantalla: lo que se hace dentro se atribuye a la sesión, y
+lo que deba firmarse sigue pidiéndola. Y las operaciones más críticas pueden pedir siempre la
+contraseña, aunque haya claves de firma (`signing::Credential::Password`). Los cambios de un
+catálogo de `pagetop-catalog` también pueden firmarse, en las pantallas que genera esa extensión. El
+módulo `signing` lo explica con ejemplos y con los niveles de comprobación que se pueden combinar.
 
 ## Cookies
 

@@ -21,14 +21,14 @@
 //!   un cambio de contraseña.
 //! - **Su contraseña**, sin ellas.
 //!
-//! Con «No soy Ana», el formulario vuelve con lo escrito y el campo pide el usuario y la contraseña
-//! de quien va a firmar, Luis por ejemplo. Si son correctos y Luis puede hacer la operación, se
-//! guarda con su firma y la sesión pasa a ser de Luis. Si no son correctos, el campo vuelve a
-//! pedirlos; si Luis no puede hacer la operación, vuelve a pedir la firma de Ana. En los dos casos
-//! no se guarda nada y la sesión no cambia. Cuenta como un inicio de sesión, con sus mismos límites
-//! de intentos, y no depende de `switch_user` de `[user.login]`, que activa el cambio de usuario
-//! del menú de la cuenta. Tras pulsar «No soy Ana», «Cancelar» ocupa su lugar y vuelve a pedir la
-//! firma de Ana, sin comprobar ni guardar nada.
+//! Con «No soy Ana García», el formulario vuelve con lo escrito y el campo pide el usuario y la
+//! contraseña de quien va a firmar, Luis por ejemplo. Si son correctos y Luis puede hacer la
+//! operación, se guarda con su firma y la sesión pasa a ser de Luis. Si no son correctos, el campo
+//! vuelve a pedirlos; si Luis no puede hacer la operación, vuelve a pedir la firma de Ana. En los
+//! dos casos no se guarda nada y la sesión no cambia. Cuenta como un inicio de sesión, con sus
+//! mismos límites de intentos, y no depende de `switch_user` de `[user.login]`, que activa el
+//! cambio de usuario del menú de la cuenta. Tras pulsar «No soy Ana García», «Soy Ana García» ocupa
+//! su lugar y vuelve a pedir la firma de Ana, sin comprobar ni guardar nada.
 //!
 //! De la clave de firma se guarda sólo su *hash*, con la cuenta y como el de la contraseña
 //! (Argon2id, con los costes de `[user.password]`; si cambian, se vuelve a calcular la siguiente
@@ -127,6 +127,88 @@
 //!
 //! Varios registros a la vez se firman con una sola confirmación: basta con guardarlos todos con
 //! el mismo `Signer`.
+//!
+//! # Firmar los cambios de un catálogo
+//!
+//! Los formularios de un catálogo de `pagetop-catalog` los pinta la extensión, no la aplicación.
+//! Para que sus cambios se firmen, la aplicación implementa [`audit::Confirmation`], que pide la
+//! firma en esos formularios y la confirma antes de guardar, y la declara en el catálogo con
+//! `Catalog::with_confirmation(SignedChange)`. Quien firma y en calidad de qué lo hace llegan al
+//! auditor con los cambios:
+//!
+//! ```rust,no_run
+//! use pagetop::prelude::*;
+//! use pagetop_seaorm::db::*;
+//! use pagetop_user::prelude::*;
+//! use pagetop_user::signing::{self, SigningError, SigningInput};
+//!
+//! use std::collections::HashMap;
+//!
+//! // Lo que recibe el auditor: `set.confirmation_data::<Signature>()`.
+//! struct Signature {
+//!     signed_by: i32,
+//!     meaning: &'static str,
+//! }
+//!
+//! struct SignedChange;
+//!
+//! fn signing_field(
+//!     change: &audit::PendingChange,
+//!     input: &SigningInput,
+//!     error: Option<SigningError>,
+//! ) -> Child {
+//!     Child::with(
+//!         SigningField::new()
+//!             .with_meaning(Lc::n("author of the change"))
+//!             .with_submit(match change.action() {
+//!                 audit::AuditAction::Delete => Lc::n("Sign and delete"),
+//!                 _ => Lc::none(),
+//!             })
+//!             .with_input(input)
+//!             .with_error(error),
+//!     )
+//! }
+//!
+//! #[async_trait]
+//! impl audit::Confirmation for SignedChange {
+//!     fn control(
+//!         &self,
+//!         change: &audit::PendingChange,
+//!         values: &HashMap<String, String>,
+//!     ) -> Child {
+//!         signing_field(change, &SigningInput::from_values(values), None)
+//!     }
+//!
+//!     async fn confirm(
+//!         &self,
+//!         request: &HttpRequest,
+//!         change: &audit::PendingChange,
+//!         values: &HashMap<String, String>,
+//!     ) -> Result<audit::Confirmed, Child> {
+//!         let input = SigningInput::from_values(values);
+//!         let signer = match signing::confirm(request, &input).await {
+//!             Ok(signer) => signer,
+//!             Err(err) => return Err(signing_field(change, &input, Some(err))),
+//!         };
+//!         if !signer.has_permission(change.permission()) {
+//!             return Err(signing_field(change, &input, Some(signer.not_allowed())));
+//!         }
+//!         let signed_by = signer.user_id();
+//!         Ok(audit::Confirmed::new(signed_by)
+//!             .with_data(Signature {
+//!                 signed_by,
+//!                 meaning: "author",
+//!             })
+//!             .with_response(|request, to| async move { signer.respond(&request, to).await }))
+//!     }
+//! }
+//! ```
+//!
+//! El cambio queda a nombre de quien firma, que tras «No soy ...» no es el usuario de la sesión:
+//! por eso se comprueba su permiso, y por eso responde el `Signer`, que abre su sesión al terminar.
+//! Si el cambio no llega a guardarse, se suelta y la sesión no cambia.
+//!
+//! [`audit::Confirmation`]: pagetop_seaorm::db::audit::Confirmation
 //!
 //! # Entrar en una pantalla
 //!
@@ -264,6 +346,8 @@ use serde::Deserialize;
 use serde_json::Value;
 use thiserror::Error;
 
+use std::collections::HashMap;
+
 use crate::LOCALES_USER;
 use crate::account::Account;
 use crate::auth::NewSession;
@@ -334,7 +418,7 @@ pub struct SigningInput {
     // Botón «No soy ...».
     #[serde(rename = "signing.other")]
     other: Option<String>,
-    // Botón «Cancelar», que tras «No soy ...» vuelve a pedir la firma del usuario de la sesión.
+    // Botón «Soy ...», que tras «No soy ...» vuelve a pedir la firma del usuario de la sesión.
     #[serde(rename = "signing.cancel")]
     cancel: Option<String>,
     // Credenciales de otra persona, tras «No soy ...».
@@ -353,8 +437,28 @@ pub struct SigningInput {
 }
 
 impl SigningInput {
+    /// Lo que ha enviado el campo de firma, leído de los valores de un formulario por su nombre.
+    ///
+    /// Es la forma de obtenerlo cuando el formulario no es de la aplicación, sino de una extensión
+    /// que entrega sus valores así, como al confirmar los cambios de un catálogo (ver [Firmar los
+    /// cambios de un catálogo](self#firmar-los-cambios-de-un-catálogo)). Los valores de los demás
+    /// campos no cuentan.
+    pub fn from_values(values: &HashMap<String, String>) -> Self {
+        let text = |name: &str| values.get(name).cloned();
+        let secret = |name: &str| text(name).map(util::SecretStr::new);
+        SigningInput {
+            other: text("signing.other"),
+            cancel: text("signing.cancel"),
+            username: text("signing.username"),
+            password: secret("signing.password"),
+            code: secret("signing.code"),
+            new_code: secret("signing.new_code"),
+            confirm_code: secret("signing.confirm_code"),
+        }
+    }
+
     // Si lo enviado pide las credenciales de otra persona: se ha pulsado «No soy ...» o se han
-    // enviado ya, y no se ha pulsado «Cancelar».
+    // enviado ya, y no se ha pulsado «Soy ...».
     pub(crate) fn other_requested(&self) -> bool {
         self.cancel.is_none() && (self.other.is_some() || self.username.is_some())
     }
@@ -383,7 +487,7 @@ pub enum SigningError {
     #[error("another person is going to sign")]
     OtherSigner,
 
-    /// Se ha pulsado «Cancelar» tras «No soy ...»: el campo vuelve a pedir la firma del usuario de
+    /// Se ha pulsado «Soy ...» tras «No soy ...»: el campo vuelve a pedir la firma del usuario de
     /// la sesión.
     #[error("the session user is going to sign")]
     SessionSigner,
@@ -565,7 +669,7 @@ pub(crate) fn sign_in_warning(user: &user::Model) -> Lc {
 /// sesión. Si alguien escribe ahí las del propio usuario de la sesión, firma éste.
 ///
 /// Falla con [`SigningError::OtherSigner`] si se ha pulsado «No soy ...»,
-/// [`SigningError::SessionSigner`] si después se ha pulsado «Cancelar», [`SigningError::WrongCode`]
+/// [`SigningError::SessionSigner`] si después se ha pulsado «Soy ...», [`SigningError::WrongCode`]
 /// si la clave no es correcta, [`SigningError::NewCodeRequired`] si no hay una clave que se pueda
 /// usar, y [`SigningError::Auth`] con el error de la contraseña o del inicio de sesión (como
 /// [`AuthError::InvalidCredentials`] o [`AuthError::AccountLocked`]), de una clave que no cumple
@@ -991,7 +1095,49 @@ fn check_range(key: &'static str, value: u64, min: u64, max: u64) -> Result<(), 
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_FAILURES_RANGE, MAX_LENGTH, MIN_LENGTH_FLOOR, check_range};
+    use super::{MAX_FAILURES_RANGE, MAX_LENGTH, MIN_LENGTH_FLOOR, SigningInput, check_range};
+
+    use std::collections::HashMap;
+
+    // Both ways of reading the field give the same input: each value under its own name.
+    #[test]
+    fn the_input_is_the_same_from_a_form_or_from_its_values() {
+        let names = [
+            "signing.other",
+            "signing.cancel",
+            "signing.username",
+            "signing.password",
+            "signing.code",
+            "signing.new_code",
+            "signing.confirm_code",
+        ];
+        let describe = |input: &SigningInput| {
+            let secret =
+                |s: &Option<pagetop::util::SecretStr>| s.as_ref().map(|s| s.expose().to_owned());
+            [
+                input.other.clone(),
+                input.cancel.clone(),
+                input.username.clone(),
+                secret(&input.password),
+                secret(&input.code),
+                secret(&input.new_code),
+                secret(&input.confirm_code),
+            ]
+        };
+        for (i, name) in names.iter().enumerate() {
+            let values = HashMap::from([
+                ((*name).to_owned(), "x".to_owned()),
+                ("code".to_owned(), "a column of the catalog".to_owned()),
+            ]);
+            let from_values = describe(&SigningInput::from_values(&values));
+            let json = serde_json::json!({ *name: "x" });
+            let from_form = describe(&serde_json::from_value(json).unwrap());
+            let mut expected: [Option<String>; 7] = Default::default();
+            expected[i] = Some("x".to_owned());
+            assert_eq!(from_values, expected, "{name}");
+            assert_eq!(from_form, expected, "{name}");
+        }
+    }
 
     #[test]
     fn out_of_range_settings_name_the_key_and_the_range() {

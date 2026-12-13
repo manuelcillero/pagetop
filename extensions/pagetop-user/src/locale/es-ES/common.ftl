@@ -52,7 +52,7 @@ btn-change-signing-code  = Cambiar clave de firma
 btn-save-signing-code    = Guardar clave de firma
 btn-sign-and-save        = Firmar y guardar
 btn-sign-other           = No soy { $name }
-btn-sign-cancel          = Cancelar
+btn-sign-cancel          = Soy { $name }
 btn-enter                = Entrar
 
 link-register        = Crear una cuenta

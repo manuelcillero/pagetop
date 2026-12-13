@@ -39,3 +39,6 @@ rand_core.workspace = true
 
 [dev-dependencies]
 pagetop-seaorm = { workspace = true, features = ["sqlite"] }
+# Para firmar los cambios de un catálogo. Sólo con `path` (sin versión), para que `cargo publish` la
+# quite.
+pagetop-catalog = { path = "../pagetop-catalog" }

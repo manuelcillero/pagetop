@@ -2399,6 +2399,7 @@ dependencies = [
  "argon2",
  "base64ct",
  "pagetop",
+ "pagetop-catalog",
  "pagetop-htmx",
  "pagetop-mail",
  "pagetop-seaorm",

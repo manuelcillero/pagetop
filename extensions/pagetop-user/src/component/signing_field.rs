@@ -39,8 +39,8 @@ use crate::{LOCALES_USER, config};
 /// guardar nada (y sin que el navegador lo valide), para que vuelva con lo escrito y pida las
 /// credenciales de otra persona. Si firma entonces Luis y puede hacer la operación, se guarda con
 /// su firma y la sesión pasa a ser de Luis; si no puede, vuelve a pedir la firma de Ana. En lugar
-/// de «No soy Ana García», el campo trae entonces «Cancelar», que también envía sin guardar nada
-/// y vuelve a pedir la firma de Ana.
+/// de «No soy Ana García», el campo trae entonces «Soy Ana García», que también envía sin guardar
+/// nada y vuelve a pedir la firma de Ana.
 ///
 /// El campo no comprueba nada: sólo pinta y envía. El *handler* confirma la firma con
 /// [`signing::confirm()`], comprueba con el [`Signer`](signing::Signer) que devuelve que quien
@@ -67,6 +67,8 @@ pub struct SigningField {
     /// Devuelve qué se pide para confirmar la firma.
     #[getters(copy)]
     credential: Credential,
+    /// Devuelve el texto propio del botón que firma, si tiene.
+    submit: Lc,
     // Usuario escrito tras «No soy ...», para volver a pintarlo.
     #[getters(skip)]
     username: Option<String>,
@@ -245,17 +247,17 @@ impl Component for SigningField {
         // Sin validar el formulario: no se guarda nada, sólo vuelve para que firme otro, o de nuevo
         // el usuario de la sesión.
         let (switch, switch_name) = match ask {
-            Ask::Other => (Lc::t("btn-sign-cancel", &LOCALES_USER), "signing.cancel"),
-            _ => (
-                Lc::t("btn-sign-other", &LOCALES_USER).with_arg("name", name),
-                "signing.other",
-            ),
+            Ask::Other => ("btn-sign-cancel", "signing.cancel"),
+            _ => ("btn-sign-other", "signing.other"),
+        };
+        let switch = Lc::t(switch, &LOCALES_USER).with_arg("name", name);
+        let submit = if self.submit().is_none() {
+            Lc::t(texts.submit, &LOCALES_USER)
+        } else {
+            self.submit().clone()
         };
         let buttons = Flex::buttons()
-            .with_child(
-                Button::submit(Lc::t(texts.submit, &LOCALES_USER))
-                    .with_style(button::Style::Solid(Intent::Primary)),
-            )
+            .with_child(Button::submit(submit).with_style(button::Style::Solid(Intent::Primary)))
             .with_child(
                 Button::submit(switch)
                     .with_name(switch_name)
@@ -310,8 +312,16 @@ impl SigningField {
         self
     }
 
+    /// Cambia el texto del botón que firma, si lo que se firma no es guardar el formulario («Firmar
+    /// y borrar»); con [`Lc::none()`] vuelve al predeterminado, el de la clave `btn-sign-and-save`
+    /// o, con [`Purpose::Enter`], `btn-enter`.
+    pub fn with_submit(mut self, label: Lc) -> Self {
+        self.submit = label;
+        self
+    }
+
     /// Vuelve a pintar lo que se había enviado: tras «No soy ...», pide las credenciales de otra
-    /// persona, con el usuario que se hubiera escrito, y tras «Cancelar», de nuevo la firma del
+    /// persona, con el usuario que se hubiera escrito, y tras «Soy ...», de nuevo la firma del
     /// usuario de la sesión, también si el formulario vuelve por un error de sus otros campos antes
     /// de confirmar la firma.
     pub fn with_input(mut self, input: &SigningInput) -> Self {
@@ -322,7 +332,7 @@ impl SigningField {
 
     /// Muestra el error de [`signing::confirm()`] o de [`Signer::not_allowed()`], y pide lo que
     /// corresponda: las credenciales de otra persona tras «No soy ...», o de nuevo la firma del
-    /// usuario de la sesión tras «Cancelar» o si la otra persona no puede hacer la operación. Con
+    /// usuario de la sesión tras «Soy ...» o si la otra persona no puede hacer la operación. Con
     /// el de `not_allowed()`, avisa además, junto al error, de los fallos que tenía la clave de
     /// firma al acertar, como lo haría la página siguiente.
     ///

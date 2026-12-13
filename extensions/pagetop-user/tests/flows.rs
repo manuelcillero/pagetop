@@ -2236,6 +2236,15 @@ async fn operations_are_signed_with_a_signing_code(client: &Client) {
     );
     assert!(page.body.contains("I am not &lt;b&gt;Sofia&lt;/b&gt;"));
     assert!(!page.body.contains("<b>Sofia</b>"), "{}", page.body);
+    let other = form(&[("signing.other", "1")]);
+    let page = client.post("/note", &other, Some(&sofia)).await;
+    assert!(
+        page.body
+            .contains(">I am &lt;b&gt;Sofia&lt;/b&gt;</button>"),
+        "{}",
+        page.body
+    );
+    assert!(!page.body.contains("<b>Sofia</b>"), "{}", page.body);
     dbconn().execute_unprepared(&rename("NULL")).await.unwrap();
 }
 
@@ -2313,11 +2322,11 @@ async fn another_person_signs_in_place_of_the_session_user(client: &Client) {
     );
     assert!(reply.body.contains(r#"name="signing.username""#));
 
-    // "Cancel" takes the place of "I am not tomas", and goes back to the signature of tomas with
-    // what was written, checking and counting nothing; also when the form comes back for an error
-    // in its other fields.
+    // "I am tomas" takes the place of "I am not tomas", and goes back to the signature of tomas
+    // with what was written, checking and counting nothing; also when the form comes back for an
+    // error in its other fields.
     assert!(reply.body.contains(r#"name="signing.cancel" value="1""#));
-    assert!(reply.body.contains(">Cancel</button>"));
+    assert!(reply.body.contains(">I am tomas</button>"));
     let failed = failed_logins(&sofia_id).await.unwrap();
     let cancelled = approval(&[
         ("signing.username", "sofia"),
@@ -2341,7 +2350,7 @@ async fn another_person_signs_in_place_of_the_session_user(client: &Client) {
         assert!(!reply.body.contains(r#"name="signing.cancel""#));
         assert!(reply.body.contains(r#"name="signing.other""#));
         assert!(reply.body.contains(&format!(">{text}</textarea>")));
-        // Without an error, only "Cancel" leaves the cursor in the field.
+        // Without an error, only "I am tomas" leaves the cursor in the field.
         assert_eq!(reply.body.contains("autofocus"), !text.is_empty());
     }
     assert_eq!(failed_logins(&sofia_id).await, Some(failed));
@@ -2520,6 +2529,7 @@ async fn screens_are_entered_with_the_signing_code(client: &Client) {
             .body
             .contains("Enter your username and password. The session of uma will be closed")
     );
+    assert!(reply.body.contains(">I am uma</button>"));
     // With them, the mark goes into the new session of whoever enters, who is not asked again,
     // and the session of uma is closed.
     let other = form(&[

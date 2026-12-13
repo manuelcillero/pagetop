@@ -52,7 +52,7 @@ btn-change-signing-code  = Change signing code
 btn-save-signing-code    = Save signing code
 btn-sign-and-save        = Sign and save
 btn-sign-other           = I am not { $name }
-btn-sign-cancel          = Cancel
+btn-sign-cancel          = I am { $name }
 btn-enter                = Enter
 
 link-register        = Create an account
