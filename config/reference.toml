@@ -428,7 +428,8 @@ min_length   = 4                       # Longitud mínima de las claves nuevas (
                                        # mayúsculas.
 max_failures = 3                       # Fallos seguidos que desactivan una clave (de 1 a 10). No
                                        # cuentan para el bloqueo de la cuenta. Un acierto los pone
-                                       # a cero y avisa de los que había a quien firma.
+                                       # a cero y avisa de los que había a quien firma; mientras
+                                       # los haya, se avisa al dueño cada vez que inicia sesión.
 
 [user.seed]                            # Primer administrador, creado si no existe ningún usuario.
 admin_username  = "admin"              # Nombre de usuario, válido según "identity_policy".

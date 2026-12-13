@@ -696,6 +696,7 @@ async fn account_flows() {
     screens_are_entered_with_the_signing_code(&client).await;
     critical_operations_ask_for_the_password(&client).await;
     a_new_password_keeps_the_signing_code(&client).await;
+    signing_code_failures_are_told_on_signing_in(&client).await;
     user_search_keeps_the_order_and_history_gets_whole_pages(&client).await;
     remembered_sessions_are_renewed_alongside_other_cookies(&client).await;
     roles_are_deleted_after_confirming_in_the_shared_dialog(&client).await;
@@ -2690,6 +2691,155 @@ async fn a_new_password_keeps_the_signing_code(client: &Client) {
     let page = client.get(&history, Some(&admin)).await;
     let text = "<li>Signing code: - -&gt; (hidden)</li>";
     assert!(page.body.contains(text), "{text} not in {}", page.body);
+}
+
+// Someone may try the signing code of another user in a session left open. Its owner is told on
+// signing in, switching user or signing in place of the user of the session, each time until a
+// right code or a new one sets the failures back.
+async fn signing_code_failures_are_told_on_signing_in(client: &Client) {
+    const FAILED: &str = "There have been 2 failed attempts with your signing code since you last \
+                          used it. If it was not you, change it from your profile.";
+    const DISABLED: &str = "Your signing code has been disabled after too many failed attempts. \
+                            If they were not yours, someone tried it in an open session of yours. \
+                            Choose a new one from your profile or the next time you sign an \
+                            operation.";
+    const FAILED_ES: &str = "Ha habido 2 intentos fallidos con tu clave de firma";
+    let elisa_id = verified_account(client, "elisa", "elisa@example.com", "elisa-password").await;
+    verified_account(client, "gael", "gael@example.com", "gael-password").await;
+    // The page after `reply`, which shows its messages, with the session that `reply` opens and the
+    // language that its address carries.
+    let told = async |reply: &Reply| {
+        let session = reply.session_cookie().expect("the new session");
+        let Some(flash) = reply.flash_cookie() else {
+            return String::new();
+        };
+        let cookies = format!("{session}; {flash}");
+        let query = reply.location().split_once('?').map_or("", |(_, q)| q);
+        client
+            .get(&format!("/menu?{query}"), Some(&cookies))
+            .await
+            .body
+    };
+    let credentials = form(&[("username", "elisa"), ("password", "elisa-password")]);
+    let elisa_signs_in = async || {
+        let reply = client.post("/user/login", &credentials, None).await;
+        assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+        reply
+    };
+    let note = |code: &str| form(&[("text", "Told"), ("signing.code", code)]);
+    let new_code = form(&[
+        ("current_password", "elisa-password"),
+        ("new_code", "LM12"),
+        ("confirm_code", "LM12"),
+    ]);
+
+    // Nothing to tell without a code, or without failures.
+    let reply = elisa_signs_in().await;
+    assert_eq!(reply.flash_cookie(), None);
+    let elisa = reply.session_cookie().unwrap();
+    let reply = client.post("/user/signing", &new_code, Some(&elisa)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    signing_code_notice("elisa@example.com").await;
+    assert_eq!(elisa_signs_in().await.flash_cookie(), None);
+
+    // With some, on every sign-in.
+    for left in ["You have 2 attempts left", "You have one attempt left"] {
+        let reply = client.post("/note", &note("ZZ99"), Some(&elisa)).await;
+        assert!(reply.body.contains(left), "{}", reply.body);
+    }
+    for _ in 0..2 {
+        let page = told(&elisa_signs_in().await).await;
+        assert!(page.contains(FAILED), "{page}");
+    }
+    assert_eq!(code_failures(&elisa_id).await, Some(2));
+    // In the language of the page that shows it, which is not yet that of the request that signs
+    // in: that of elisa, or the one that its address carries, but never that of the previous user.
+    let speaks = async |username: &str, language: &str| {
+        let sql =
+            format!("UPDATE users SET language = {language} WHERE username_key = '{username}'");
+        dbconn().execute_unprepared(&sql).await.unwrap();
+    };
+    let in_spanish = |page: &str| {
+        assert!(page.contains(r#"<html lang="es""#), "{page}");
+        assert!(page.contains(FAILED_ES), "{page}");
+    };
+    let reply = client.post("/user/login?lang=es", &credentials, None).await;
+    assert_eq!(reply.location(), "/?lang=es");
+    in_spanish(&told(&reply).await);
+    speaks("elisa", "'es-ES'").await;
+    in_spanish(&told(&elisa_signs_in().await).await);
+    // The default language is not carried, so the page is in that of elisa.
+    let reply = client.post("/user/login?lang=en", &credentials, None).await;
+    assert_eq!(reply.location(), "/");
+    in_spanish(&told(&reply).await);
+    speaks("elisa", "NULL").await;
+    speaks("gael", "'es-ES'").await;
+    let gael = client.login("gael", "gael-password").await.unwrap();
+    let reply = client.post("/user/switch", &credentials, Some(&gael)).await;
+    let page = told(&reply).await;
+    assert!(page.contains(FAILED), "{page}");
+    speaks("gael", "NULL").await;
+    // With HTMX too, whose next page is loaded in full.
+    let request = web::test::TestRequest::post()
+        .uri("/user/login")
+        .header("hx-request", "true")
+        .form(credentials.clone());
+    let reply = client.send(request).await;
+    assert_eq!(reply.header("hx-redirect"), "/");
+    assert!(told(&reply).await.contains(FAILED));
+
+    // Also when elisa takes the place of gael: switching user, or signing with "I am not gael",
+    // along with the message of the operation.
+    let takes_over = async |expected: &str| {
+        let gael = client.login("gael", "gael-password").await.unwrap();
+        let reply = client.post("/user/switch", &credentials, Some(&gael)).await;
+        assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+        let page = told(&reply).await;
+        assert!(page.contains(expected), "{page}");
+
+        let gael = client.login("gael", "gael-password").await.unwrap();
+        let fields = form(&[
+            ("text", "Told"),
+            ("signing.username", "elisa"),
+            ("signing.password", "elisa-password"),
+        ]);
+        let reply = client.post("/note", &fields, Some(&gael)).await;
+        assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+        let page = told(&reply).await;
+        assert!(page.contains(expected), "{page}");
+        assert!(page.contains("Saved."), "{page}");
+
+        // If elisa cannot do the operation, the session is still that of gael, who is not told.
+        let gael = client.login("gael", "gael-password").await.unwrap();
+        let reply = client.post("/approve", &fields, Some(&gael)).await;
+        assert_eq!(reply.status, Status::OK);
+        assert!(reply.body.contains("elisa cannot do this operation"));
+        assert!(!reply.body.contains(expected), "{}", reply.body);
+        assert_eq!(reply.flash_cookie(), None);
+    };
+    takes_over(FAILED).await;
+
+    // Once the code is disabled, elisa is asked for a new one.
+    let reply = client.post("/note", &note("ZZ99"), Some(&elisa)).await;
+    assert!(reply.body.contains("Your signing code has been disabled"));
+    let page = told(&elisa_signs_in().await).await;
+    assert!(page.contains(DISABLED), "{page}");
+    assert!(!page.contains("failed attempts with your"), "{page}");
+    takes_over(DISABLED).await;
+
+    // A new code, or a right one, leaves nothing to tell.
+    let reply = client.post("/user/signing", &new_code, Some(&elisa)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    signing_code_notice("elisa@example.com").await;
+    assert_eq!(elisa_signs_in().await.flash_cookie(), None);
+    let reply = client.post("/note", &note("ZZ99"), Some(&elisa)).await;
+    assert!(reply.body.contains("You have 2 attempts left"));
+    let reply = elisa_signs_in().await;
+    assert!(told(&reply).await.contains("There has been one failed"));
+    let reply = client.post("/note", &note("LM12"), Some(&elisa)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(elisa_signs_in().await.flash_cookie(), None);
+    changes();
 }
 
 // The search form keeps the order of the table: the list carries it in hidden fields tied to the

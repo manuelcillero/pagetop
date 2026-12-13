@@ -101,6 +101,7 @@ msg-signing-code-failures =
         [one] There has been one failed attempt with your signing code since you last used it. If it was not you, change it from your profile.
        *[other] There have been { $n } failed attempts with your signing code since you last used it. If it was not you, change it from your profile.
     }
+msg-signing-code-disabled = Your signing code has been disabled after too many failed attempts. If they were not yours, someone tried it in an open session of yours. Choose a new one from your profile or the next time you sign an operation.
 
 # **< Emails >**
 

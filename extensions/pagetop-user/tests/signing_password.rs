@@ -227,5 +227,21 @@ admin_password = "admin-password"
     );
     let rows = "SELECT COUNT(*) AS n FROM users WHERE signing_code_hash IS NOT NULL";
     assert_eq!(query_i64(rows, "n").await, 0);
+
+    // A code kept from when they were enabled is not used, so signing in tells nothing about it.
+    dbconn()
+        .execute_unprepared(
+            "UPDATE users SET signing_code_hash = 'hash', signing_code_failures = 2 \
+             WHERE username_key = 'admin'",
+        )
+        .await
+        .unwrap();
+    let request = web::test::TestRequest::post()
+        .uri("/user/login")
+        .form("username=admin&password=admin-password");
+    let response = web::test::send_request(&client.app, request.to_request()).await;
+    assert_eq!(response.status(), Status::SEE_OTHER);
+    let cookies = response.headers().get_all("set-cookie");
+    assert_eq!(cookies.iter().count(), 1, "only the session cookie");
     let _ = std::fs::remove_dir_all(&dir);
 }

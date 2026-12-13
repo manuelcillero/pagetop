@@ -43,6 +43,11 @@
 //! [`Signer::not_allowed()`]. Si no son suyos, puede cambiarla desde el perfil. Si la operación no
 //! llega a guardarse por otro motivo, el aviso se pierde.
 //!
+//! Para que no se entere sólo al volver a firmar, también se le avisa cada vez que se abre una
+//! sesión suya (al iniciar sesión, al cambiar de usuario o al firmar en lugar de otra persona),
+//! hasta que acierte o elija otra clave: de cuántos fallos tiene la clave o, si la han desactivado,
+//! de que debe elegir una nueva.
+//!
 //! La clave no depende de la contraseña: cambiar la contraseña, restablecerla (con el enlace de
 //! recuperación o un administrador) o pasar la cuenta a un proveedor de autenticación no cambia la
 //! clave, igual que cambiar la clave no cambia la contraseña. Por eso el aviso de una clave nueva
@@ -447,6 +452,8 @@ impl Signer {
     /// de firma tenía fallos al acertar, el campo avisa de ellos, como lo haría
     /// [`respond()`](Self::respond) en la página siguiente.
     pub fn not_allowed(self) -> SigningError {
+        // Si ha firmado otra persona, no se avisa aquí de los fallos de su clave: la sesión sigue
+        // siendo de otro usuario. Se le avisará cuando se abra una suya.
         SigningError::NotAllowed {
             name: self.account.display().to_owned(),
             failed_attempts: self.failed_attempts,
@@ -486,9 +493,9 @@ impl Signer {
     /// comprobar que puede hacer la operación y de guardarla.
     ///
     /// La respuesta admite mensajes para la página siguiente (ver
-    /// [`ResponseExt::with_message()`](pagetop::response::ResponseExt::with_message)). Si la clave
-    /// de firma tenía fallos al acertar, lleva ya uno que avisa de cuántos (ver el
-    /// [módulo](self)).
+    /// [`ResponseExt::with_message()`](pagetop::response::ResponseExt::with_message)). Lleva ya uno
+    /// que avisa a quien firma de los fallos de su clave de firma, si los tenía al acertar con ella
+    /// o si ha firmado en lugar de otra persona y la suya los tiene (ver el [módulo](self)).
     pub async fn respond(mut self, request: &HttpRequest, to: impl Into<RoutePath>) -> Response {
         let response = match self.session.take() {
             Some(session) => handlers::auth::open_session(request, to, &session).await,
@@ -526,9 +533,22 @@ async fn close_session(session: NewSession) {
     }
 }
 
-// Aviso de los fallos que tenía la clave de firma de quien acaba de acertar con ella.
+// Aviso de los fallos que tiene la clave de firma desde la última vez que se acertó con ella.
 pub(crate) fn failures_warning(failed_attempts: u32) -> Lc {
     Lc::t("msg-signing-code-failures", &LOCALES_USER).with_number("n", failed_attempts)
+}
+
+// Aviso para `user` al abrir una sesión suya: los fallos que tiene su clave de firma o, si la han
+// desactivado, que elija otra. `Lc::none()` si no hay nada que avisar, o sin claves de firma.
+pub(crate) fn sign_in_warning(user: &user::Model) -> Lc {
+    if !config::SETTINGS.signing.enabled {
+        return Lc::none();
+    }
+    match (CodeState::of_user(user), user.signing_code_failures) {
+        (CodeState::Disabled, _) => Lc::t("msg-signing-code-disabled", &LOCALES_USER),
+        (CodeState::Usable, failures @ 1..) => failures_warning(failures.unsigned_abs()),
+        _ => Lc::none(),
+    }
 }
 
 // **< confirm >************************************************************************************

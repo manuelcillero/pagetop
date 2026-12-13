@@ -422,7 +422,8 @@ pub struct SigningSettings {
     pub min_length: usize,
     /// Fallos seguidos que desactivan una clave, de 1 a 10; un valor fuera de esos límites impide
     /// arrancar. Desactivada, el campo de firma pide la contraseña y una clave nueva. Un acierto
-    /// pone el recuento a cero y avisa a quien firma de los fallos que había.
+    /// pone el recuento a cero y avisa a quien firma de los fallos que había; mientras los haya, se
+    /// avisa al dueño de la clave cada vez que inicia sesión.
     ///
     /// Estos fallos no cuentan para el bloqueo de la cuenta
     /// ([`max_failed_logins`](UserSettings::max_failed_logins)), para que una clave mal tecleada no

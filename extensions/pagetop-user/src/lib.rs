@@ -357,8 +357,9 @@ enabled = true
 Cada usuario crea o cambia su clave desde el perfil, con su contraseña, o la crea al firmar por
 primera vez. Tras `max_failures` fallos seguidos (3 por defecto) se desactiva, y el campo pide la
 contraseña y una clave nueva; esos fallos no cuentan para el bloqueo de la cuenta. Un acierto los
-pone a cero y avisa a quien firma de los que había, por si no son suyos. La clave no depende de la
-contraseña: cambiar o restablecer una no cambia la otra.
+pone a cero y avisa a quien firma de los que había, por si no son suyos; hasta que acierte o elija
+otra clave, se le avisa también cada vez que inicia sesión. La clave no depende de la contraseña:
+cambiar o restablecer una no cambia la otra.
 
 Con «No soy Ana», firma otra persona, Luis por ejemplo, con su usuario y su contraseña, que cuentan
 como un inicio de sesión: si Luis puede hacer la operación, se guarda con su firma y la sesión pasa

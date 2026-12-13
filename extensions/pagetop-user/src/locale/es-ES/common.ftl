@@ -101,6 +101,7 @@ msg-signing-code-failures =
         [one] Ha habido un intento fallido con tu clave de firma desde la última vez que la usaste. Si no has sido tú, cámbiala desde tu perfil.
        *[other] Ha habido { $n } intentos fallidos con tu clave de firma desde la última vez que la usaste. Si no has sido tú, cámbiala desde tu perfil.
     }
+msg-signing-code-disabled = Tu clave de firma se ha desactivado tras demasiados intentos fallidos. Si no han sido tuyos, alguien la ha probado en una sesión tuya abierta. Elige una nueva desde tu perfil o la próxima vez que firmes.
 
 # **< Correos >**
 

@@ -15,6 +15,7 @@ use crate::handlers::{confirm_page, message_page, no_referrer};
 use crate::mail::{Notice, send_external_notice, send_token_mail};
 use crate::provider::{self, RejectReason};
 use crate::session;
+use crate::signing;
 use crate::throttle;
 use crate::token::{TokenKind, create_token, is_valid_token, revoke_tokens};
 use crate::{LOCALES_USER, LOGIN_PATH, PROFILE_PATH};
@@ -188,7 +189,8 @@ async fn enter(request: &HttpRequest, waypoint: &Waypoint, session: &auth::NewSe
 
 // Lleva a `to` con la sesión recién abierta, tras cerrar la que tuviera ya el navegador, si la
 // había. Sin cerrarla, la anterior seguiría abierta en la base de datos hasta caducar, aunque el
-// navegador ya no la use.
+// navegador ya no la use. La página siguiente avisa a quien entra de los fallos de su clave de
+// firma, si los hay.
 pub(crate) async fn open_session(
     request: &HttpRequest,
     to: impl Into<RoutePath>,
@@ -199,8 +201,24 @@ pub(crate) async fn open_session(
     {
         trace::error!("Cannot close the previous session after signing in: {err}");
     }
+    let to = to.into();
+    let cx = next_page_context(request, &to, session);
     let cookie = session::build_cookie(&session.sid, session.remember);
-    redirect_with_cookie(request, to, &cookie)
+    let warning = signing::sign_in_warning(&session.user);
+    redirect_with_cookie(request, to, &cookie).with_message(&cx, MessageLevel::Warning, warning)
+}
+
+// Contexto para traducir los mensajes que mostrará la página `to` tras abrir `session`, con el
+// idioma que tendrá esa página para quien entra: el de la petición es aún el de un visitante
+// anónimo o el del usuario anterior.
+fn next_page_context(request: &HttpRequest, to: &RoutePath, session: &auth::NewSession) -> Context {
+    let (mut parts, ()) = web::http::Request::new(()).into_parts();
+    parts.uri = to.to_string().parse().unwrap_or_default();
+    parts.headers = request.headers().clone();
+    parts
+        .extensions
+        .insert(CurrentUser::anonymous().with_language(session.user.language.as_deref()));
+    Context::new(HttpRequest::from_parts(&parts))
 }
 
 // El formulario de inicio de sesión (o de cambio de usuario) tras un intento fallido: con el

@@ -57,6 +57,8 @@ pub(crate) struct NewSession {
     pub(crate) sid: String,
     /// Si se ha aplicado "Recuérdame": se pidió y la fuente que autenticó lo admite.
     pub(crate) remember: bool,
+    /// La cuenta que ha entrado, leída al anotar su acceso.
+    pub(crate) user: user::Model,
 }
 
 /// Comprueba las credenciales con las fuentes de
@@ -266,7 +268,7 @@ async fn sign_in(
     if needs_rehash {
         active.password_hash = Set(password::hash_password_async(password.expose()).await?);
     }
-    active.update(dbconn()).await?;
+    let user = active.update(dbconn()).await?;
     if pending.is_counted_in(user_id) {
         pending.succeed();
     }
@@ -309,7 +311,11 @@ async fn sign_in(
         }
     }
 
-    Ok(NewSession { sid, remember })
+    Ok(NewSession {
+        sid,
+        remember,
+        user,
+    })
 }
 
 // **< logout >*************************************************************************************
