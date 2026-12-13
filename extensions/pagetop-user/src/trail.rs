@@ -19,9 +19,10 @@
 //!
 //! De una cuenta se auditan sus datos, su estado, `is_admin`, sus roles (por su nombre técnico),
 //! sus vínculos con proveedores y las columnas de los campos de otras extensiones (ver `fields`);
-//! de su contraseña, sólo si la tiene y si cambia, nunca su *hash*. No se auditan los inicios de
-//! sesión, las sesiones, los enlaces de un solo uso, el recuento de intentos ni los instantes de
-//! acceso, que no son cambios de la cuenta. De un rol se auditan sus datos, sus permisos, sus
+//! de su contraseña y de su clave de firma, sólo si la tiene y si cambia, nunca su *hash*. No se
+//! auditan los inicios de sesión, las sesiones, los enlaces de un solo uso, el recuento de intentos
+//! (tampoco el de la clave de firma, ni que se desactive por ellos) ni los instantes de acceso, que
+//! no son cambios de la cuenta. De un rol se auditan sus datos, sus permisos, sus
 //! bloques de permisos (por su nombre técnico) y las columnas de los campos de otras extensiones
 //! (ver `fields`); de un bloque, sus datos y sus permisos. Los permisos efectivos de cada rol no se
 //! auditan: salen de los dos historiales.
@@ -283,6 +284,16 @@ pub(crate) fn user_change(before: Option<&UserState>, after: &UserState) -> Opti
             "password",
             had_password,
             after.has_password(),
+        ));
+    }
+    // De la clave de firma, igual: sólo si la había, si la hay y si cambia.
+    let had_code = old.is_some_and(|m| m.signing_code_hash.is_some());
+    let has_code = new.signing_code_hash.is_some();
+    if old.is_none_or(|m| m.signing_code_hash != new.signing_code_hash) && (had_code || has_code) {
+        fields.push(audit::FieldChange::redacted(
+            "signing_code",
+            had_code,
+            has_code,
         ));
     }
     push(

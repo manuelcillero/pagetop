@@ -211,6 +211,12 @@ pub(crate) fn map_auth_error(err: &AuthError) -> Lc {
             Lc::t("error-password-too-short", &LOCALES_USER).with_arg("n", n.to_string())
         }
         AuthError::PasswordMismatch => Lc::t("error-password-mismatch", &LOCALES_USER),
+        AuthError::InvalidSigningCode { min, max } => {
+            Lc::t("error-signing-code-invalid", &LOCALES_USER)
+                .with_arg("min", min.to_string())
+                .with_arg("max", max.to_string())
+        }
+        AuthError::SigningCodeMismatch => Lc::t("error-signing-code-mismatch", &LOCALES_USER),
         AuthError::InvalidTimezone => Lc::t("error-invalid-timezone", &LOCALES_USER),
         AuthError::InvalidLanguage => Lc::t("error-invalid-language", &LOCALES_USER),
         AuthError::InvalidTheme => Lc::t("error-invalid-theme", &LOCALES_USER),

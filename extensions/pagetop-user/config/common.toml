@@ -40,6 +40,10 @@ switch_user = true
 argon2_m_cost = 64
 argon2_t_cost = 1
 
+# Claves de firma, para probarlas (sin ellas, ver `tests/signing_password.rs`).
+[user.signing]
+enabled = true
+
 [user.seed]
 admin_username = "admin"
 admin_email    = "admin@example.com"

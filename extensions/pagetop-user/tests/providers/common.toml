@@ -28,6 +28,10 @@ sources = ["fake", "local"]
 argon2_m_cost = 64
 argon2_t_cost = 1
 
+# Signing codes, for the notice sent to an account whose password is managed by the provider.
+[user.signing]
+enabled = true
+
 [user.seed]
 admin_username = "admin"
 admin_email    = "admin@example.com"

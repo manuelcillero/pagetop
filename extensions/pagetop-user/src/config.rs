@@ -23,8 +23,8 @@
 //! ```
 //!
 //! Todas las opciones, con su valor por defecto, se documentan en [`UserSettings`] y sus
-//! subsecciones ([`SessionSettings`], [`PasswordSettings`], [`SeedSettings`], [`AdminSettings`] y
-//! [`LoginSettings`]).
+//! subsecciones ([`SessionSettings`], [`PasswordSettings`], [`SigningSettings`], [`SeedSettings`],
+//! [`AdminSettings`] y [`LoginSettings`]).
 //! Las reglas de los nombres de usuario y del email se explican en [`IdentityPolicy`].
 //!
 //! Consulta [`pagetop::config`] para ver cómo PageTop lee los archivos de configuración y aplica
@@ -57,11 +57,11 @@ pub struct UserSettings {
     /// puede adivinarla desde esos formularios.
     ///
     /// Los intentos en curso cuentan como fallos hasta que terminan: si junto a los fallos ya suman
-    /// el máximo, el siguiente se rechaza sin comprobar la contraseña. Así nunca se comprueban más
-    /// contraseñas que este número antes del bloqueo, tampoco con intentos simultáneos. Con un
-    /// identificador que no es el nombre ni el email de la cuenta y que sólo reconoce un
-    /// proveedor, lo garantiza el proveedor si antes anota el intento en la cuenta
-    /// ([`LoginAttempt::count_against()`](crate::provider::LoginAttempt::count_against)).
+    /// el máximo, el siguiente se rechaza sin comprobar la contraseña. Así, sin un acierto de por
+    /// medio, nunca se comprueban más contraseñas que este número antes del bloqueo, tampoco con
+    /// intentos simultáneos. Con un identificador que no es el nombre ni el email de la cuenta y
+    /// que sólo reconoce un proveedor, lo garantiza el proveedor si antes anota el intento en la
+    /// cuenta ([`LoginAttempt::count_against()`](crate::provider::LoginAttempt::count_against)).
     ///
     /// Un fallo se suma a los anteriores si llega antes de
     /// [`failed_login_window_secs`](Self::failed_login_window_secs) desde el último intento; si
@@ -165,6 +165,9 @@ pub struct UserSettings {
 
     /// Contraseñas, en la subsección `[user.password]`.
     pub password: PasswordSettings,
+
+    /// Firma de operaciones, en la subsección `[user.signing]`.
+    pub signing: SigningSettings,
 
     /// Primer administrador, en la subsección `[user.seed]`.
     pub seed: SeedSettings,
@@ -379,7 +382,9 @@ pub struct SessionSettings {
 /// Subsección **`[user.password]`** de la configuración.
 ///
 /// Las contraseñas se cifran con Argon2id. Si cambia cualquiera de sus tres costes, cada contraseña
-/// se vuelve a cifrar con los nuevos en el siguiente acceso de su usuario.
+/// se vuelve a cifrar con los nuevos en el siguiente acceso de su usuario. Las claves de firma
+/// ([`[user.signing]`](SigningSettings)) se cifran igual, y se vuelven a cifrar la siguiente vez
+/// que se firma con ellas.
 #[settings]
 pub struct PasswordSettings {
     /// Coste de memoria de Argon2id, en KiB.
@@ -394,6 +399,43 @@ pub struct PasswordSettings {
     /// Longitud mínima de las contraseñas, en caracteres.
     #[default = 8]
     pub min_length: usize,
+}
+
+/// Subsección **`[user.signing]`** de la configuración.
+///
+/// Decide qué pide el campo de firma de las operaciones ([`SigningField`]) para confirmar quién
+/// las hace: la contraseña de la cuenta o una clave de firma propia, más corta (ver el módulo
+/// [`signing`](crate::signing)).
+///
+/// [`SigningField`]: crate::component::SigningField
+#[settings]
+pub struct SigningSettings {
+    /// Activa las claves de firma. Sin ellas, el campo de firma pide la contraseña y el perfil no
+    /// ofrece crear ninguna; las que ya existan se conservan, sin usarse, por si se vuelven a
+    /// activar.
+    #[default = false]
+    pub enabled: bool,
+    /// Longitud mínima de las claves nuevas, de 4 a 16 caracteres; un valor fuera de esos límites
+    /// impide arrancar. Las claves llevan letras (A-Z) o cifras (0-9), sin distinguir mayúsculas,
+    /// y las que ya existan siguen valiendo aunque sean más cortas.
+    #[default = 4]
+    pub min_length: usize,
+    /// Fallos seguidos que desactivan una clave, de 1 a 10; un valor fuera de esos límites impide
+    /// arrancar. Desactivada, el campo de firma pide la contraseña y una clave nueva. Un acierto
+    /// pone el recuento a cero y avisa a quien firma de los fallos que había.
+    ///
+    /// Estos fallos no cuentan para el bloqueo de la cuenta
+    /// ([`max_failed_logins`](UserSettings::max_failed_logins)), para que una clave mal tecleada no
+    /// impida iniciar sesión; ni el bloqueo impide firmar con la clave en una sesión abierta, para
+    /// que nadie impida firmar a otro equivocándose a propósito al entrar con su nombre. Y la clave
+    /// no se bloquea un tiempo, sino que se desactiva hasta crear otra con la contraseña: un
+    /// bloqueo temporal sólo haría esperar a quien probara claves, que después seguiría probando.
+    /// Si se sube este número, las claves desactivadas vuelven a valer, con los intentos que les
+    /// falten para llegar a él. Los intentos en curso cuentan como fallos hasta que terminan, como
+    /// los de la contraseña: sin un acierto de por medio, nunca se comprueban más claves
+    /// equivocadas que este número, tampoco con intentos simultáneos.
+    #[default = 3]
+    pub max_failures: u32,
 }
 
 /// Subsección **`[user.seed]`** de la configuración.

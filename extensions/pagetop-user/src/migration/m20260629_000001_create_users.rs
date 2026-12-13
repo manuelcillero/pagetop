@@ -35,6 +35,10 @@ impl MigrationTrait for Migration {
                     .col(integer(Users::FailedLoginCount).default(0))
                     .col(timestamp_null(Users::FailedLoginAt))
                     .col(timestamp_null(Users::LockedUntil))
+                    // Clave de firma, si la tiene (ver `signing`), y sus fallos seguidos más los
+                    // intentos en curso, que no cuentan para el bloqueo de la cuenta.
+                    .col(string_null(Users::SigningCodeHash))
+                    .col(integer(Users::SigningCodeFailures).default(0))
                     // Acceso total al sistema, sin pasar por roles ni permisos.
                     .col(boolean(Users::IsAdmin).default(false))
                     .to_owned(),
@@ -72,5 +76,7 @@ pub enum Users {
     FailedLoginCount,
     FailedLoginAt,
     LockedUntil,
+    SigningCodeHash,
+    SigningCodeFailures,
     IsAdmin,
 }

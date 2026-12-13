@@ -12,6 +12,11 @@
 use pagetop::prelude::*;
 use pagetop_mail::outbox::{self, SentEmail};
 use pagetop_seaorm::db::*;
+use pagetop_user::component::SigningField;
+use pagetop_user::permission::UserPermission;
+use pagetop_user::signing::{self, Credential, Purpose, SigningError, SigningInput};
+
+use argon2::PasswordHasher;
 
 use std::net::SocketAddr;
 use std::sync::Mutex;
@@ -33,7 +38,53 @@ impl Extension for TestApp {
     }
 
     fn configure_router(&self, routes: Routes) -> Routes {
-        routes.public_route("/menu", web::get(menu_page))
+        routes
+            .public_route("/menu", web::get(menu_page))
+            .route(
+                "/note",
+                Access::Authenticated,
+                web::get(note_get).post(note_post),
+            )
+            // The same handler, mounted for `GET` by mistake.
+            .route(
+                "/note/misrouted",
+                Access::Authenticated,
+                web::get(note_post),
+            )
+            .route(
+                "/approve",
+                Access::Authenticated,
+                web::get(approve_get).post(approve_post),
+            )
+            .route(
+                "/lift",
+                Access::Authenticated,
+                web::get(lift_get).post(lift_post),
+            )
+            .route(
+                "/enter/board",
+                Access::Authenticated,
+                web::get(board_entry_get).post(board_entry_post),
+            )
+            .nest(
+                "/board",
+                Access::Authenticated,
+                Router::new()
+                    .route("/", web::get(screen_page))
+                    .layer(web::middleware::from_fn(board_entered)),
+            )
+            .route(
+                "/enter/vault",
+                Access::Authenticated,
+                web::get(vault_entry_get).post(vault_entry_post),
+            )
+            .nest(
+                "/vault",
+                Access::Permission(&UserPermission::AdminUsers),
+                Router::new()
+                    .route("/", web::get(screen_page))
+                    .layer(web::middleware::from_fn(vault_entered)),
+            )
     }
 }
 
@@ -43,6 +94,252 @@ async fn menu_page(request: HttpRequest) -> Result<Markup, ErrorPage> {
         .with_child(pagetop_user::prelude::AccountMenu::new())
         .render()
         .await
+}
+
+// **< Screens entered with the signing code >******************************************************
+
+// The board, which anyone signed in can use, and the vault, only for administrators. Each one is
+// nested with a layer that sends to its entry without the mark that entering leaves in the session.
+async fn board_entered(request: web::Request, next: web::middleware::Next) -> Response {
+    require_entry(request, next, "test.board", "/enter/board").await
+}
+
+async fn vault_entered(request: web::Request, next: web::middleware::Next) -> Response {
+    require_entry(request, next, "test.vault", "/enter/vault").await
+}
+
+async fn require_entry(
+    request: web::Request,
+    next: web::middleware::Next,
+    key: &str,
+    entry: &'static str,
+) -> Response {
+    let entered = request
+        .extensions()
+        .get::<pagetop_user::Account>()
+        .and_then(|account| account.session_value::<bool>(key))
+        .unwrap_or(false);
+    if entered {
+        next.run(request).await
+    } else {
+        Redirect::see_other(entry)
+    }
+}
+
+async fn screen_page(request: HttpRequest) -> String {
+    let name = request
+        .extension::<pagetop_user::Account>()
+        .map(|account| account.display().to_owned())
+        .unwrap_or_default();
+    format!("Screen of {name}")
+}
+
+async fn board_entry_get(request: HttpRequest) -> Response {
+    entry_page(request, "/enter/board", &SigningInput::default(), None).await
+}
+
+async fn board_entry_post(
+    request: HttpRequest,
+    web::Form(input): web::Form<SigningInput>,
+) -> Response {
+    let permission = &UserPermission::EditOwnProfile;
+    enter(
+        request,
+        "/enter/board",
+        "/board",
+        "test.board",
+        input,
+        permission,
+    )
+    .await
+}
+
+async fn vault_entry_get(request: HttpRequest) -> Response {
+    entry_page(request, "/enter/vault", &SigningInput::default(), None).await
+}
+
+async fn vault_entry_post(
+    request: HttpRequest,
+    web::Form(input): web::Form<SigningInput>,
+) -> Response {
+    let permission = &UserPermission::AdminUsers;
+    enter(
+        request,
+        "/enter/vault",
+        "/vault",
+        "test.vault",
+        input,
+        permission,
+    )
+    .await
+}
+
+async fn enter(
+    request: HttpRequest,
+    entry: &'static str,
+    screen: &'static str,
+    key: &str,
+    input: SigningInput,
+    permission: PermissionRef,
+) -> Response {
+    let signer = match signing::confirm(&request, &input).await {
+        Ok(signer) => signer,
+        Err(err) => return entry_page(request, entry, &input, Some(err)).await,
+    };
+    if !signer.has_permission(permission) {
+        return entry_page(request, entry, &input, Some(signer.not_allowed())).await;
+    }
+    if let Err(err) = signer.set_session_value(&request, key, true).await {
+        return entry_page(request, entry, &input, Some(err.into())).await;
+    }
+    signer.respond(&request, screen).await
+}
+
+async fn entry_page(
+    request: HttpRequest,
+    entry: &'static str,
+    input: &SigningInput,
+    error: Option<SigningError>,
+) -> Response {
+    // The purpose goes after the error, which must not decide its message.
+    let signing = SigningField::new()
+        .with_input(input)
+        .with_error(error)
+        .with_purpose(Purpose::Enter);
+    let form = Form::new()
+        .with_action(entry)
+        .with_method(form::Method::Post)
+        .with_child(signing);
+    Page::new(request)
+        .with_child(form)
+        .render()
+        .await
+        .into_response()
+}
+
+// **< Signed operations >**************************************************************************
+
+// Operations saved: who signed them and their text.
+static SIGNED: Mutex<Vec<(i32, String)>> = Mutex::new(Vec::new());
+
+#[derive(AutoDefault, serde::Deserialize)]
+struct NoteForm {
+    #[serde(default)]
+    text: String,
+    #[serde(flatten)]
+    signing: SigningInput,
+}
+
+// A note, which anyone signed in can write; an approval, which only an administrator can sign; and
+// the lifting of a block, which anyone signed in can sign, but with their password.
+async fn note_get(request: HttpRequest) -> Response {
+    signed_page(
+        request,
+        "/note",
+        &NoteForm::default(),
+        None,
+        Credential::Code,
+    )
+    .await
+}
+
+async fn note_post(request: HttpRequest, web::Form(form): web::Form<NoteForm>) -> Response {
+    let permission = &UserPermission::EditOwnProfile;
+    sign(request, "/note", form, permission, Credential::Code).await
+}
+
+async fn approve_get(request: HttpRequest) -> Response {
+    signed_page(
+        request,
+        "/approve",
+        &NoteForm::default(),
+        None,
+        Credential::Code,
+    )
+    .await
+}
+
+async fn approve_post(request: HttpRequest, web::Form(form): web::Form<NoteForm>) -> Response {
+    let permission = &UserPermission::AdminUsers;
+    sign(request, "/approve", form, permission, Credential::Code).await
+}
+
+async fn lift_get(request: HttpRequest) -> Response {
+    signed_page(
+        request,
+        "/lift",
+        &NoteForm::default(),
+        None,
+        Credential::Password,
+    )
+    .await
+}
+
+async fn lift_post(request: HttpRequest, web::Form(form): web::Form<NoteForm>) -> Response {
+    let permission = &UserPermission::EditOwnProfile;
+    sign(request, "/lift", form, permission, Credential::Password).await
+}
+
+async fn sign(
+    request: HttpRequest,
+    path: &'static str,
+    form: NoteForm,
+    permission: PermissionRef,
+    credential: Credential,
+) -> Response {
+    // The rest of the form is checked before the signature, as `confirm()` asks.
+    if form.text.is_empty() {
+        return signed_page(request, path, &form, None, credential).await;
+    }
+    // The usual credential goes through `confirm()`, so that both functions are exercised.
+    let confirmed = match credential {
+        Credential::Code => signing::confirm(&request, &form.signing).await,
+        credential => signing::confirm_with(&request, &form.signing, credential).await,
+    };
+    let signer = match confirmed {
+        Ok(signer) => signer,
+        Err(err) => return signed_page(request, path, &form, Some(err), credential).await,
+    };
+    if !signer.has_permission(permission) {
+        let error = Some(signer.not_allowed());
+        return signed_page(request, path, &form, error, credential).await;
+    }
+    SIGNED
+        .lock()
+        .unwrap()
+        .push((signer.user_id(), form.text.clone()));
+    let cx = Context::new(request.clone());
+    signer
+        .respond(&request, cx.route("/menu"))
+        .await
+        .with_message(&cx, MessageLevel::Info, Lc::n("Saved."))
+}
+
+async fn signed_page(
+    request: HttpRequest,
+    path: &'static str,
+    form: &NoteForm,
+    error: Option<SigningError>,
+    credential: Credential,
+) -> Response {
+    let text = form.text.clone();
+    let signing = SigningField::new()
+        .with_meaning(Lc::n("author of the note"))
+        .with_credential(credential)
+        .with_input(&form.signing)
+        .with_error(error);
+    let note = Form::new()
+        .with_action(path)
+        .with_method(form::Method::Post)
+        .with_child(Html::with(
+            move |_| html! { textarea name="text" { (text) } },
+        ))
+        .with_child(signing);
+    Page::new(request)
+        .with_child(note)
+        .render()
+        .await
+        .into_response()
 }
 
 // **< The auditor >********************************************************************************
@@ -175,6 +472,22 @@ impl Reply {
             .get(name)
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default()
+    }
+
+    // `name=value` of every cookie the reply sets.
+    fn cookies(&self) -> Vec<&str> {
+        self.headers
+            .get_all("set-cookie")
+            .iter()
+            .filter_map(|value| value.to_str().ok()?.split(';').next())
+            .collect()
+    }
+
+    // `name=value` of the cookie with the messages for the next page, if the reply sets it.
+    fn flash_cookie(&self) -> Option<&str> {
+        self.cookies()
+            .into_iter()
+            .find(|pair| pair.starts_with("__Host-pagetop_app_flash="))
     }
 
     // `name=value` of the session cookie, to send it back.
@@ -378,6 +691,11 @@ async fn account_flows() {
     users_switch_without_signing_out(&client).await;
     pages_of_another_user_are_refused(&client).await;
     htmx_sign_ins_and_outs_navigate_to_the_next_page(&client).await;
+    operations_are_signed_with_a_signing_code(&client).await;
+    another_person_signs_in_place_of_the_session_user(&client).await;
+    screens_are_entered_with_the_signing_code(&client).await;
+    critical_operations_ask_for_the_password(&client).await;
+    a_new_password_keeps_the_signing_code(&client).await;
     user_search_keeps_the_order_and_history_gets_whole_pages(&client).await;
     remembered_sessions_are_renewed_alongside_other_cookies(&client).await;
     roles_are_deleted_after_confirming_in_the_shared_dialog(&client).await;
@@ -1426,6 +1744,952 @@ async fn htmx_sign_ins_and_outs_navigate_to_the_next_page(client: &Client) {
         client.get("/user", Some(&oriol)).await.status,
         Status::SEE_OTHER
     );
+}
+
+// Failures and attempts in progress of the signing code of the account `user_id`.
+async fn code_failures(user_id: &str) -> Option<i64> {
+    let sql = format!(
+        "SELECT signing_code_failures FROM users \
+         WHERE id = {user_id} AND signing_code_hash IS NOT NULL"
+    );
+    query_i64(&sql, "signing_code_failures").await
+}
+
+// Hash of the signing code of the account `user_id`.
+async fn code_hash(user_id: &str) -> String {
+    let sql = format!("SELECT signing_code_hash FROM users WHERE id = {user_id}");
+    let row = dbconn()
+        .query_one(sea_orm::Statement::from_string(DbBackend::Sqlite, sql))
+        .await
+        .unwrap()
+        .unwrap();
+    row.try_get::<String>("", "signing_code_hash").unwrap()
+}
+
+// Waits for the notice of a new signing code sent to `address`, which offers to reset the
+// password, since creating or changing the code needs it, and then to change the code, which does
+// not depend on the password.
+async fn signing_code_notice(address: &str) {
+    let notice = mail_to(address).await;
+    assert_eq!(notice.email().subject(), "New signing code for PageTop App");
+    link(&notice, "/user/password/reset");
+    let html = notice.email().html().unwrap();
+    let text = "then change the signing code from your profile";
+    assert!(html.as_str().contains(text), "{text}: {}", html.as_str());
+}
+
+// Failed logins counted in the account `user_id`.
+async fn failed_logins(user_id: &str) -> Option<i64> {
+    let sql = format!("SELECT failed_login_count FROM users WHERE id = {user_id}");
+    query_i64(&sql, "failed_login_count").await
+}
+
+// With `[user.signing] enabled`, the signing field asks for the signing code of the user of the
+// session or, without one, for the password and a new code. Wrong codes do not count for the lock
+// of the account, and after `max_failures` (3) in a row the code is disabled and a new one is
+// needed.
+async fn operations_are_signed_with_a_signing_code(client: &Client) {
+    let sofia_id = verified_account(client, "sofia", "sofia@example.com", "sofia-password").await;
+    let sofia = client.login("sofia", "sofia-password").await.unwrap();
+    changes();
+    let signed = || SIGNED.lock().unwrap().last().cloned();
+    let sofia_key: i32 = sofia_id.parse().unwrap();
+
+    // The profile offers to create one.
+    let profile = client.get("/user", Some(&sofia)).await;
+    assert!(profile.body.contains(r#"href="/user/signing""#));
+    assert!(profile.body.contains("Create signing code"));
+
+    // Without one, the field asks for the password and a new code, twice, and the browser is not
+    // asked to remember them. "I am not sofia" sends the form without validating it.
+    let page = client.get("/note", Some(&sofia)).await;
+    assert_eq!(page.status, Status::OK);
+    assert!(
+        page.body
+            .contains("<legend>Signature: sofia, author of the note</legend>"),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains("You have no signing code yet"));
+    for name in [
+        "signing.password",
+        "signing.new_code",
+        "signing.confirm_code",
+    ] {
+        assert!(page.body.contains(&format!(r#"name="{name}""#)), "{name}");
+    }
+    assert!(!page.body.contains(r#"name="signing.code""#));
+    // The browser asks for as many characters as the setting.
+    let new_code = page.body.find(r#"name="signing.new_code""#).unwrap();
+    let input = &page.body[page.body[..new_code].rfind("<input").unwrap()..];
+    let input = &input[..input.find('>').unwrap()];
+    assert!(input.contains(r#"minlength="4""#), "{input}");
+    assert!(page.body.contains(r#"autocomplete="one-time-code""#));
+    assert!(page.body.contains(r#"name="signing.other" value="1""#));
+    assert!(page.body.contains("formnovalidate"));
+    assert!(page.body.contains("I am not sofia"));
+
+    // A new code that breaks the rules, or two that do not match, spend no password attempt.
+    let create = |password: &str, code: &str, confirm: &str| {
+        form(&[
+            ("text", "First note"),
+            ("signing.password", password),
+            ("signing.new_code", code),
+            ("signing.confirm_code", confirm),
+        ])
+    };
+    let before = failed_logins(&sofia_id).await;
+    let reply = client
+        .post("/note", &create("sofia-password", "a1", "a1"), Some(&sofia))
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply
+            .body
+            .contains("The signing code must have from 4 to 16 letters (A-Z) or digits (0-9)."),
+        "{}",
+        reply.body
+    );
+    // What was written comes back.
+    assert!(reply.body.contains(">First note</textarea>"));
+    // Only letters from A to Z and digits, up to 16.
+    for code in ["ÑU12", "AB-12", "AB 12", "ABCDEFGHIJKLMNOPQ"] {
+        let reply = client
+            .post("/note", &create("sofia-password", code, code), Some(&sofia))
+            .await;
+        let rules = "The signing code must have from 4 to 16 letters (A-Z) or digits (0-9).";
+        assert!(reply.body.contains(rules), "{code}: {}", reply.body);
+    }
+    let reply = client
+        .post(
+            "/note",
+            &create("sofia-password", "AB12", "AB13"),
+            Some(&sofia),
+        )
+        .await;
+    assert!(reply.body.contains("The signing codes do not match."));
+    assert_eq!(failed_logins(&sofia_id).await, before);
+    // A wrong password counts for the lock of the account.
+    let reply = client
+        .post(
+            "/note",
+            &create("wrong-password", "AB12", "AB12"),
+            Some(&sofia),
+        )
+        .await;
+    assert!(reply.body.contains("The password is incorrect."));
+    assert_eq!(failed_logins(&sofia_id).await, before.map(|n| n + 1));
+    assert_eq!(code_failures(&sofia_id).await, None);
+
+    // The right one creates the code, without minding the case, and signs at once. The code is
+    // audited as a field of the account, without its value.
+    let reply = client
+        .post(
+            "/note",
+            &create("sofia-password", "ab12", "AB12"),
+            Some(&sofia),
+        )
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(reply.location(), "/menu");
+    assert_eq!(signed(), Some((sofia_key, "First note".to_owned())));
+    assert_eq!(
+        changes(),
+        vec![format!(
+            "{sofia_id} users {sofia_id} sofia update signing_code=null->\"[redacted]\""
+        )]
+    );
+    assert_eq!(code_failures(&sofia_id).await, Some(0));
+    // The account is told, as when its password changes; the failed attempts sent nothing.
+    signing_code_notice("sofia@example.com").await;
+
+    // Now the field asks for the code, and the profile offers to change it.
+    let page = client.get("/note", Some(&sofia)).await;
+    assert!(page.body.contains(r#"name="signing.code""#));
+    assert!(!page.body.contains(r#"name="signing.password""#));
+    assert!(!page.body.contains("You have no signing code yet"));
+    let profile = client.get("/user", Some(&sofia)).await;
+    assert!(profile.body.contains("Change signing code"));
+
+    // A code that breaks the rules cannot be right: it comes back without spending an attempt.
+    let note = |code: &str| form(&[("text", "Second note"), ("signing.code", code)]);
+    for code in ["AB1", "AB-12"] {
+        let reply = client.post("/note", &note(code), Some(&sofia)).await;
+        let rules = "The signing code must have from 4 to 16 letters (A-Z) or digits (0-9).";
+        assert!(reply.body.contains(rules), "{code}: {}", reply.body);
+    }
+    assert_eq!(code_failures(&sofia_id).await, Some(0));
+
+    // A wrong code comes back with the attempts left; a right one sets them back, and tells the
+    // signer about the failed one on the next page: someone else may have tried.
+    let reply = client.post("/note", &note("ZZ99"), Some(&sofia)).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply
+            .body
+            .contains("The signing code is incorrect. You have 2 attempts left."),
+        "{}",
+        reply.body
+    );
+    assert!(reply.body.contains(">Second note</textarea>"));
+    assert_eq!(code_failures(&sofia_id).await, Some(1));
+    // A right code whose success cannot be saved signs nothing, and its attempt is withdrawn (in
+    // the background), so it does not stay as one more failure.
+    interrupt("BEFORE UPDATE OF signing_code_failures ON users WHEN NEW.signing_code_failures = 0")
+        .await;
+    let reply = client.post("/note", &note("AB12"), Some(&sofia)).await;
+    resume().await;
+    assert_eq!(reply.status, Status::OK);
+    assert_ne!(signed(), Some((sofia_key, "Second note".to_owned())));
+    for _ in 0..200 {
+        if code_failures(&sofia_id).await == Some(1) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert_eq!(code_failures(&sofia_id).await, Some(1));
+    let reply = client.post("/note", &note(" ab12 "), Some(&sofia)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(signed(), Some((sofia_key, "Second note".to_owned())));
+    assert_eq!(code_failures(&sofia_id).await, Some(0));
+    let failed_attempts = "failed attempt";
+    let flash = reply
+        .flash_cookie()
+        .expect("the messages for the next page");
+    let menu = client
+        .get("/menu", Some(&format!("{sofia}; {flash}")))
+        .await;
+    assert!(menu.body.contains("Saved."), "{}", menu.body);
+    assert!(
+        menu.body.contains(
+            "There has been one failed attempt with your signing code since you last used it. \
+             If it was not you, change it from your profile."
+        ),
+        "{}",
+        menu.body
+    );
+    // Without failures, nothing is told.
+    let reply = client.post("/note", &note("AB12"), Some(&sofia)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    let flash = reply.flash_cookie().expect("the message for the next page");
+    let menu = client
+        .get("/menu", Some(&format!("{sofia}; {flash}")))
+        .await;
+    assert!(menu.body.contains("Saved."), "{}", menu.body);
+    assert!(!menu.body.contains(failed_attempts), "{}", menu.body);
+    // A locked account still signs with its code in an open session: otherwise anyone could stop
+    // someone else from signing by failing logins with their name.
+    let lock =
+        |until: &str| format!("UPDATE users SET locked_until = {until} WHERE id = {sofia_id}");
+    dbconn()
+        .execute_unprepared(&lock("'2999-01-01T00:00:00+00:00'"))
+        .await
+        .unwrap();
+    assert_eq!(
+        client.login("sofia", "sofia-password").await,
+        None,
+        "the account should be locked"
+    );
+    let reply = client.post("/note", &note("AB12"), Some(&sofia)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(path(reply.location()), "/menu");
+    dbconn().execute_unprepared(&lock("NULL")).await.unwrap();
+    // When the signer cannot do the operation, the right code sets the failures back too, so the
+    // form that comes back tells about them.
+    let reply = client.post("/note", &note("ZZ99"), Some(&sofia)).await;
+    assert!(
+        reply.body.contains("You have 2 attempts left"),
+        "{}",
+        reply.body
+    );
+    let approval = form(&[("text", "Approval"), ("signing.code", "AB12")]);
+    let reply = client.post("/approve", &approval, Some(&sofia)).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply
+            .body
+            .contains("sofia cannot do this operation: nothing has been saved."),
+        "{}",
+        reply.body
+    );
+    assert!(
+        reply
+            .body
+            .contains("There has been one failed attempt with your signing code"),
+        "{}",
+        reply.body
+    );
+    // In the field, next to the error, so it is shown also when the form comes back in a fragment.
+    let field = reply.body.find("<legend>Signature: sofia").unwrap();
+    let warning = reply
+        .body
+        .find("There has been one failed attempt")
+        .unwrap();
+    assert!(field < warning, "{}", reply.body);
+    assert_eq!(code_failures(&sofia_id).await, Some(0));
+
+    // A handler mounted for `GET` by mistake confirms nothing: a link could spend the attempts.
+    let uri = "/note/misrouted?text=Linked&signing.code=ZZ99";
+    let reply = client.get(uri, Some(&sofia)).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply.body.contains("An unexpected error occurred."),
+        "{}",
+        reply.body
+    );
+    assert_eq!(code_failures(&sofia_id).await, Some(0));
+
+    // Three wrong codes in a row disable it, without locking the account: the right one is no
+    // longer accepted, and the field asks for the password and a new code.
+    let before = failed_logins(&sofia_id).await;
+    for left in ["You have 2 attempts left", "You have one attempt left"] {
+        let reply = client.post("/note", &note("ZZ99"), Some(&sofia)).await;
+        assert!(reply.body.contains(left), "{}", reply.body);
+    }
+    let reply = client.post("/note", &note("ZZ99"), Some(&sofia)).await;
+    assert!(
+        reply
+            .body
+            .contains("Your signing code has been disabled after too many failed attempts"),
+        "{}",
+        reply.body
+    );
+    assert!(reply.body.contains(r#"name="signing.new_code""#));
+    let reply = client.post("/note", &note("AB12"), Some(&sofia)).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(reply.body.contains("Your signing code has been disabled"));
+    assert_eq!(signed(), Some((sofia_key, "Second note".to_owned())));
+    assert_eq!(failed_logins(&sofia_id).await, before);
+    assert!(client.login("sofia", "sofia-password").await.is_some());
+    // A new one, with the password, signs again.
+    let reply = client
+        .post(
+            "/note",
+            &create("sofia-password", "CD34", "CD34"),
+            Some(&sofia),
+        )
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(signed(), Some((sofia_key, "First note".to_owned())));
+    assert_eq!(
+        changes(),
+        vec![format!(
+            "{sofia_id} users {sofia_id} sofia update signing_code=\"[redacted]\"->\"[redacted]\""
+        )]
+    );
+    assert_eq!(code_failures(&sofia_id).await, Some(0));
+    signing_code_notice("sofia@example.com").await;
+
+    // From the profile, it changes with the current password.
+    let page = client.get("/user/signing", Some(&sofia)).await;
+    assert_eq!(page.status, Status::OK);
+    assert!(page.body.contains("Change my signing code"));
+    assert!(
+        page.body
+            .contains("From 4 to 16 letters (A-Z) or digits (0-9)")
+    );
+    let change = |password: &str| {
+        form(&[
+            ("current_password", password),
+            ("new_code", "EF56"),
+            ("confirm_code", "EF56"),
+        ])
+    };
+    let reply = client
+        .post("/user/signing", &change("wrong-password"), Some(&sofia))
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(reply.body.contains("The current password is incorrect."));
+    let reply = client
+        .post("/user/signing", &change("sofia-password"), Some(&sofia))
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    assert_eq!(reply.location(), "/user");
+    assert_eq!(changes().len(), 1);
+    signing_code_notice("sofia@example.com").await;
+    let flash = reply.flash_cookie().expect("the message for the profile");
+    let profile = client
+        .get("/user", Some(&format!("{sofia}; {flash}")))
+        .await;
+    assert!(
+        profile.body.contains("Your signing code has been saved."),
+        "{}",
+        profile.body
+    );
+    let reply = client.post("/note", &note("CD34"), Some(&sofia)).await;
+    assert!(reply.body.contains("You have 2 attempts left"));
+    let reply = client.post("/note", &note("AB12"), Some(&sofia)).await;
+    assert!(reply.body.contains("You have one attempt left"));
+    let reply = client.post("/note", &note("EF56"), Some(&sofia)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    let flash = reply
+        .flash_cookie()
+        .expect("the messages for the next page");
+    let menu = client
+        .get("/menu", Some(&format!("{sofia}; {flash}")))
+        .await;
+    assert!(
+        menu.body
+            .contains("There have been 2 failed attempts with your signing code"),
+        "{}",
+        menu.body
+    );
+
+    // With HTMX, the next page is loaded in full (`HX-Redirect`), not put inside the form.
+    let request = web::test::TestRequest::post()
+        .uri("/note")
+        .header("hx-request", "true")
+        .form(note("EF56"));
+    let reply = client.send(with_session(request, Some(&sofia))).await;
+    assert_eq!(reply.status, Status::OK, "{}", reply.body);
+    assert_eq!(reply.header("hx-redirect"), "/menu");
+    assert!(reply.flash_cookie().is_some());
+
+    // A code hashed with other costs than the configured ones (`m=64,t=1,p=1`) is hashed again
+    // when it signs, as passwords are on sign-in, and keeps working. Nothing is audited.
+    let params = argon2::Params::new(32, 1, 1, None).unwrap();
+    let old_hash = argon2::Argon2::new(argon2::Algorithm::Argon2id, argon2::Version::V0x13, params)
+        .hash_password(
+            b"EF56",
+            &argon2::password_hash::SaltString::from_b64("c2lnbmluZ2NvZGU").unwrap(),
+        )
+        .unwrap()
+        .to_string();
+    let set_hash =
+        format!("UPDATE users SET signing_code_hash = '{old_hash}' WHERE id = {sofia_id}");
+    dbconn().execute_unprepared(&set_hash).await.unwrap();
+    let reply = client.post("/note", &note("EF56"), Some(&sofia)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    let new_hash = code_hash(&sofia_id).await;
+    assert!(
+        new_hash.starts_with("$argon2id$v=19$m=64,t=1,p=1$"),
+        "{new_hash}"
+    );
+    let reply = client.post("/note", &note("EF56"), Some(&sofia)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(code_hash(&sofia_id).await, new_hash);
+    assert_eq!(changes(), Vec::<String>::new());
+    // A code changed meanwhile is not overwritten: here it changes as soon as the right one sets
+    // the failures back to zero, before it is hashed again.
+    dbconn().execute_unprepared(&set_hash).await.unwrap();
+    dbconn()
+        .execute_unprepared(&format!(
+            "CREATE TRIGGER code_changed AFTER UPDATE OF signing_code_failures ON users \
+             WHEN NEW.id = {sofia_id} AND NEW.signing_code_failures = 0 \
+             BEGIN UPDATE users SET signing_code_hash = 'changed' WHERE id = NEW.id; END"
+        ))
+        .await
+        .unwrap();
+    let reply = client.post("/note", &note("EF56"), Some(&sofia)).await;
+    dbconn()
+        .execute_unprepared("DROP TRIGGER code_changed")
+        .await
+        .unwrap();
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(code_hash(&sofia_id).await, "changed");
+    dbconn()
+        .execute_unprepared(&format!(
+            "UPDATE users SET signing_code_hash = '{new_hash}' WHERE id = {sofia_id}"
+        ))
+        .await
+        .unwrap();
+
+    // Attempts in progress count as failures until they end: with the code at its limit, as when
+    // other attempts are still being checked, not even the right one is checked.
+    let at = |failures: i32| {
+        format!("UPDATE users SET signing_code_failures = {failures} WHERE id = {sofia_id}")
+    };
+    dbconn().execute_unprepared(&at(3)).await.unwrap();
+    let reply = client.post("/note", &note("EF56"), Some(&sofia)).await;
+    assert!(reply.body.contains("Your signing code has been disabled"));
+    dbconn().execute_unprepared(&at(2)).await.unwrap();
+    let reply = client.post("/note", &note("EF56"), Some(&sofia)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    assert_eq!(code_failures(&sofia_id).await, Some(0));
+
+    // So simultaneous wrong attempts never check more codes than the limit.
+    let wrong = note("ZZ99");
+    let attempt = || client.post("/note", &wrong, Some(&sofia));
+    let replies = tokio::join!(attempt(), attempt(), attempt(), attempt(), attempt());
+    for reply in [replies.0, replies.1, replies.2, replies.3, replies.4] {
+        assert_eq!(reply.status, Status::OK);
+    }
+    assert_eq!(code_failures(&sofia_id).await, Some(3));
+    let reply = client.post("/note", &note("EF56"), Some(&sofia)).await;
+    assert!(reply.body.contains("Your signing code has been disabled"));
+    assert_eq!(changes(), Vec::<String>::new());
+
+    // The name of whoever signs is text, never markup.
+    let rename =
+        |name: &str| format!("UPDATE users SET display_name = {name} WHERE id = {sofia_id}");
+    dbconn()
+        .execute_unprepared(&rename("'<b>Sofia</b>'"))
+        .await
+        .unwrap();
+    let page = client.get("/note", Some(&sofia)).await;
+    assert!(
+        page.body
+            .contains("Signature: &lt;b&gt;Sofia&lt;/b&gt;, author of the note"),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains("I am not &lt;b&gt;Sofia&lt;/b&gt;"));
+    assert!(!page.body.contains("<b>Sofia</b>"), "{}", page.body);
+    dbconn().execute_unprepared(&rename("NULL")).await.unwrap();
+}
+
+// Sessions open of the account `user_id`, once those that were opened to sign and not used have
+// been closed (they close in the background).
+async fn sessions_of(user_id: &str, expected: i64) {
+    let sql = format!("SELECT COUNT(*) AS n FROM sessions WHERE user_id = {user_id}");
+    for _ in 0..200 {
+        if query_i64(&sql, "n").await == Some(expected) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    panic!("user {user_id} should have {expected} sessions");
+}
+
+// "I am not tomas" asks for the username and password of whoever signs instead. If they are right
+// and that person can do the operation, it is saved signed by them and the session becomes theirs;
+// if not, nothing changes. It counts as a login of that account.
+async fn another_person_signs_in_place_of_the_session_user(client: &Client) {
+    let tomas_id = verified_account(client, "tomas", "tomas@example.com", "tomas-password").await;
+    let tomas = client.login("tomas", "tomas-password").await.unwrap();
+    let sofia_id = query_i64("SELECT id FROM users WHERE username_key = 'sofia'", "id")
+        .await
+        .unwrap()
+        .to_string();
+    let admin_id = query_i64("SELECT id FROM users WHERE username_key = 'admin'", "id")
+        .await
+        .unwrap();
+    let signed = || SIGNED.lock().unwrap().last().cloned();
+    let approval = |fields: &[(&str, &str)]| {
+        let mut all = vec![("text", "Approved")];
+        all.extend_from_slice(fields);
+        form(&all)
+    };
+    let other = |username: &str, password: &str| {
+        approval(&[
+            ("signing.username", username),
+            ("signing.password", password),
+        ])
+    };
+
+    // Nothing is saved: the form comes back with what was written, and asks for another person.
+    let reply = client
+        .post(
+            "/approve",
+            &approval(&[("signing.other", "1")]),
+            Some(&tomas),
+        )
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply
+            .body
+            .contains("<legend>Signature of another person</legend>"),
+        "{}",
+        reply.body
+    );
+    assert!(reply.body.contains("the session of tomas will be closed"));
+    assert!(reply.body.contains(r#"name="signing.username""#));
+    assert!(reply.body.contains(r#"name="signing.password""#));
+    assert!(!reply.body.contains(r#"name="signing.other""#));
+    assert!(reply.body.contains(">Approved</textarea>"));
+
+    // Also when the form comes back for an error in its other fields, before confirming anything.
+    let empty = form(&[("text", ""), ("signing.other", "1")]);
+    let reply = client.post("/approve", &empty, Some(&tomas)).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply
+            .body
+            .contains("<legend>Signature of another person</legend>"),
+        "{}",
+        reply.body
+    );
+    assert!(reply.body.contains(r#"name="signing.username""#));
+
+    // "Cancel" takes the place of "I am not tomas", and goes back to the signature of tomas with
+    // what was written, checking and counting nothing; also when the form comes back for an error
+    // in its other fields.
+    assert!(reply.body.contains(r#"name="signing.cancel" value="1""#));
+    assert!(reply.body.contains(">Cancel</button>"));
+    let failed = failed_logins(&sofia_id).await.unwrap();
+    let cancelled = approval(&[
+        ("signing.username", "sofia"),
+        ("signing.password", "wrong-password"),
+        ("signing.cancel", "1"),
+    ]);
+    let empty = form(&[
+        ("text", ""),
+        ("signing.username", ""),
+        ("signing.cancel", "1"),
+    ]);
+    for (fields, text) in [(cancelled, "Approved"), (empty, "")] {
+        let reply = client.post("/approve", &fields, Some(&tomas)).await;
+        assert_eq!(reply.status, Status::OK);
+        assert!(
+            !reply.body.contains("Signature of another person"),
+            "{}",
+            reply.body
+        );
+        assert!(!reply.body.contains(r#"name="signing.username""#));
+        assert!(!reply.body.contains(r#"name="signing.cancel""#));
+        assert!(reply.body.contains(r#"name="signing.other""#));
+        assert!(reply.body.contains(&format!(">{text}</textarea>")));
+        // Without an error, only "Cancel" leaves the cursor in the field.
+        assert_eq!(reply.body.contains("autofocus"), !text.is_empty());
+    }
+    assert_eq!(failed_logins(&sofia_id).await, Some(failed));
+
+    // Wrong credentials keep the session, and the field asks for them again with the username.
+    // They count for the lock of that account, as a login.
+    let failed = failed_logins(&sofia_id).await.unwrap();
+    let reply = client
+        .post("/approve", &other("sofia", "wrong-password"), Some(&tomas))
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(reply.body.contains("Invalid username or password."));
+    assert!(reply.body.contains(r#"value="sofia""#));
+    assert!(reply.body.contains("Signature of another person"));
+    assert_eq!(failed_logins(&sofia_id).await, Some(failed + 1));
+    assert_eq!(client.get("/user", Some(&tomas)).await.status, Status::OK);
+
+    // Someone who cannot do the operation saves nothing: the field asks again for tomas, whose
+    // session goes on, and the session opened to sign is closed.
+    let before = signed();
+    let sessions = query_i64(
+        &format!("SELECT COUNT(*) AS n FROM sessions WHERE user_id = {sofia_id}"),
+        "n",
+    )
+    .await
+    .unwrap();
+    let reply = client
+        .post("/approve", &other("sofia", "sofia-password"), Some(&tomas))
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply
+            .body
+            .contains("sofia cannot do this operation: nothing has been saved."),
+        "{}",
+        reply.body
+    );
+    assert!(reply.body.contains("Signature: tomas, author of the note"));
+    assert!(!reply.body.contains(r#"name="signing.username""#));
+    assert_eq!(signed(), before);
+    sessions_of(&sofia_id, sessions).await;
+    assert_eq!(client.get("/user", Some(&tomas)).await.status, Status::OK);
+
+    // With the credentials of the user of the session, it is the same user who signs.
+    let reply = client
+        .post("/note", &other("tomas", "tomas-password"), Some(&tomas))
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert!(
+        !reply
+            .cookies()
+            .iter()
+            .any(|pair| pair.contains("_session="))
+    );
+    assert_eq!(
+        signed(),
+        Some((tomas_id.parse().unwrap(), "Approved".to_owned()))
+    );
+    sessions_of(&tomas_id, 1).await;
+
+    // An administrator can: the approval is signed by them, the session becomes theirs and that of
+    // tomas is closed.
+    let reply = client
+        .post("/approve", &other("admin", "admin-password"), Some(&tomas))
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(reply.location(), "/menu");
+    assert_eq!(signed(), Some((admin_id as i32, "Approved".to_owned())));
+    let admin = reply.session_cookie().expect("the session of the signer");
+    assert!(admin.contains("_session="), "{admin}");
+    // The message for the next page goes along with the new session.
+    let flash = reply.flash_cookie().expect("the message for the next page");
+    let menu = client
+        .get("/menu", Some(&format!("{admin}; {flash}")))
+        .await;
+    assert!(menu.body.contains("Saved."), "{}", menu.body);
+    assert!(
+        client
+            .get("/user", Some(&admin))
+            .await
+            .body
+            .contains("admin@example.com")
+    );
+    assert_eq!(
+        client.get("/user", Some(&tomas)).await.status,
+        Status::SEE_OTHER
+    );
+
+    // With HTMX, the next page is loaded in full (`HX-Redirect`), already with the new session.
+    let tomas = client.login("tomas", "tomas-password").await.unwrap();
+    let request = web::test::TestRequest::post()
+        .uri("/approve")
+        .header("hx-request", "true")
+        .form(other("admin", "admin-password"));
+    let reply = client.send(with_session(request, Some(&tomas))).await;
+    assert_eq!(reply.status, Status::OK, "{}", reply.body);
+    assert_eq!(reply.header("hx-redirect"), "/menu");
+    assert!(reply.session_cookie().is_some_and(|cookie| cookie != tomas));
+    assert_eq!(
+        client.get("/user", Some(&tomas)).await.status,
+        Status::SEE_OTHER
+    );
+    changes();
+}
+
+// A screen can ask for the signing code once, to enter, instead of on each operation: entering
+// leaves a mark in the session, which the layer of its routes requires.
+async fn screens_are_entered_with_the_signing_code(client: &Client) {
+    verified_account(client, "uma", "uma@example.com", "uma-password").await;
+    let uma = client.login("uma", "uma-password").await.unwrap();
+    let code = form(&[
+        ("current_password", "uma-password"),
+        ("new_code", "GH78"),
+        ("confirm_code", "GH78"),
+    ]);
+    let reply = client.post("/user/signing", &code, Some(&uma)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    signing_code_notice("uma@example.com").await;
+    changes();
+
+    // Without entering, the screen sends to its entry, which asks for the code to enter.
+    let reply = client.get("/board", Some(&uma)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    assert_eq!(reply.location(), "/enter/board");
+    let page = client.get("/enter/board", Some(&uma)).await;
+    assert!(
+        page.body.contains("<legend>Enter as uma</legend>"),
+        "{}",
+        page.body
+    );
+    assert!(page.body.contains(r#"name="signing.code""#));
+    assert!(page.body.contains("I am not uma"));
+    assert!(!page.body.contains("Sign and save"));
+
+    // A wrong code does not enter; the right one leaves the mark, and the screen opens.
+    let entry = |code: &str| form(&[("signing.code", code)]);
+    let reply = client
+        .post("/enter/board", &entry("ZZ99"), Some(&uma))
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(reply.body.contains("You have 2 attempts left"));
+    assert_eq!(
+        client.get("/board", Some(&uma)).await.status,
+        Status::SEE_OTHER
+    );
+    let reply = client
+        .post("/enter/board", &entry("GH78"), Some(&uma))
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(reply.location(), "/board");
+    let page = client.get("/board", Some(&uma)).await;
+    assert_eq!(page.status, Status::OK);
+    assert_eq!(page.body, "Screen of uma");
+    // Entering signs nothing and changes nothing in the account.
+    assert_eq!(changes(), Vec::<String>::new());
+
+    // Someone who cannot use the screen does not enter, and the field asks again for uma.
+    let reply = client
+        .post("/enter/vault", &entry("GH78"), Some(&uma))
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply.body.contains("uma cannot enter here."),
+        "{}",
+        reply.body
+    );
+    assert!(reply.body.contains("<legend>Enter as uma</legend>"));
+
+    // "I am not uma" asks for the credentials of whoever enters.
+    let reply = client
+        .post("/enter/vault", &form(&[("signing.other", "1")]), Some(&uma))
+        .await;
+    assert!(reply.body.contains("Enter as another person"));
+    assert!(
+        reply
+            .body
+            .contains("Enter your username and password. The session of uma will be closed")
+    );
+    // With them, the mark goes into the new session of whoever enters, who is not asked again,
+    // and the session of uma is closed.
+    let other = form(&[
+        ("signing.username", "admin"),
+        ("signing.password", "admin-password"),
+    ]);
+    let reply = client.post("/enter/vault", &other, Some(&uma)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(reply.location(), "/vault");
+    let admin = reply
+        .session_cookie()
+        .expect("the session of whoever enters");
+    let page = client.get("/vault", Some(&admin)).await;
+    assert_eq!(page.status, Status::OK, "{}", page.body);
+    assert_eq!(page.body, "Screen of Administrator");
+    assert_eq!(
+        client.get("/user", Some(&uma)).await.status,
+        Status::SEE_OTHER
+    );
+
+    // A new session starts without the mark.
+    let uma = client.login("uma", "uma-password").await.unwrap();
+    let reply = client.get("/board", Some(&uma)).await;
+    assert_eq!(reply.location(), "/enter/board");
+}
+
+// An operation can ask for the password even with signing codes. A code sent instead is not
+// enough: it counts for the lock of the account, as a wrong password.
+async fn critical_operations_ask_for_the_password(client: &Client) {
+    let wanda_id = verified_account(client, "wanda", "wanda@example.com", "wanda-password").await;
+    let wanda = client.login("wanda", "wanda-password").await.unwrap();
+    let code = form(&[
+        ("current_password", "wanda-password"),
+        ("new_code", "JK90"),
+        ("confirm_code", "JK90"),
+    ]);
+    let reply = client.post("/user/signing", &code, Some(&wanda)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER);
+    assert_eq!(reply.location(), "/user", "{}", reply.body);
+    signing_code_notice("wanda@example.com").await;
+    changes();
+    let signed = || SIGNED.lock().unwrap().last().cloned();
+    let wanda_key: i32 = wanda_id.parse().unwrap();
+
+    // The field asks for the password, and says why, although the account has a usable code. The
+    // other operations go on asking for the code.
+    let page = client.get("/lift", Some(&wanda)).await;
+    assert!(page.body.contains(r#"name="signing.password""#));
+    assert!(!page.body.contains(r#"name="signing.code""#));
+    assert!(
+        page.body
+            .contains("Your password is asked here, not your signing code."),
+        "{}",
+        page.body
+    );
+    let page = client.get("/note", Some(&wanda)).await;
+    assert!(page.body.contains(r#"name="signing.code""#));
+    assert!(!page.body.contains("Your password is asked here"));
+
+    let lift = |name: &str, value: &str| form(&[("text", "Lifted"), (name, value)]);
+    let before = failed_logins(&wanda_id).await;
+    let reply = client
+        .post("/lift", &lift("signing.code", "JK90"), Some(&wanda))
+        .await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply.body.contains("The password is incorrect."),
+        "{}",
+        reply.body
+    );
+    assert_eq!(failed_logins(&wanda_id).await, before.map(|n| n + 1));
+    assert_eq!(code_failures(&wanda_id).await, Some(0));
+    assert_ne!(signed(), Some((wanda_key, "Lifted".to_owned())));
+    let reply = client
+        .post(
+            "/lift",
+            &lift("signing.password", "wanda-password"),
+            Some(&wanda),
+        )
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(signed(), Some((wanda_key, "Lifted".to_owned())));
+    // The code still signs the other operations.
+    let reply = client
+        .post(
+            "/note",
+            &form(&[("text", "Noted"), ("signing.code", "JK90")]),
+            Some(&wanda),
+        )
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(signed(), Some((wanda_key, "Noted".to_owned())));
+}
+
+// A signing code does not depend on the password: changing it from the profile, the recovery link
+// and an administrator leave the code as it is, with its failures, and only the password is
+// audited. Whoever did not create the code is told by email to change both.
+async fn a_new_password_keeps_the_signing_code(client: &Client) {
+    let id_of = async |username: &str| {
+        let sql = format!("SELECT id FROM users WHERE username_key = '{username}'");
+        query_i64(&sql, "id").await.unwrap().to_string()
+    };
+    let (wanda_id, admin_id) = (id_of("wanda").await, id_of("admin").await);
+    let wanda_key: i32 = wanda_id.parse().unwrap();
+    fn password<'a>(current: Option<&'a str>, new: &'a str) -> String {
+        let mut fields = vec![("password", new), ("confirm_password", new)];
+        fields.extend(current.map(|current| ("current_password", current)));
+        form(&fields)
+    }
+    let signs = async |session: &str, text: &str| {
+        let note = form(&[("text", text), ("signing.code", "JK90")]);
+        let reply = client.post("/note", &note, Some(session)).await;
+        assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+        assert_eq!(
+            SIGNED.lock().unwrap().last().cloned(),
+            Some((wanda_key, text.to_owned()))
+        );
+    };
+    let only_the_password = |by: &str| {
+        [format!(
+            "{by} users {wanda_id} wanda update password=\"[redacted]\"->\"[redacted]\""
+        )]
+    };
+    changes();
+
+    // From the profile, with the current password.
+    let wanda = client.login("wanda", "wanda-password").await.unwrap();
+    let fields = password(Some("wanda-password"), "wanda-password-2");
+    let reply = client.post("/user/password", &fields, Some(&wanda)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    mail_to("wanda@example.com").await;
+    assert_eq!(changes(), only_the_password(&wanda_id));
+    signs(&wanda, "After the profile").await;
+
+    // With the recovery link, which closes the sessions: the code keeps its failures too.
+    let note = form(&[("text", "Late"), ("signing.code", "ZZ99")]);
+    let reply = client.post("/note", &note, Some(&wanda)).await;
+    assert!(reply.body.contains("You have 2 attempts left"));
+    client
+        .post("/user/password/reset", "email=wanda%40example.com", None)
+        .await;
+    let reset = link(&mail_to("wanda@example.com").await, "/user/password/reset/");
+    let fields = password(None, "wanda-password-3");
+    let reply = client.post(path(&reset), &fields, None).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(code_failures(&wanda_id).await, Some(1));
+    assert_eq!(changes(), only_the_password(&wanda_id));
+    // Neither a login nor a signature with the password touch them.
+    let wanda = client.login("wanda", "wanda-password-3").await.unwrap();
+    let lift = form(&[("text", "Lifted"), ("signing.password", "wanda-password-3")]);
+    let reply = client.post("/lift", &lift, Some(&wanda)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(code_failures(&wanda_id).await, Some(1));
+    signs(&wanda, "After the link").await;
+
+    // By an administrator.
+    let admin = client.login("admin", "admin-password").await.unwrap();
+    let uri = format!("/admin/user/users/{wanda_id}/password");
+    let fields = password(None, "wanda-password-4");
+    let reply = client.post(&uri, &fields, Some(&admin)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    mail_to("wanda@example.com").await;
+    assert_eq!(changes(), only_the_password(&admin_id));
+    let wanda = client.login("wanda", "wanda-password-4").await.unwrap();
+    signs(&wanda, "After the administrator").await;
+
+    // The history of the account names the code, without its value.
+    let history = format!("/admin/user/users/{wanda_id}/history");
+    let page = client.get(&history, Some(&admin)).await;
+    let text = "<li>Signing code: - -&gt; (hidden)</li>";
+    assert!(page.body.contains(text), "{text} not in {}", page.body);
 }
 
 // The search form keeps the order of the table: the list carries it in hidden fields tied to the

@@ -1,5 +1,6 @@
 //! Handlers HTTP para el perfil del propio usuario autenticado (consulta, edición de sus datos,
-//! cambio de contraseña y de email) y para el perfil público de cualquier usuario.
+//! cambio de contraseña, de email y de la clave de firma) y para el perfil público de cualquier
+//! usuario.
 
 use serde::Deserialize;
 
@@ -9,7 +10,10 @@ use pagetop_htmx::prelude::*;
 use crate::account::{Account, UserStatus};
 use crate::auth;
 use crate::component::admin::{UserForm, UserFormMode};
-use crate::component::{ChangeEmailForm, ChangePasswordForm, multiline_text, user_details};
+use crate::component::{
+    ChangeEmailForm, ChangePasswordForm, SigningCodeForm, multiline_text, user_details,
+};
+use crate::config;
 use crate::entity::{role, user};
 use crate::error::AuthError;
 use crate::handlers::admin::map_auth_error;
@@ -20,9 +24,11 @@ use crate::permission::UserPermission;
 use crate::provider::{self, AccountPolicy, FieldPolicy, UserField};
 use crate::service::user_admin;
 use crate::session;
+use crate::signing::{self, CodeState};
 use crate::throttle;
 use crate::{
     EMAIL_PATH, LOCALES_USER, LOGIN_PATH, PROFILE_EDIT_PATH, PROFILE_PASSWORD_PATH, PROFILE_PATH,
+    PROFILE_SIGNING_PATH,
 };
 
 // **< current_user_id / login_redirect >***********************************************************
@@ -92,6 +98,10 @@ pub(crate) async fn profile_get(request: HttpRequest) -> Response {
     let can_change_email = can_edit && editable(AccountPolicy::email);
     let can_change_password = has_permission(&request, &UserPermission::ChangeOwnPassword)
         && editable(AccountPolicy::password);
+    let signing_code = config::SETTINGS
+        .signing
+        .enabled
+        .then(|| CodeState::of_user(&user));
 
     let mut page = Page::new(request);
     let details_block = user_details(&user, Vec::new(), page.context_mut()).await;
@@ -100,6 +110,7 @@ pub(crate) async fn profile_get(request: HttpRequest) -> Response {
         can_edit,
         can_change_email,
         can_change_password,
+        signing_code,
         page.context(),
     );
 
@@ -163,12 +174,14 @@ async fn locked_by_policy(
 }
 
 // Botones para editar el perfil, cambiar el email y cambiar la contraseña, cada uno sólo si se
-// tiene el permiso (el email, con el de editar el perfil) y la cuenta lo permite. Sin ninguno, el
-// contenedor queda vacío y no se renderiza.
+// tiene el permiso (el email, con el de editar el perfil) y la cuenta lo permite, y para crear o
+// cambiar la clave de firma, con su estado si se usan claves de firma. Sin ninguno, el contenedor
+// queda vacío y no se renderiza.
 fn profile_actions(
     can_edit: bool,
     can_change_email: bool,
     can_change_password: bool,
+    signing_code: Option<CodeState>,
     cx: &Context,
 ) -> Flex {
     let mut actions = Flex::buttons();
@@ -199,7 +212,35 @@ fn profile_actions(
             .with_style(button::Style::Solid(Intent::Neutral)),
         );
     }
+    if let Some(state) = signing_code {
+        actions = actions.with_child(
+            Button::anchor(
+                Lc::t(signing_button_key(state), &LOCALES_USER),
+                cx.route(PROFILE_SIGNING_PATH),
+            )
+            .with_style(button::Style::Solid(Intent::Neutral)),
+        );
+    }
     actions
+}
+
+// Botón del perfil para la clave de firma: crearla si aún no la hay, o cambiarla.
+fn signing_button_key(state: CodeState) -> &'static str {
+    match state {
+        CodeState::Missing => "btn-create-signing-code",
+        _ => "btn-change-signing-code",
+    }
+}
+
+// Título de la página de la clave de firma, como el botón que lleva a ella.
+fn signing_title(state: CodeState) -> Lc {
+    Lc::t(
+        match state {
+            CodeState::Missing => "title-profile-signing-new",
+            _ => "title-profile-signing",
+        },
+        &LOCALES_USER,
+    )
 }
 
 // Bloque de sólo lectura con los roles del usuario autenticado. A diferencia de la vista de
@@ -489,6 +530,73 @@ pub(crate) async fn password_post(
             let title = Lc::t("title-profile-password", &LOCALES_USER);
             let form = ChangePasswordForm::new().with_error(error);
             Ok(render_profile_page(request, title, form).await)
+        }
+    }
+}
+
+// **< signing_get / signing_post >*****************************************************************
+
+/// GET /user/signing - Formulario para crear o cambiar la clave de firma propia, si se usan claves
+/// de firma (`[user.signing] enabled`).
+pub(crate) async fn signing_get(request: HttpRequest) -> Result<Response, ErrorPage> {
+    let Some(id) = current_user_id(&request) else {
+        return Ok(login_redirect(request, PROFILE_SIGNING_PATH));
+    };
+    if !config::SETTINGS.signing.enabled {
+        return Err(ErrorPage::NotFound(request));
+    }
+    let Ok(state) = signing::code_state(id).await else {
+        return Err(ErrorPage::InternalError(request));
+    };
+    Ok(render_profile_page(request, signing_title(state), SigningCodeForm::new()).await)
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SigningCodeFormData {
+    current_password: util::SecretStr,
+    new_code: util::SecretStr,
+    confirm_code: util::SecretStr,
+}
+
+/// POST /user/signing - Guarda la clave de firma propia tras comprobar la contraseña actual, y
+/// avisa del cambio a su dirección.
+pub(crate) async fn signing_post(
+    request: HttpRequest,
+    web::Form(form): web::Form<SigningCodeFormData>,
+) -> Result<Response, ErrorPage> {
+    let Some(id) = current_user_id(&request) else {
+        return Ok(login_redirect(request, PROFILE_SIGNING_PATH));
+    };
+    if !config::SETTINGS.signing.enabled {
+        return Err(ErrorPage::NotFound(request));
+    }
+    match signing::set_code(
+        &request,
+        id,
+        &form.current_password,
+        &form.new_code,
+        &form.confirm_code,
+    )
+    .await
+    {
+        Ok(()) => {
+            let cx = Context::new(request);
+            Ok(Redirect::see_other(cx.route(PROFILE_PATH)).with_message(
+                &cx,
+                MessageLevel::Info,
+                Lc::t("msg-signing-code-saved", &LOCALES_USER),
+            ))
+        }
+        Err(err) => {
+            let Ok(state) = signing::code_state(id).await else {
+                return Err(ErrorPage::InternalError(request));
+            };
+            let error = match err {
+                AuthError::InvalidCredentials => Lc::t("error-current-password", &LOCALES_USER),
+                err => map_auth_error(&err),
+            };
+            let form = SigningCodeForm::new().with_error(error);
+            Ok(render_profile_page(request, signing_title(state), form).await)
         }
     }
 }

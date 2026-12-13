@@ -42,6 +42,11 @@ pub struct Model {
     /// Último intento de los contados, para saber si el siguiente cae dentro de la misma ventana.
     pub failed_login_at: Option<DateTimeUtc>,
     pub locked_until: Option<DateTimeUtc>,
+    /// *Hash* de la clave de firma, si la cuenta tiene una (ver `signing`).
+    pub signing_code_hash: Option<String>,
+    /// Fallos seguidos de la clave de firma, más los intentos en curso. Al llegar a
+    /// `[user.signing] max_failures`, la clave se desactiva.
+    pub signing_code_failures: i32,
     /// Acceso total al sistema, sin pasar por roles ni permisos.
     pub is_admin: bool,
     pub created_at: DateTimeUtc,

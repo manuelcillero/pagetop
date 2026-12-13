@@ -103,6 +103,7 @@ async fn dashboard(request: HttpRequest) -> Result<Markup, ErrorPage> {
 | `/user/switch`            | Cambio de usuario sin salir, si lo permite `switch_user`.    |
 | `/user/register`          | Registro, si lo permite `allow_registration`.                |
 | `/user`                   | Perfil propio: editarlo, cambiar la contraseña o el email.   |
+| `/user/signing`           | Clave de firma propia, si se usan claves de firma.           |
 | `/user/password/reset`    | Recuperación de la contraseña por correo.                    |
 | `/admin/user/users`       | Administración de usuarios: alta, edición, roles, bloqueo... |
 | `/admin/user/roles`       | Administración de roles y de sus permisos.                   |
@@ -166,12 +167,12 @@ detalles están en el módulo `provider`.
 ## Correos
 
 La recuperación de contraseña, la confirmación de una nueva dirección y, con
-`require_email_verification`, la verificación de las cuentas nuevas envían un correo con un enlace
-de un solo uso mediante `pagetop-mail`. Además, se avisa a la dirección de la cuenta cuando
-cambia su contraseña (la cambie el usuario o un administrador) y cuando se pide cambiar su
-dirección. Configura el envío en la sección `[mail]`, incluidos el remitente (`mail.from`), que
-estos correos no indican, y la URL pública de los enlaces (`mail.base_url`): sin configurar, los
-correos se escriben en las trazas en lugar de enviarse.
+`require_email_verification`, la verificación de las cuentas nuevas, envían un correo con un enlace
+de un solo uso mediante `pagetop-mail`. También se avisa a la dirección de la cuenta cuando cambia
+su contraseña (la cambie el usuario o un administrador), cuando pide cambiar su dirección y cuando
+se crea o cambia su clave de firma. Hay que configurar el envío en la sección `[mail]`, incluidos el
+remitente (`mail.from`), que estos correos no indican, y la URL pública de los enlaces
+(`mail.base_url`). Si no se configura, los correos se escriben en las trazas en lugar de enviarse.
 
 La recuperación de contraseña sólo se envía a cuentas activas. Mientras una dirección no está
 verificada podría ser de otra persona, así que sus correos no incluyen nada que elija quien creó
@@ -190,7 +191,8 @@ de la cuenta; los de recuperación, también cuando cambia su contraseña.
 
 Cambiar la contraseña o el email exige la contraseña actual, y sus fallos cuentan para el bloqueo
 por intentos fallidos (`max_failed_logins`), como los del inicio de sesión. Una aplicación puede
-pedirla igual para confirmar sus propias operaciones delicadas, con `password::confirm_password()`.
+pedirla igual para confirmar sus propias operaciones delicadas, con `password::confirm_password()`,
+o hacer que se firmen (ver «Firma de operaciones»).
 
 Para que nadie pueda usar la aplicación para enviar correos a direcciones ajenas, las recuperaciones
 de contraseña y los cambios de dirección se limitan por cuenta (`max_password_resets` y
@@ -208,10 +210,10 @@ una cuenta, de un rol o de un bloque de permisos le llega dentro de la transacci
 con quién lo hizo: si el auditor falla, el cambio se deshace. De una cuenta se entregan su alta, sus
 datos, su estado (bloquearla es una desactivación, y volver a activarla, una reactivación), el
 acceso total, sus roles (por su nombre técnico) y sus vínculos con proveedores de autenticación; de
-su contraseña, sólo si la tiene y si cambia, nunca su *hash*. De un rol, sus datos, sus permisos,
-sus bloques de permisos (por su nombre técnico) y los campos que le añaden otras extensiones; de un
-bloque, sus datos y sus permisos. Los inicios de sesión, las sesiones, los enlaces de un solo uso y
-el recuento de intentos no son cambios de la cuenta y no se entregan.
+su contraseña y de su clave de firma, sólo si la tiene y si cambia, nunca su *hash*. De un rol, sus
+datos, sus permisos, sus bloques de permisos (por su nombre técnico) y los campos que le añaden
+otras extensiones; de un bloque, sus datos y sus permisos. Los inicios de sesión, las sesiones, los
+enlaces de un solo uso y el recuento de intentos no son cambios de la cuenta y no se entregan.
 
 Lo que hace un administrador queda a su nombre; lo que hace la propia cuenta (registrarse, su
 perfil, su contraseña, un enlace que confirma), al de la cuenta; y lo que trae un proveedor de
@@ -331,6 +333,35 @@ Iniciar sesión cierra siempre la sesión que ya tuviera el navegador. Un formul
 sesión que se abrió en otra pestaña antes de que alguien entrara ya no se acepta, porque se pintó
 sin sesión. Los filtros que recuerdan los listados
 (`pagetop::web::remember_query()`) son del usuario que los guardó: quien entra después no los ve.
+
+## Firma de operaciones
+
+Algunas operaciones deben quedar firmadas por quien las hace, y en un equipo compartido la sesión
+abierta puede no ser de quien está delante. El campo `SigningField` va al final del formulario de la
+operación, en lugar de su botón de guardar: muestra quién firma («Firma: Ana García, responsable de
+la entrevista») y pide su contraseña o, con las claves de firma activadas, una clave de firma más
+fácil de teclear, de 4 a 16 letras (A-Z) o cifras (0-9), sin distinguir mayúsculas (el mínimo se
+puede subir con `min_length`). El *handler* confirma la firma con `signing::confirm()` antes de
+guardar nada.
+
+```toml
+[user.signing]
+enabled = true
+```
+
+Cada usuario crea o cambia su clave desde el perfil, con su contraseña, o la crea al firmar por
+primera vez. Tras `max_failures` fallos seguidos (3 por defecto) se desactiva, y el campo pide la
+contraseña y una clave nueva; esos fallos no cuentan para el bloqueo de la cuenta. Un acierto los
+pone a cero y avisa a quien firma de los que había, por si no son suyos. La clave no depende de la
+contraseña: cambiar o restablecer una no cambia la otra.
+
+Con «No soy Ana», firma otra persona, Luis por ejemplo, con su usuario y su contraseña, que cuentan
+como un inicio de sesión: si Luis puede hacer la operación, se guarda con su firma y la sesión pasa
+a ser de Luis; si no, no se guarda nada y la sesión no cambia. La clave también puede pedirse una
+sola vez, para entrar en una pantalla: lo que se hace dentro se atribuye a la sesión, y lo que deba
+firmarse sigue pidiéndola. Y las operaciones más críticas pueden pedir siempre la contraseña, aunque
+haya claves de firma (`signing::Credential::Password`). El módulo `signing` lo explica con ejemplos
+y con los niveles de comprobación que se pueden combinar.
 
 ## Cookies
 

@@ -845,6 +845,7 @@ fn history_column_label(column: &str) -> Lc {
         "status" => "col-status",
         "is_admin" => "field-is-admin",
         "password" => "field-password",
+        "signing_code" => "field-signing-code",
         "roles" => "field-roles",
         "identities" => "field-origin",
         _ => {

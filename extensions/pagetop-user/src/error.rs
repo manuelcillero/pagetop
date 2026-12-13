@@ -67,6 +67,18 @@ pub enum AuthError {
         source: Box<AuthError>,
     },
 
+    /// Un valor numérico de la configuración está fuera de los límites admitidos (causa de
+    /// [`InvalidSetting`](Self::InvalidSetting)).
+    #[error("{value} is not between {min} and {max}")]
+    OutOfRange {
+        /// Valor indicado.
+        value: u64,
+        /// Valor mínimo admitido.
+        min: u64,
+        /// Valor máximo admitido.
+        max: u64,
+    },
+
     /// La dirección de email ya la usa otra cuenta.
     #[error("email is already registered")]
     EmailTaken,
@@ -86,6 +98,26 @@ pub enum AuthError {
     /// La contraseña no llega a la longitud mínima indicada.
     #[error("password must be at least {0} characters")]
     PasswordTooShort(usize),
+
+    /// La clave de firma no tiene entre `min` y `max` caracteres, o alguno no es una letra de la A
+    /// a la Z ni un dígito.
+    #[error("signing code must have from {min} to {max} letters (A-Z) or digits (0-9)")]
+    InvalidSigningCode {
+        /// Longitud mínima.
+        min: usize,
+        /// Longitud máxima.
+        max: usize,
+    },
+
+    /// La clave de firma y su confirmación no coinciden.
+    #[error("signing codes do not match")]
+    SigningCodeMismatch,
+
+    /// La firma sólo se confirma en peticiones que pueden cambiar estado (`POST` u otro método no
+    /// seguro), no en un `GET`: anota intentos en la cuenta, y puede guardar una clave de firma y
+    /// abrir una sesión.
+    #[error("a signature can only be confirmed in a request with an unsafe method, such as POST")]
+    SigningFromSafeMethod,
 
     /// La zona horaria no es una de las que ofrece la aplicación.
     #[error("invalid IANA timezone identifier")]

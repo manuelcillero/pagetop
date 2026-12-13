@@ -43,8 +43,12 @@ const AFTER_LOGIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(
 pub(crate) fn acceptable_credentials(identifier: &str, password: &util::SecretStr) -> bool {
     identifier.chars().count() <= MAX_IDENTIFIER_CHARS
         && !identifier.chars().any(char::is_control)
-        && password.len() <= MAX_PASSWORD_BYTES
-        && !password.expose().contains('\0')
+        && acceptable_password(password)
+}
+
+// Si lo tecleado puede ser una contraseña: hasta 1024 bytes y sin NUL.
+fn acceptable_password(password: &util::SecretStr) -> bool {
+    password.len() <= MAX_PASSWORD_BYTES && !password.expose().contains('\0')
 }
 
 /// Sesión creada por [`login()`].
@@ -454,6 +458,9 @@ pub(crate) async fn change_own_password(
 // misma contraseña, no con la del directorio, que ya no gestiona su cuenta. Una cuenta liberada sin
 // contraseña local no puede confirmar nada (cada intento cuenta como un fallo) hasta que un
 // administrador le dé una.
+//
+// Lo que no podría ser una contraseña al iniciar sesión (ver `acceptable_credentials()`) es
+// `AuthError::InvalidCredentials` sin anotar el intento ni llegar a Argon2 o al proveedor.
 pub(crate) async fn checked_user(
     user_id: i32,
     password: &util::SecretStr,
@@ -465,6 +472,9 @@ pub(crate) async fn checked_user(
     let now = Utc::now();
     if user_model.locked_until.is_some_and(|until| until > now) {
         return Err(AuthError::AccountLocked);
+    }
+    if !acceptable_password(password) {
+        return Err(AuthError::InvalidCredentials);
     }
     let mut pending = PendingAttempt::start(user_id).await?;
     match matches_password(&user_model, password).await {

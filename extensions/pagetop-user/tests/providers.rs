@@ -33,7 +33,7 @@ const PEOPLE: &[(&str, &str, &str)] = &[
 ];
 
 static HANDLE: OnceLock<ProviderHandle> = OnceLock::new();
-// Calls to `authenticate()`, to check what never reaches the provider.
+// Calls to `authenticate()` and `reauthenticate()`, to check what never reaches the provider.
 static CALLS: AtomicUsize = AtomicUsize::new(0);
 // Simulates a provider that does not answer.
 static DOWN: AtomicBool = AtomicBool::new(false);
@@ -141,6 +141,7 @@ impl AuthProvider for Fake {
     }
 
     async fn reauthenticate(&self, user: &UserRef, password: &util::SecretStr) -> ReauthOutcome {
+        CALLS.fetch_add(1, Ordering::SeqCst);
         if DOWN.load(Ordering::SeqCst) {
             return ReauthOutcome::Unavailable;
         }
@@ -498,6 +499,7 @@ async fn provider_flows() {
     oversized_or_invalid_input_never_reaches_the_provider(&client).await;
     pages_follow_the_account_policy(&client).await;
     password_resets_send_a_notice_instead_of_a_link(&client).await;
+    signing_code_notices_lead_to_the_provider(&client).await;
     passwords_are_confirmed_by_whoever_checks_them(&client).await;
     aliases_count_in_their_account(&client).await;
     the_handle_only_acts_on_its_own_accounts().await;
@@ -643,6 +645,23 @@ async fn oversized_or_invalid_input_never_reaches_the_provider(client: &Client) 
     assert_eq!(client.login(&"d".repeat(256), "dora-dir").await, None);
     assert_eq!(client.login("dora", &"p".repeat(1025)).await, None);
     assert_eq!(CALLS.load(Ordering::SeqCst), before);
+
+    // Nor does a password confirmed again in an open session, as to create a signing code.
+    let dora = client.login("dora", "dora-dir").await.unwrap();
+    let before = CALLS.load(Ordering::SeqCst);
+    let long = "p".repeat(1025);
+    let fields = form(&[
+        ("current_password", long.as_str()),
+        ("new_code", "AB12"),
+        ("confirm_code", "AB12"),
+    ]);
+    let reply = client.post("/user/signing", &fields, Some(&dora)).await;
+    assert!(
+        reply.body.contains("The current password is incorrect."),
+        "{}",
+        reply.body
+    );
+    assert_eq!(CALLS.load(Ordering::SeqCst), before);
 }
 
 async fn pages_follow_the_account_policy(client: &Client) {
@@ -686,6 +705,33 @@ async fn password_resets_send_a_notice_instead_of_a_link(client: &Client) {
             .iter()
             .any(|link| link.contains("/user/password/reset/"))
     );
+}
+
+// A new signing code is told to the account, as in a local one, but its password cannot be reset
+// here: the notice names the provider, carries its help link instead of the reset one and, as in
+// a local account, asks to change the code afterwards.
+async fn signing_code_notices_lead_to_the_provider(client: &Client) {
+    let dora = client.login("dora", "dora-dir").await.unwrap();
+    let fields = form(&[
+        ("current_password", "dora-dir"),
+        ("new_code", "AB12"),
+        ("confirm_code", "AB12"),
+    ]);
+    let reply = client.post("/user/signing", &fields, Some(&dora)).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    let notice = mail_to("dora@example.com").await;
+    let subject = notice.email().subject();
+    assert!(subject.starts_with("New signing code for "), "{subject}");
+    let links = notice.links();
+    assert_eq!(links, ["https://help.example.com/password"]);
+    let html = notice.email().html().unwrap();
+    for text in [
+        "change it as soon as possible in Fake directory",
+        "then change the signing code from your profile",
+        "How to change my password",
+    ] {
+        assert!(html.as_str().contains(text), "{text}: {}", html.as_str());
+    }
 }
 
 async fn passwords_are_confirmed_by_whoever_checks_them(client: &Client) {
@@ -1168,12 +1214,23 @@ async fn released_accounts_are_local_until_taken_back(client: &Client) {
     client.post("/user/email", &fields, Some(&session)).await;
     mail_to("released.new@example.com").await;
 
-    // Taken back by the provider: no local password and no sessions.
+    // Taken back by the provider: no local password and no sessions. The signing code does not
+    // depend on the password, and stays as it was.
+    let set_code = format!(
+        "UPDATE users SET signing_code_hash = 'hash', signing_code_failures = 2 \
+         WHERE id = {released}"
+    );
+    dbconn().execute_unprepared(&set_code).await.unwrap();
     change(released, None, async |account| {
         account.disable_password().await
     })
     .await
     .unwrap();
+    let codes = format!(
+        "SELECT COUNT(*) AS n FROM users WHERE id = {released} \
+         AND signing_code_hash = 'hash' AND signing_code_failures = 2"
+    );
+    assert_eq!(query_i64(&codes, "n").await, Some(1));
     assert_eq!(client.login("released", "admin-password").await, None);
     assert_ne!(client.get("/user", Some(&session)).await.status, Status::OK);
     assert!(client.login("released", "released-dir").await.is_some());

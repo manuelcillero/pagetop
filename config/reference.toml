@@ -413,11 +413,22 @@ write_interval_secs = 60               # Segundos mínimos entre dos escrituras 
 
 [user.password]                        # Contraseñas, cifradas con Argon2id. Si cambia cualquiera de
                                        # los tres costes, cada contraseña se vuelve a cifrar en el
-                                       # siguiente acceso de su usuario.
+                                       # siguiente acceso de su usuario. Las claves de firma se
+                                       # cifran igual, y se vuelven a cifrar al firmar con ellas.
 argon2_m_cost = 19456                  # Coste de memoria en KiB.
 argon2_t_cost = 2                      # Coste de tiempo (número de iteraciones).
 argon2_p_cost = 1                      # Grado de paralelismo (número de hilos).
 min_length    = 8                      # Longitud mínima de las contraseñas, en caracteres.
+
+[user.signing]                         # Firma de operaciones (campo SigningField).
+enabled      = false                   # Usa claves de firma, más cortas que la contraseña. Sin
+                                       # ellas, el campo de firma pide la contraseña.
+min_length   = 4                       # Longitud mínima de las claves nuevas (de 4 a 16). Las
+                                       # claves llevan letras (A-Z) o cifras (0-9), sin distinguir
+                                       # mayúsculas.
+max_failures = 3                       # Fallos seguidos que desactivan una clave (de 1 a 10). No
+                                       # cuentan para el bloqueo de la cuenta. Un acierto los pone
+                                       # a cero y avisa de los que había a quien firma.
 
 [user.seed]                            # Primer administrador, creado si no existe ningún usuario.
 admin_username  = "admin"              # Nombre de usuario, válido según "identity_policy".

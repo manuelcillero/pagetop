@@ -18,6 +18,8 @@ title-profile              = Mi perfil
 title-profile-edit         = Editar mi perfil
 title-profile-password     = Cambiar mi contraseña
 title-profile-email        = Cambiar mi email
+title-profile-signing-new  = Crear mi clave de firma
+title-profile-signing      = Cambiar mi clave de firma
 
 # **< Etiquetas de campos >**
 
@@ -30,6 +32,10 @@ field-new-password     = Nueva contraseña
 field-current-password = Contraseña actual
 field-remember-me      = Recuérdame
 
+field-signing-code         = Clave de firma
+field-signing-new-code     = Nueva clave de firma
+field-signing-confirm-code = Repite la clave de firma
+
 # **< Botones y enlaces >**
 
 btn-login                = Entrar
@@ -41,6 +47,13 @@ btn-verify-email         = Confirmar mi correo
 btn-edit-profile         = Editar perfil
 btn-change-email         = Cambiar email
 btn-confirm-email-change = Confirmar la nueva dirección
+btn-create-signing-code  = Crear clave de firma
+btn-change-signing-code  = Cambiar clave de firma
+btn-save-signing-code    = Guardar clave de firma
+btn-sign-and-save        = Firmar y guardar
+btn-sign-other           = No soy { $name }
+btn-sign-cancel          = Cancelar
+btn-enter                = Entrar
 
 link-register        = Crear una cuenta
 link-forgot-password = ¿Olvidaste tu contraseña?
@@ -82,6 +95,12 @@ msg-account-created = Tu cuenta se ha creado. Ya puedes iniciar sesión.
 msg-email-verified = Tu dirección de correo se ha confirmado.
 msg-password-reset-done = Tu contraseña se ha cambiado. Inicia sesión con la nueva.
 msg-email-changed = Tu dirección de correo se ha cambiado.
+msg-signing-code-saved = Tu clave de firma se ha guardado.
+msg-signing-code-failures =
+    { $n ->
+        [one] Ha habido un intento fallido con tu clave de firma desde la última vez que la usaste. Si no has sido tú, cámbiala desde tu perfil.
+       *[other] Ha habido { $n } intentos fallidos con tu clave de firma desde la última vez que la usaste. Si no has sido tú, cámbiala desde tu perfil.
+    }
 
 # **< Correos >**
 
@@ -115,6 +134,10 @@ mail-password-changed-admin-intro = Un administrador acaba de cambiar la contras
 mail-email-change-requested-subject = Se ha pedido cambiar tu correo de { $app }
 mail-email-change-requested-intro   = Se ha pedido cambiar la dirección de correo de tu cuenta por otra. El cambio se aplicará cuando se confirme desde la nueva dirección. Si no has sido tú, restablece tu contraseña cuanto antes: así se cancela el cambio y se cierran todas las sesiones de tu cuenta.
 
+mail-signing-code-saved-subject        = Nueva clave de firma en { $app }
+mail-signing-code-saved-intro          = Se acaba de guardar una clave de firma nueva para tu cuenta, algo que sólo se puede hacer con tu contraseña. Si no has sido tú, alguien la conoce: restablécela cuanto antes desde este enlace y cambia después la clave de firma desde tu perfil, porque la que se ha guardado sigue valiendo hasta entonces.
+mail-signing-code-saved-external-intro = Se acaba de guardar una clave de firma nueva para tu cuenta, algo que sólo se puede hacer con tu contraseña. Si no has sido tú, alguien la conoce: cámbiala cuanto antes en { $provider }, que es donde se gestiona, y cambia después la clave de firma desde tu perfil, porque la que se ha guardado sigue valiendo hasta entonces.
+
 mail-notice-action = Restablecer mi contraseña
 mail-notice-ignore = Si ya lo sabías, no tienes que hacer nada.
 
@@ -122,13 +145,15 @@ mail-reset-external-subject = Tu contraseña de { $app }
 mail-reset-external-intro   = Hemos recibido una solicitud para restablecer la contraseña de tu cuenta, pero su contraseña no se gestiona en esta aplicación, sino en { $provider }. Cámbiala allí.
 mail-reset-external-action  = Cómo cambiar mi contraseña
 
-mail-preview-reset                  = Recuperación de contraseña
-mail-preview-verify                 = Verificación del correo al registrarse
-mail-preview-email-change           = Confirmación de una nueva dirección
-mail-preview-email-change-requested = Aviso de cambio de dirección pedido
-mail-preview-password-changed       = Aviso de cambio de contraseña
-mail-preview-password-changed-admin = Aviso de cambio de contraseña por un administrador
-mail-preview-reset-external         = Aviso de contraseña gestionada fuera
+mail-preview-reset                       = Recuperación de contraseña
+mail-preview-verify                      = Verificación del correo al registrarse
+mail-preview-email-change                = Confirmación de una nueva dirección
+mail-preview-email-change-requested      = Aviso de cambio de dirección pedido
+mail-preview-password-changed            = Aviso de cambio de contraseña
+mail-preview-password-changed-admin      = Aviso de cambio de contraseña por un administrador
+mail-preview-reset-external              = Aviso de contraseña gestionada fuera
+mail-preview-signing-code-saved          = Aviso de clave de firma nueva
+mail-preview-signing-code-saved-external = Aviso de clave de firma nueva, con la contraseña gestionada fuera
 
 # **< Mensajes de error >**
 
@@ -159,6 +184,34 @@ error-login-not-registered      = No tienes una cuenta en esta aplicación. Pide
 error-login-conflict            = No se puede iniciar sesión con esta cuenta. Contacta con el administrador.
 error-password-expired          = Tu contraseña ha caducado. Cámbiala antes de iniciar sesión.
 error-password-managed          = La contraseña de esta cuenta no se gestiona en esta aplicación.
+error-signing-code-invalid      = La clave de firma debe tener de { $min } a { $max } letras (A-Z) o cifras (0-9).
+error-signing-code-mismatch     = Las claves de firma no coinciden.
+error-signing-code-wrong        =
+    { $n ->
+        [one] La clave de firma no es correcta. Te queda un intento.
+       *[other] La clave de firma no es correcta. Te quedan { $n } intentos.
+    }
+error-signing-password          = La contraseña no es correcta.
+error-signing-not-allowed       = { $name } no puede hacer esta operación: no se ha guardado nada.
+error-signing-enter-not-allowed = { $name } no puede entrar aquí.
+
+# **< Firma de operaciones >**
+
+signing-as         = Firma: { $name }
+signing-as-meaning = Firma: { $name }, { $meaning }
+signing-other      = Firma de otra persona
+
+signing-enter-as         = Entrar como { $name }
+signing-enter-as-meaning = Entrar como { $name }, { $meaning }
+signing-enter-other      = Entrar como otra persona
+
+signing-help-new         = Aún no tienes clave de firma. Escribe tu contraseña y elige una, de { $min } a { $max } letras (A-Z) o cifras (0-9): la próxima vez bastará con ella.
+signing-help-disabled    = Tu clave de firma se ha desactivado tras demasiados intentos fallidos. Escribe tu contraseña y elige una nueva, de { $min } a { $max } letras (A-Z) o cifras (0-9).
+signing-help-other       = Escribe tu usuario y tu contraseña para firmar. Al guardar, se cerrará la sesión de { $name } y se abrirá la tuya.
+signing-help-enter-other = Escribe tu usuario y tu contraseña. Se cerrará la sesión de { $name } y se abrirá la tuya.
+signing-help-password    = Aquí se pide tu contraseña, no tu clave de firma.
+
+help-signing-code = De { $min } a { $max } letras (A-Z) o cifras (0-9), sin distinguir mayúsculas. Se pide en lugar de la contraseña al firmar operaciones.
 
 # **< Estados de cuenta >**
 

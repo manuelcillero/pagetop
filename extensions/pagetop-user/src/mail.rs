@@ -1,6 +1,8 @@
 //! Correos de la extensión: los que llevan un enlace de un solo uso (recuperación de contraseña,
 //! verificación del email y confirmación de una nueva dirección) y los avisos de seguridad (cambio
-//! de contraseña y petición de cambio de dirección).
+//! de contraseña, petición de cambio de dirección y clave de firma nueva). Los avisos llevan el
+//! enlace a la recuperación de contraseña; el de la clave de firma, si la contraseña de la cuenta
+//! se gestiona fuera de la aplicación, el enlace de ayuda de su proveedor.
 
 use pagetop::prelude::*;
 use pagetop_mail::prelude::*;
@@ -28,9 +30,14 @@ pub(crate) enum Notice {
     PasswordChangedByAdmin,
     /// Se ha pedido cambiar la dirección de la cuenta por otra, pendiente de confirmar.
     EmailChangeRequested,
+    /// Se ha creado o cambiado la clave de firma de la cuenta, con su contraseña.
+    SigningCodeSaved,
     /// Se ha pedido recuperar la contraseña de una cuenta cuya contraseña se gestiona fuera de la
     /// aplicación (ver `ResetPolicy::Forbidden`).
     PasswordManagedExternally,
+    /// Como `SigningCodeSaved`, en una cuenta cuya contraseña se gestiona fuera de la aplicación:
+    /// no se puede restablecer aquí, así que lleva al enlace de ayuda del proveedor.
+    SigningCodeSavedExternally,
 }
 
 // **< UserMail >***********************************************************************************
@@ -97,20 +104,28 @@ impl UserMail {
                 "mail-email-change-requested-subject",
                 "mail-email-change-requested-intro",
             ],
+            Notice::SigningCodeSaved => [
+                "mail-signing-code-saved-subject",
+                "mail-signing-code-saved-intro",
+            ],
             Notice::PasswordManagedExternally => {
-                return UserMail {
-                    keys: [
-                        "mail-reset-external-subject",
-                        "mail-reset-external-intro",
-                        "mail-reset-external-action",
-                        "mail-reset-ignore",
-                    ],
+                return UserMail::external(
+                    ["mail-reset-external-subject", "mail-reset-external-intro"],
+                    "mail-reset-ignore",
                     username,
-                    link: None,
-                    expires_hours: None,
-                    provider: None,
-                }
-                .with_link(link);
+                    link,
+                );
+            }
+            Notice::SigningCodeSavedExternally => {
+                return UserMail::external(
+                    [
+                        "mail-signing-code-saved-subject",
+                        "mail-signing-code-saved-external-intro",
+                    ],
+                    "mail-notice-ignore",
+                    username,
+                    link,
+                );
             }
         };
         UserMail {
@@ -122,9 +137,21 @@ impl UserMail {
         }
     }
 
-    fn with_link(mut self, link: String) -> Self {
-        self.link = util::non_blank(&link).map(str::to_owned);
-        self
+    // Aviso a una cuenta cuya contraseña se gestiona fuera de la aplicación, con el enlace de ayuda
+    // de su proveedor, si lo hay, en lugar del de recuperación.
+    fn external(
+        [subject, intro]: [&'static str; 2],
+        note: &'static str,
+        username: Option<String>,
+        help_link: String,
+    ) -> Self {
+        UserMail {
+            keys: [subject, intro, "mail-reset-external-action", note],
+            username,
+            link: util::non_blank(&help_link).map(str::to_owned),
+            expires_hours: None,
+            provider: None,
+        }
     }
 }
 
@@ -210,22 +237,25 @@ pub(crate) fn send_notice(request: &HttpRequest, notice: Notice, user: &user::Mo
     notice_email(&cx, notice, username, to).send_later();
 }
 
-// Avisa a la cuenta de que su contraseña se gestiona fuera de la aplicación, con el enlace de ayuda
-// del proveedor si lo hay, en lugar del enlace de recuperación.
-pub(crate) fn send_external_password_notice(
+// Envía a una cuenta cuya contraseña se gestiona fuera de la aplicación uno de los avisos que lo
+// dicen (`Notice::PasswordManagedExternally` o `Notice::SigningCodeSavedExternally`), con el nombre
+// del proveedor y su enlace de ayuda, si lo hay, en lugar del enlace de recuperación.
+pub(crate) fn send_external_notice(
     request: &HttpRequest,
+    notice: Notice,
     user: &user::Model,
     provider_label: Lc,
     help_link: Option<HelpLink>,
 ) {
     let cx = user_context(request, user);
     let (username, to) = recipient(user);
-    external_notice_email(&cx, provider_label, help_link, username, to).send_later();
+    external_notice_email(&cx, notice, provider_label, help_link, username, to).send_later();
 }
 
-// Compone el aviso de `send_external_password_notice()`.
+// Compone el aviso de `send_external_notice()`.
 fn external_notice_email(
     cx: &Context,
+    notice: Notice,
     provider_label: Lc,
     help_link: Option<HelpLink>,
     username: Option<String>,
@@ -234,7 +264,7 @@ fn external_notice_email(
     let link = help_link
         .map(|help_link| help_link.url().to_owned())
         .unwrap_or_default();
-    let mut template = UserMail::notice(Notice::PasswordManagedExternally, username, link);
+    let mut template = UserMail::notice(notice, username, link);
     template.provider = Some(provider_label.lookup(cx).unwrap_or_default());
     Email::from_template(&template, cx).with_to(to)
 }
@@ -328,16 +358,22 @@ pub(crate) fn declare_previews(previews: &mut MailPreviews) {
     previews.add(
         "user.password_managed_externally",
         Lc::t("mail-preview-reset-external", &LOCALES_USER),
-        |cx| {
-            let (username, to) = sample_verified();
-            let help = HelpLink::new("https://help.example.com/password", Lc::none());
-            external_notice_email(cx, Lc::n("Corporate directory"), help, username, to)
-        },
+        |cx| sample_external_notice(cx, Notice::PasswordManagedExternally),
     );
     previews.add(
         "user.password_changed_by_admin",
         Lc::t("mail-preview-password-changed-admin", &LOCALES_USER),
         |cx| sample_notice(cx, Notice::PasswordChangedByAdmin),
+    );
+    previews.add(
+        "user.signing_code_saved",
+        Lc::t("mail-preview-signing-code-saved", &LOCALES_USER),
+        |cx| sample_notice(cx, Notice::SigningCodeSaved),
+    );
+    previews.add(
+        "user.signing_code_saved_externally",
+        Lc::t("mail-preview-signing-code-saved-external", &LOCALES_USER),
+        |cx| sample_external_notice(cx, Notice::SigningCodeSavedExternally),
     );
 }
 
@@ -356,6 +392,13 @@ fn sample_token(cx: &Context, kind: TokenKind) -> Email {
 fn sample_notice(cx: &Context, notice: Notice) -> Email {
     let (username, to) = sample_verified();
     notice_email(cx, notice, username, to)
+}
+
+fn sample_external_notice(cx: &Context, notice: Notice) -> Email {
+    let (username, to) = sample_verified();
+    let help = HelpLink::new("https://help.example.com/password", Lc::none());
+    let provider = Lc::n("Corporate directory");
+    external_notice_email(cx, notice, provider, help, username, to)
 }
 
 fn sample_verified() -> (Option<String>, Mailbox) {

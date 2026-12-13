@@ -18,6 +18,8 @@ title-profile              = My profile
 title-profile-edit         = Edit my profile
 title-profile-password     = Change my password
 title-profile-email        = Change my email
+title-profile-signing-new  = Create my signing code
+title-profile-signing      = Change my signing code
 
 # **< Field labels >**
 
@@ -30,6 +32,10 @@ field-new-password     = New password
 field-current-password = Current password
 field-remember-me      = Remember me
 
+field-signing-code         = Signing code
+field-signing-new-code     = New signing code
+field-signing-confirm-code = Repeat the signing code
+
 # **< Buttons and links >**
 
 btn-login                = Sign in
@@ -41,6 +47,13 @@ btn-verify-email         = Confirm my email
 btn-edit-profile         = Edit profile
 btn-change-email         = Change email
 btn-confirm-email-change = Confirm the new address
+btn-create-signing-code  = Create signing code
+btn-change-signing-code  = Change signing code
+btn-save-signing-code    = Save signing code
+btn-sign-and-save        = Sign and save
+btn-sign-other           = I am not { $name }
+btn-sign-cancel          = Cancel
+btn-enter                = Enter
 
 link-register        = Create an account
 link-forgot-password = Forgot your password?
@@ -82,6 +95,12 @@ msg-account-created = Your account has been created. You can now sign in.
 msg-email-verified = Your email address has been confirmed.
 msg-password-reset-done = Your password has been changed. Sign in with the new one.
 msg-email-changed = Your email address has been changed.
+msg-signing-code-saved = Your signing code has been saved.
+msg-signing-code-failures =
+    { $n ->
+        [one] There has been one failed attempt with your signing code since you last used it. If it was not you, change it from your profile.
+       *[other] There have been { $n } failed attempts with your signing code since you last used it. If it was not you, change it from your profile.
+    }
 
 # **< Emails >**
 
@@ -115,6 +134,10 @@ mail-password-changed-admin-intro = An administrator has just changed the passwo
 mail-email-change-requested-subject = A change of your { $app } email was requested
 mail-email-change-requested-intro   = Someone asked to change the email address of your account to another one. The change will apply once it is confirmed from the new address. If it was not you, reset your password as soon as possible: this cancels the change and signs out every session of your account.
 
+mail-signing-code-saved-subject        = New signing code for { $app }
+mail-signing-code-saved-intro          = A new signing code has just been saved for your account, which can only be done with your password. If it was not you, someone knows it: reset it as soon as possible from this link, then change the signing code from your profile, because the one just saved stays valid until then.
+mail-signing-code-saved-external-intro = A new signing code has just been saved for your account, which can only be done with your password. If it was not you, someone knows it: change it as soon as possible in { $provider }, which manages it, then change the signing code from your profile, because the one just saved stays valid until then.
+
 mail-notice-action = Reset my password
 mail-notice-ignore = If you already knew, you do not need to do anything.
 
@@ -122,13 +145,15 @@ mail-reset-external-subject = Your { $app } password
 mail-reset-external-intro   = We have received a request to reset the password of your account, but its password is not managed by this application: it is managed by { $provider }. Please change it there.
 mail-reset-external-action  = How to change my password
 
-mail-preview-reset                  = Password reset
-mail-preview-verify                 = Email verification on sign-up
-mail-preview-email-change           = Confirmation of a new address
-mail-preview-email-change-requested = Notice of a requested address change
-mail-preview-password-changed       = Notice of a password change
-mail-preview-password-changed-admin = Notice of a password change by an administrator
-mail-preview-reset-external         = Notice of a password managed elsewhere
+mail-preview-reset                       = Password reset
+mail-preview-verify                      = Email verification on sign-up
+mail-preview-email-change                = Confirmation of a new address
+mail-preview-email-change-requested      = Notice of a requested address change
+mail-preview-password-changed            = Notice of a password change
+mail-preview-password-changed-admin      = Notice of a password change by an administrator
+mail-preview-reset-external              = Notice of a password managed elsewhere
+mail-preview-signing-code-saved          = Notice of a new signing code
+mail-preview-signing-code-saved-external = Notice of a new signing code, with the password managed elsewhere
 
 # **< Error messages >**
 
@@ -159,6 +184,34 @@ error-login-not-registered      = You have no account in this application. Ask t
 error-login-conflict            = You cannot sign in with this account. Please contact the administrator.
 error-password-expired          = Your password has expired. Change it before signing in.
 error-password-managed          = The password of this account is not managed by this application.
+error-signing-code-invalid      = The signing code must have from { $min } to { $max } letters (A-Z) or digits (0-9).
+error-signing-code-mismatch     = The signing codes do not match.
+error-signing-code-wrong        =
+    { $n ->
+        [one] The signing code is incorrect. You have one attempt left.
+       *[other] The signing code is incorrect. You have { $n } attempts left.
+    }
+error-signing-password          = The password is incorrect.
+error-signing-not-allowed       = { $name } cannot do this operation: nothing has been saved.
+error-signing-enter-not-allowed = { $name } cannot enter here.
+
+# **< Signing operations >**
+
+signing-as         = Signature: { $name }
+signing-as-meaning = Signature: { $name }, { $meaning }
+signing-other      = Signature of another person
+
+signing-enter-as         = Enter as { $name }
+signing-enter-as-meaning = Enter as { $name }, { $meaning }
+signing-enter-other      = Enter as another person
+
+signing-help-new         = You have no signing code yet. Enter your password and choose one, from { $min } to { $max } letters (A-Z) or digits (0-9): next time it will be all you need.
+signing-help-disabled    = Your signing code has been disabled after too many failed attempts. Enter your password and choose a new one, from { $min } to { $max } letters (A-Z) or digits (0-9).
+signing-help-other       = Enter your username and password to sign. On saving, the session of { $name } will be closed and yours will be opened.
+signing-help-enter-other = Enter your username and password. The session of { $name } will be closed and yours will be opened.
+signing-help-password    = Your password is asked here, not your signing code.
+
+help-signing-code = From { $min } to { $max } letters (A-Z) or digits (0-9), case insensitive. It is asked instead of the password when signing operations.
 
 # **< Account statuses >**
 

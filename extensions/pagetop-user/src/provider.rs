@@ -634,6 +634,19 @@ pub(crate) async fn account_policy(user: &user::Model) -> Option<AccountPolicy> 
     }
 }
 
+// Si la contraseña de la cuenta se gestiona fuera de la aplicación y no se puede recuperar por
+// correo (`ResetPolicy::Forbidden`): el nombre del proveedor y su enlace de ayuda, si lo hay, para
+// los correos que en una cuenta local llevan a la recuperación.
+pub(crate) async fn reset_forbidden(user: &user::Model) -> Option<(Lc, Option<HelpLink>)> {
+    let policy = account_policy(user).await?;
+    match policy.password_reset() {
+        ResetPolicy::Forbidden { help_link } => {
+            Some((policy.provider_label().clone(), help_link.clone()))
+        }
+        ResetPolicy::Allowed => None,
+    }
+}
+
 // Pistas para el formulario de inicio de sesión: la nota de cada proveedor activo y el enlace de
 // recuperación (el local si `"local"` es una fuente; si no, el primero que indique un proveedor).
 pub(crate) fn login_hints() -> (Vec<Lc>, ResetLink) {

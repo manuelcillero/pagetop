@@ -10,6 +10,8 @@ mod password_confirm;
 mod password_reset_confirm_form;
 mod password_reset_form;
 mod register_form;
+mod signing_code_form;
+mod signing_field;
 mod user_name;
 
 pub use account_menu::{AccountMenu, account_menu};
@@ -20,6 +22,8 @@ pub(crate) use password_confirm::PasswordConfirm;
 pub use password_reset_confirm_form::PasswordResetConfirmForm;
 pub use password_reset_form::PasswordResetForm;
 pub use register_form::RegisterForm;
+pub(crate) use signing_code_form::SigningCodeForm;
+pub use signing_field::SigningField;
 pub use user_name::UserName;
 
 use pagetop::prelude::*;

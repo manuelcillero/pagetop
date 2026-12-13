@@ -12,8 +12,8 @@ use crate::config;
 use crate::error::AuthError;
 use crate::handlers::admin::map_auth_error;
 use crate::handlers::{confirm_page, message_page, no_referrer};
-use crate::mail::{send_external_password_notice, send_token_mail};
-use crate::provider::{self, RejectReason, ResetPolicy};
+use crate::mail::{Notice, send_external_notice, send_token_mail};
+use crate::provider::{self, RejectReason};
 use crate::session;
 use crate::throttle;
 use crate::token::{TokenKind, create_token, is_valid_token, revoke_tokens};
@@ -79,7 +79,7 @@ pub async fn login_post(
     web::Query(waypoint): web::Query<Waypoint>,
     web::Form(form): web::Form<LoginFormData>,
 ) -> Response {
-    match sign_in(&request, &form, form.remember).await {
+    match sign_in(&request, &form.username, &form.password, form.remember).await {
         Ok(session) => enter(&request, &waypoint, &session).await,
         Err(err) => {
             let login = login_error(LoginForm::new(), form, &err).with_waypoint(waypoint);
@@ -120,7 +120,7 @@ pub async fn switch_post(
     if !config::SETTINGS.login.switch_user {
         return ErrorPage::NotFound(request).into_response();
     }
-    match sign_in(&request, &form, false).await {
+    match sign_in(&request, &form.username, &form.password, false).await {
         // A la portada, no a la página del anterior: el nuevo usuario podría no tener acceso a
         // ella, o vería sin pedirlo lo que el anterior tenía abierto. El `waypoint` sólo sirve
         // para cancelar.
@@ -140,28 +140,24 @@ pub async fn switch_post(
 }
 
 // Comprueba las credenciales y, si son correctas, abre una sesión (con «Recuérdame» si `remember`).
-// Los límites por dirección IP y por identificador se aplican antes de comprobar nada.
-async fn sign_in(
+// Los límites por dirección IP y por identificador se aplican antes de comprobar nada. También
+// firma otra persona con él (ver `signing::confirm()`): cuenta como un inicio de sesión.
+pub(crate) async fn sign_in(
     request: &HttpRequest,
-    form: &LoginFormData,
+    username: &str,
+    password: &util::SecretStr,
     remember: bool,
 ) -> Result<auth::NewSession, AuthError> {
-    if !auth::acceptable_credentials(&form.username, &form.password) {
+    if !auth::acceptable_credentials(username, password) {
         return Err(AuthError::InvalidCredentials);
     }
     // Una dirección o un identificador que ya han fallado demasiadas veces no llegan a comprobar la
     // contraseña (ni Argon2 ni un proveedor externo).
-    let keys = throttle::LoginKeys::new(request, &form.username);
+    let keys = throttle::LoginKeys::new(request, username);
     if !throttle::allow_login(&keys) {
         return Err(AuthError::TooManyRequests);
     }
-    let result = auth::login(
-        &form.username,
-        &form.password,
-        remember,
-        request.client_ip(),
-    )
-    .await;
+    let result = auth::login(username, password, remember, request.client_ip()).await;
     // Sólo se retira el intento si la contraseña era correcta: un acceso, o un rechazo que sólo se
     // revela con ella. Si el intento no ha servido para probar la contraseña, no cuenta para el
     // identificador, pero sí para la dirección IP: un proveedor que no ha respondido (no es culpa
@@ -184,25 +180,48 @@ async fn sign_in(
     result
 }
 
-// Entra con la sesión recién abierta: cierra la que tuviera ya el navegador, si la había, y lleva
-// al `waypoint` (o a la portada) con la nueva *cookie*. Sin cerrarla, la anterior seguiría abierta
-// en la base de datos hasta caducar, aunque el navegador ya no la use.
+// Entra con la sesión recién abierta y lleva al `waypoint`, o a la portada.
 async fn enter(request: &HttpRequest, waypoint: &Waypoint, session: &auth::NewSession) -> Response {
+    let cx = Context::new(request.clone());
+    open_session(request, waypoint.or(cx.route("/")), session).await
+}
+
+// Lleva a `to` con la sesión recién abierta, tras cerrar la que tuviera ya el navegador, si la
+// había. Sin cerrarla, la anterior seguiría abierta en la base de datos hasta caducar, aunque el
+// navegador ya no la use.
+pub(crate) async fn open_session(
+    request: &HttpRequest,
+    to: impl Into<RoutePath>,
+    session: &auth::NewSession,
+) -> Response {
     if let Some(previous) = session::extract_sid(Some(request.headers()))
         && let Err(err) = auth::logout(previous).await
     {
         trace::error!("Cannot close the previous session after signing in: {err}");
     }
-    let cx = Context::new(request.clone());
     let cookie = session::build_cookie(&session.sid, session.remember);
-    redirect_with_cookie(request, waypoint.or(cx.route("/")), &cookie)
+    redirect_with_cookie(request, to, &cookie)
 }
 
 // El formulario de inicio de sesión (o de cambio de usuario) tras un intento fallido: con el
-// identificador enviado y el mensaje que corresponde al error.
+// identificador enviado, el mensaje que corresponde al error y, si la contraseña ha caducado, el
+// enlace de ayuda del proveedor.
 fn login_error(login: LoginForm, form: LoginFormData, err: &AuthError) -> LoginForm {
-    let mut help = None;
-    let error_key = match err {
+    let help = match err {
+        AuthError::ExternalRejected(RejectReason::PasswordExpired { help_link }) => {
+            help_link.clone()
+        }
+        _ => None,
+    };
+    login
+        .with_username(form.username)
+        .with_error(Lc::t(login_error_key(err), &LOCALES_USER))
+        .with_help_link(help)
+}
+
+// Clave de la traducción del mensaje de un inicio de sesión fallido.
+pub(crate) fn login_error_key(err: &AuthError) -> &'static str {
+    match err {
         AuthError::AccountBlocked => "error-account-blocked",
         AuthError::AccountPending => "error-account-pending",
         AuthError::AccountAwaitingApproval => "error-account-awaiting-approval",
@@ -214,17 +233,10 @@ fn login_error(login: LoginForm, form: LoginFormData, err: &AuthError) -> LoginF
             RejectReason::NotRegistered => "error-login-not-registered",
             RejectReason::AwaitingApproval => "error-account-awaiting-approval",
             RejectReason::Conflict => "error-login-conflict",
-            RejectReason::PasswordExpired { help_link: link } => {
-                help = link.clone();
-                "error-password-expired"
-            }
+            RejectReason::PasswordExpired { .. } => "error-password-expired",
         },
         _ => "error-invalid-credentials",
-    };
-    login
-        .with_username(form.username)
-        .with_error(Lc::t(error_key, &LOCALES_USER))
-        .with_help_link(help)
+    }
 }
 
 async fn login_page(request: HttpRequest, title: Lc, form: LoginForm) -> Response {
@@ -367,15 +379,7 @@ pub async fn password_reset_post(
         // Una cuenta cuya contraseña se gestiona fuera recibe un aviso en lugar del enlace. El
         // token se crea igualmente y se anula enseguida, para que el aviso cuente para el mismo
         // límite de solicitudes por cuenta.
-        let forbidden = match provider::account_policy(&user_model).await {
-            Some(policy) => match policy.password_reset() {
-                ResetPolicy::Forbidden { help_link } => {
-                    Some((policy.provider_label().clone(), help_link.clone()))
-                }
-                ResetPolicy::Allowed => None,
-            },
-            None => None,
-        };
+        let forbidden = provider::reset_forbidden(&user_model).await;
         match create_token(user_model.id, TokenKind::PasswordReset).await {
             Ok(token) => match forbidden {
                 None => {
@@ -388,7 +392,8 @@ pub async fn password_reset_post(
                         trace::error!("Cannot revoke a password reset token: {err}");
                         return;
                     }
-                    send_external_password_notice(&mail_request, &user_model, label, help);
+                    let notice = Notice::PasswordManagedExternally;
+                    send_external_notice(&mail_request, notice, &user_model, label, help);
                 }
             },
             Err(AuthError::TooManyRequests) => {
@@ -517,12 +522,7 @@ pub async fn verify_email_post(
 async fn reset_forbidden(user_id: i32) -> bool {
     use crate::service::user_admin::find_user;
     match find_user(user_id).await {
-        Ok(user) => matches!(
-            provider::account_policy(&user)
-                .await
-                .map(|policy| policy.password_reset().clone()),
-            Some(ResetPolicy::Forbidden { .. })
-        ),
+        Ok(user) => provider::reset_forbidden(&user).await.is_some(),
         Err(AuthError::UserNotFound) => false,
         Err(_) => true,
     }
@@ -551,20 +551,21 @@ async fn send_verification_mail(request: &HttpRequest, user_id: i32) {
     }
 }
 
-// Lleva a `to` con una *cookie* de sesión nueva o caducada, y la página siguiente es ya de otro
-// usuario. En HTMX, con `HX-Redirect`, que fuerza una navegación real: un `303` lo seguiría el
-// propio HTMX con las cabeceras de la página anterior, que declaran a su usuario, y la insertaría
-// en el elemento que hizo la petición.
-fn redirect_with_cookie(request: &HttpRequest, to: impl Into<RoutePath>, cookie: &str) -> Response {
-    let mut response = if request.is_htmx() {
+// Lleva a `to` tras un envío. En HTMX, con `HX-Redirect`, que fuerza una navegación real: un `303`
+// lo seguiría el propio HTMX con las cabeceras de la página anterior, que declaran a su usuario, y
+// la insertaría en el elemento que hizo la petición.
+pub(crate) fn redirect(request: &HttpRequest, to: impl Into<RoutePath>) -> Response {
+    if request.is_htmx() {
         HtmxResponse::empty().redirect(to).into_response()
     } else {
-        (
-            web::http::StatusCode::SEE_OTHER,
-            [(web::http::header::LOCATION, to.into().to_string())],
-        )
-            .into_response()
-    };
+        Redirect::see_other(to)
+    }
+}
+
+// Lleva a `to` con una *cookie* de sesión nueva o caducada, y la página siguiente es ya de otro
+// usuario (ver `redirect()`).
+fn redirect_with_cookie(request: &HttpRequest, to: impl Into<RoutePath>, cookie: &str) -> Response {
+    let mut response = redirect(request, to);
     match cookie.parse() {
         Ok(value) => {
             response

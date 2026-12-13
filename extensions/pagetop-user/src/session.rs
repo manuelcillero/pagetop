@@ -328,8 +328,7 @@ pub async fn remove_value(request: &HttpRequest, key: &str) -> Result<(), AuthEr
     write_value(request, key.to_owned(), None).await
 }
 
-// Guarda (`Some`) o quita (`None`) un valor. La fila de la sesión se bloquea antes de leer sus
-// datos, para que dos peticiones a la vez que cambian claves distintas no pierdan una de ellas.
+// Guarda (`Some`) o quita (`None`) un valor en la sesión de la petición.
 async fn write_value(
     request: &HttpRequest,
     key: String,
@@ -346,7 +345,19 @@ async fn write_value(
     ) else {
         return Err(AuthError::NoSession);
     };
-    let (user_id, sid) = (account.id(), sid.to_owned());
+    write_session_value(sid.to_owned(), account.id(), key, value).await
+}
+
+// Guarda (`Some`) o quita (`None`) un valor en la sesión `sid` de la cuenta `user_id`, como
+// `set_value()` y `remove_value()`, pero en una sesión que no tiene por qué ser la de la petición
+// (ver `signing::Signer::set_session_value()`). La fila de la sesión se bloquea antes de leer sus
+// datos, para que dos peticiones a la vez que cambian claves distintas no pierdan una de ellas.
+pub(crate) async fn write_session_value(
+    sid: String,
+    user_id: i32,
+    key: String,
+    value: Option<Value>,
+) -> Result<(), AuthError> {
     transaction_write::<_, _, AuthError>(|txn| {
         Box::pin(async move {
             let sess = session::Entity::find_by_id(sid.clone())
