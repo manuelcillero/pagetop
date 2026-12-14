@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::{self, Write};
 use std::hash::{DefaultHasher, Hasher};
 
-use crate::catalog::{Catalog, FieldKind};
+use crate::catalog::{Catalog, Field, FieldKind};
 use crate::declare::{catalog as find_catalog, guard_reasons};
 use crate::record::{FieldValue, Record};
 use crate::schema::{
@@ -80,6 +80,10 @@ impl CatalogError {
     // Una escritura rechazada por una restricción única (dos altas simultáneas con el mismo código,
     // o un cambio que repite valores únicos en otra tabla) es un registro repetido, no un fallo del
     // sistema. La comprobación previa cubre el caso habitual, con un mensaje más preciso.
+    //
+    // Tampoco lo es una rechazada por una clave foránea: se refiere a un registro que no existe,
+    // porque se acaba de borrar o porque es de una tabla que el catálogo no comprueba
+    // (`Field::with_records()`).
     fn from_write(err: DbErr, catalog: &Catalog) -> Self {
         if err.is_unique_violation() {
             let message = if catalog.constraint_message().is_none() {
@@ -88,6 +92,8 @@ impl CatalogError {
                 catalog.constraint_message().clone()
             };
             Self::Duplicate(vec![message])
+        } else if err.is_foreign_key_violation() {
+            Self::Invalid(vec![Lc::t("error-missing-reference", &LOCALES_CATALOG)])
         } else {
             err.into()
         }
@@ -318,11 +324,7 @@ pub(crate) async fn list(catalog: &Catalog, params: &ListParams) -> Result<ListP
     filtered(catalog, params, &mut select);
     ordered(catalog, params, &mut select);
     select.limit(per_page).offset((page - 1) * per_page);
-    let rows = db.query_all(backend.build(&select)).await?;
-    let items = rows
-        .iter()
-        .map(|row| read_record(catalog, row))
-        .collect::<Result<_, _>>()?;
+    let items = read_records(catalog, &select).await?;
     Ok(ListPage {
         items,
         page,
@@ -354,16 +356,20 @@ fn ordered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectState
     }
 }
 
-// Todos los registros del catálogo, activos o no, para mostrar los nombres a los que se refieren
-// otros catálogos.
+// Todos los registros del catálogo, activos o no.
 pub(crate) async fn all(catalog: &Catalog) -> Result<Vec<Record>, DbErr> {
-    let db = dbconn();
     let mut select = select_record(catalog);
     select.from(col(catalog.table()));
-    let rows = db
-        .query_all(db.get_database_backend().build(&select))
-        .await?;
-    rows.iter().map(|row| read_record(catalog, row)).collect()
+    read_records(catalog, &select).await
+}
+
+// Los registros del catálogo con los identificadores `ids`, en cualquier orden.
+pub(crate) async fn by_id(catalog: &Catalog, ids: &[i32]) -> Result<Vec<Record>, DbErr> {
+    let mut select = select_record(catalog);
+    select
+        .from(col(catalog.table()))
+        .and_where(query::Expr::col(col(ID)).is_in(ids.iter().copied()));
+    read_records(catalog, &select).await
 }
 
 // **< Lectura >************************************************************************************
@@ -381,6 +387,18 @@ fn select_record(catalog: &Catalog) -> query::SelectStatement {
         stmt.column(col(field.column()));
     }
     stmt
+}
+
+async fn read_records(
+    catalog: &Catalog,
+    select: &query::SelectStatement,
+) -> Result<Vec<Record>, DbErr> {
+    let db = dbconn();
+    db.query_all(db.get_database_backend().build(select))
+        .await?
+        .iter()
+        .map(|row| read_record(catalog, row))
+        .collect()
 }
 
 fn read_record(catalog: &Catalog, row: &QueryResult) -> Result<Record, DbErr> {
@@ -483,6 +501,19 @@ async fn find_with(
         Some(row) => Ok(read_record(catalog, &row)?),
         None => Err(CatalogError::NotFound),
     }
+}
+
+// El `id` que guarda el campo `field` en el registro `record`.
+pub(crate) fn id_in(catalog: &Catalog, field: &Field, record: &Record) -> Option<i32> {
+    record.value(catalog, field.column())?.as_int()
+}
+
+// Los valores `values` en orden y sin repetir.
+pub(crate) fn distinct<T: Ord>(values: impl Iterator<Item = T>) -> Vec<T> {
+    let mut values: Vec<T> = values.collect();
+    values.sort_unstable();
+    values.dedup();
+    values
 }
 
 // **< Entrada del formulario >*********************************************************************
@@ -1686,55 +1717,47 @@ pub(crate) fn csv_header(catalog: &Catalog) -> Vec<String> {
     header
 }
 
-// Lo que identifica en el CSV a cada registro de los catálogos a los que se refieren los campos (su
-// código o, sin código, su nombre), por catálogo e `id`.
-async fn reference_codes(
-    catalog: &Catalog,
-) -> Result<HashMap<&'static str, HashMap<i32, String>>, DbErr> {
-    let mut codes = HashMap::new();
-    for field in catalog.fields() {
-        if let FieldKind::Reference(target) = field.kind()
-            && !codes.contains_key(target)
-            && let Some(target_catalog) = find_catalog(target)
-        {
-            let records = all(target_catalog).await?;
-            codes.insert(
-                *target,
-                records
-                    .into_iter()
-                    .map(|r| {
-                        let key = if target_catalog.has_code() {
-                            r.code()
-                        } else {
-                            r.name()
-                        };
-                        (r.id(), key.to_owned())
-                    })
-                    .collect(),
-            );
-        }
-    }
-    Ok(codes)
+// Lo que identifica en el CSV a cada registro de un catálogo (su código o, sin código, su nombre),
+// con su `id`.
+async fn record_keys(catalog: &Catalog) -> Result<impl Iterator<Item = (i32, String)>, DbErr> {
+    let has_code = catalog.has_code();
+    Ok(all(catalog).await?.into_iter().map(move |r| {
+        let key = if has_code { r.code() } else { r.name() };
+        (r.id(), key.to_owned())
+    }))
 }
 
 // Las filas del CSV con los registros que cumplen el filtro del listado (sin paginar), en su
 // orden, cabecera incluida. Las referencias a otros catálogos van por su código o, sin código, por
-// su nombre.
+// su nombre, y las de otras tablas por la clave que da `Field::with_records()`.
 pub(crate) async fn export(
     catalog: &Catalog,
     params: &ListParams,
 ) -> Result<Vec<Vec<String>>, DbErr> {
-    let db = dbconn();
     let mut select = select_record(catalog);
     filtered(catalog, params, &mut select);
     ordered(catalog, params, &mut select);
-    let records: Vec<Record> = db
-        .query_all(db.get_database_backend().build(&select))
-        .await?
-        .iter()
-        .map(|row| read_record(catalog, row))
-        .collect::<Result<_, _>>()?;
-    let codes = reference_codes(catalog).await?;
+    let records = read_records(catalog, &select).await?;
+    // La clave de los registros a los que se refieren los campos, por columna e `id`.
+    let mut keys: HashMap<&str, HashMap<i32, String>> = HashMap::new();
+    for field in catalog.fields() {
+        let found = if let FieldKind::Reference(target) = field.kind() {
+            let Some(target) = find_catalog(target) else {
+                continue;
+            };
+            record_keys(target).await?.collect()
+        } else if let Some(source) = field.records() {
+            let ids = distinct(records.iter().filter_map(|r| id_in(catalog, field, r)));
+            if ids.is_empty() {
+                continue;
+            }
+            let found = source.by_id(&ids).await?;
+            found.iter().map(|r| (r.id(), r.key().to_owned())).collect()
+        } else {
+            continue;
+        };
+        keys.insert(field.column(), found);
+    }
 
     let mut rows = vec![csv_header(catalog)];
     for record in records {
@@ -1748,14 +1771,12 @@ pub(crate) async fn export(
             record.is_active().to_string(),
         ]);
         for (field, value) in catalog.fields().iter().zip(record.values()) {
-            row.push(match (field.kind(), value) {
-                (FieldKind::Reference(target), FieldValue::Int(Some(id))) => codes
-                    .get(target)
-                    .and_then(|c| c.get(id))
-                    .cloned()
-                    .unwrap_or_else(|| id.to_string()),
-                (_, value) => value.to_form(),
-            });
+            row.push(
+                value
+                    .as_int()
+                    .and_then(|id| keys.get(field.column())?.get(&id).cloned())
+                    .unwrap_or_else(|| value.to_form()),
+            );
         }
         if catalog.translations() {
             for (langid, _) in translation_languages() {
@@ -1873,7 +1894,7 @@ fn record_key_values(catalog: &Catalog, record: &Record) -> Vec<String> {
 }
 
 // Prepara la importación de `text`: comprueba la cabecera y cada fila como lo haría el formulario,
-// más las referencias (por código), los códigos repetidos y las salvaguardas de las filas que
+// más las referencias (por su clave), los códigos repetidos y las salvaguardas de las filas que
 // desactivan un registro.
 pub(crate) async fn plan_import(
     catalog: &Catalog,
@@ -1902,11 +1923,17 @@ pub(crate) async fn plan_import(
     }
     let known = csv_header(catalog);
     let header: Vec<String> = header.iter().map(|h| h.trim().to_owned()).collect();
-    for column in &header {
-        if !known.contains(column) {
-            plan.errors
-                .push(t("import-error-unknown-column").with_arg("column", column.clone()));
-        }
+    for (i, column) in header.iter().enumerate() {
+        let error = if !known.contains(column) {
+            "import-error-unknown-column"
+        } else if header[..i].contains(column) {
+            // No se sabría cuál de sus valores es el bueno.
+            "import-error-repeated-column"
+        } else {
+            continue;
+        };
+        plan.errors
+            .push(t(error).with_arg("column", column.clone()));
     }
     let keys = catalog.key_columns();
     let mut required: Vec<&str> = keys.to_vec();
@@ -1923,18 +1950,42 @@ pub(crate) async fn plan_import(
         return Ok(plan);
     }
 
-    // Registros existentes por sus columnas clave, y claves de los catálogos referenciados.
+    // Registros existentes por sus columnas clave.
     let existing: HashMap<Vec<String>, Record> = all(catalog)
         .await?
         .into_iter()
         .map(|r| (record_key_values(catalog, &r), r))
         .collect();
-    let mut references: HashMap<&'static str, HashMap<String, i32>> = HashMap::new();
-    for (target, by_id) in reference_codes(catalog).await? {
-        references.insert(
-            target,
-            by_id.into_iter().map(|(id, code)| (code, id)).collect(),
-        );
+    // El `id` de los registros a los que se refieren las columnas del archivo, por columna y clave.
+    let mut references: HashMap<&str, HashMap<String, i32>> = HashMap::new();
+    for field in catalog.fields() {
+        let Some(i) = header.iter().position(|h| h == field.column()) else {
+            continue;
+        };
+        let found = if let FieldKind::Reference(target) = field.kind() {
+            let Some(target) = find_catalog(target) else {
+                continue;
+            };
+            let keys = record_keys(target).await?;
+            keys.map(|(id, key)| (key, id)).collect()
+        } else if let Some(source) = field.records() {
+            let written = data.iter().filter_map(|values| values.get(i));
+            let keys = distinct(
+                written
+                    .map(|value| value.trim())
+                    // Con caracteres de control no es la clave de nada, y algunos motores no los
+                    // admiten en una consulta.
+                    .filter(|value| !value.is_empty() && !value.contains(char::is_control))
+                    .map(str::to_owned),
+            );
+            if keys.is_empty() {
+                continue;
+            }
+            source.by_key(&keys).await?
+        } else {
+            continue;
+        };
+        references.insert(field.column(), found);
     }
 
     let mut seen: HashMap<String, usize> = HashMap::new();
@@ -1961,15 +2012,12 @@ pub(crate) async fn plan_import(
         let key: Vec<String> = keys
             .iter()
             .zip(&raw_key)
-            .map(
-                |(column, raw)| match catalog.field(column).map(|f| f.kind()) {
-                    Some(FieldKind::Reference(target)) => references
-                        .get(target)
-                        .and_then(|r| r.get(raw))
-                        .map_or_else(|| raw.clone(), |id| id.to_string()),
-                    _ => raw.clone(),
-                },
-            )
+            .map(|(column, raw)| {
+                references
+                    .get(column)
+                    .and_then(|ids| ids.get(raw))
+                    .map_or_else(|| raw.clone(), |id| id.to_string())
+            })
             .collect();
         let code = raw_key.join(" / ");
         let current = existing.get(&key);
@@ -2015,15 +2063,24 @@ pub(crate) async fn plan_import(
                     None if value.is_empty() => {}
                     None => errors.push(t("error-invalid-option").with_lc("field", label)),
                 },
-                // Las referencias del CSV van por código (o nombre); las de partida, por `id`.
-                FieldKind::Reference(target)
-                    if cell(field.column()).is_some() && !value.is_empty() =>
+                // Las referencias del CSV van por su clave; las de partida, por `id`.
+                _ if field.is_reference()
+                    && cell(field.column()).is_some()
+                    && !value.is_empty() =>
                 {
-                    match references.get(target).and_then(|codes| codes.get(&value)) {
+                    match references
+                        .get(field.column())
+                        .and_then(|ids| ids.get(&value))
+                    {
                         Some(id) => {
                             form.insert(field.column().to_owned(), id.to_string());
                         }
-                        None => errors.push(t("error-invalid-option").with_lc("field", label)),
+                        None => {
+                            errors.push(t("error-invalid-option").with_lc("field", label));
+                            // La fila ya no se importa. Con la clave en lugar de un número, al leer
+                            // los valores daría otro error, como si el CSV pidiera el `id`.
+                            form.insert(field.column().to_owned(), "0".to_owned());
+                        }
                     }
                 }
                 _ => {}

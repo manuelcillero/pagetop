@@ -2,11 +2,13 @@ use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
 use crate::LOCALES_CATALOG;
+use crate::field_records::FieldRecords;
 use crate::group::FieldGroup;
 use crate::record::Record;
 use crate::service::choice_input;
 
 use std::fmt;
+use std::sync::Arc;
 
 /// Función que valida un registro antes de guardarlo.
 ///
@@ -531,6 +533,8 @@ pub struct Field {
     /// Devuelve si el listado se puede filtrar por este campo (referencias, opciones y sí o no).
     #[getters(copy)]
     filter: bool,
+    #[getters(skip)]
+    records: Option<Arc<dyn FieldRecords>>,
 }
 
 impl Field {
@@ -544,6 +548,7 @@ impl Field {
             in_list: false,
             max_len: None,
             filter: false,
+            records: None,
         }
     }
 
@@ -622,7 +627,8 @@ impl Field {
         Self::new(column, label, FieldKind::Date)
     }
 
-    /// Un registro del catálogo `catalog`.
+    /// Un registro del catálogo `catalog`. Para el de una tabla que no es un catálogo, ver
+    /// [`with_records()`](Self::with_records).
     pub fn reference(column: &'static str, label: Lc, catalog: &'static str) -> Self {
         Self::new(column, label, FieldKind::Reference(catalog))
     }
@@ -699,5 +705,39 @@ impl Field {
             };
         }
         self
+    }
+
+    /// Establece los registros de otra tabla a los que se refiere un número entero, por su `id`.
+    ///
+    /// Es para las tablas que no son un catálogo, como la de las cuentas de usuario (para las que
+    /// lo son, ver [`reference()`](Self::reference)): `records` da el nombre con el que se muestra
+    /// cada registro en el listado y en el historial, y la clave con la que va en el CSV. No tiene
+    /// efecto en otros tipos.
+    ///
+    /// En el formulario se sigue pidiendo el número, así que el campo suele ir en un
+    /// [`FieldGroup`], cuyo componente ofrece los registros y que comprueba si se puede elegir el
+    /// que llega. Que el registro existe lo garantiza la clave foránea de la columna, que se
+    /// declara en la migración: sin ella se guardaría cualquier número.
+    pub fn with_records(mut self, records: impl FieldRecords + 'static) -> Self {
+        debug_assert!(
+            matches!(self.kind, FieldKind::Integer { .. }),
+            "with_records() only applies to integer fields"
+        );
+        if let FieldKind::Integer { .. } = self.kind {
+            self.records = Some(Arc::new(records));
+        }
+        self
+    }
+
+    // **< Field GETTERS >**************************************************************************
+
+    // Los registros a los que se refiere, si no son de un catálogo.
+    pub(crate) fn records(&self) -> Option<&dyn FieldRecords> {
+        self.records.as_deref()
+    }
+
+    // Si guarda el `id` de otro registro, de un catálogo o de otra tabla.
+    pub(crate) fn is_reference(&self) -> bool {
+        matches!(self.kind, FieldKind::Reference(_)) || self.records.is_some()
     }
 }

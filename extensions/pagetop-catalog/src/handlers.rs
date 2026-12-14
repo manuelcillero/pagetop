@@ -334,13 +334,21 @@ fn sort_column(
     ))
 }
 
-// Texto de un valor en el listado, el historial y los formularios de sólo lectura.
-fn display_value(
-    field: &Field,
-    value: &FieldValue,
-    names: &HashMap<i32, String>,
-    cx: &Context,
-) -> Lc {
+// Nombres de los registros a los que se refieren los campos, por columna e `id`.
+type Names = HashMap<&'static str, HashMap<i32, String>>;
+
+// Nombre del registro `id` al que se refiere el campo `field`, si se conoce.
+fn name_of(names: &Names, field: &Field, id: i32) -> Option<Lc> {
+    let name = names.get(field.column())?.get(&id)?;
+    Some(Lc::n(name.clone()))
+}
+
+// Texto de un valor en el listado, con los nombres de los registros a los que se refieren los
+// campos.
+fn display_value(field: &Field, value: &FieldValue, names: &Names, cx: &Context) -> Lc {
+    if let Some(name) = value.as_int().and_then(|id| name_of(names, field, id)) {
+        return name;
+    }
     match (field.kind(), value) {
         (_, value) if value.is_empty() => Lc::n("-"),
         (FieldKind::Boolean, value) => t(if value.as_bool() {
@@ -352,9 +360,6 @@ fn display_value(
             .iter()
             .find(|(v, _)| v == text)
             .map_or_else(|| Lc::n(text.clone()), |(_, label)| label.clone()),
-        (FieldKind::Reference(_), FieldValue::Int(Some(id))) => {
-            Lc::n(names.get(id).cloned().unwrap_or_else(|| id.to_string()))
-        }
         (FieldKind::Choices(options), FieldValue::List(list)) => {
             Lc::n(choice_labels(options, list, cx))
         }
@@ -385,27 +390,39 @@ fn choice_labels(
         .join(", ")
 }
 
-// Nombres de los registros de los catálogos a los que se refieren los campos `fields`, por
-// catálogo y `id`.
+// Nombres de los registros a los que se refieren los campos `fields`. Sólo se leen los que da `ids`
+// para cada uno, que son los que se van a mostrar.
 async fn reference_names(
     fields: impl Iterator<Item = &Field>,
+    ids: impl Fn(&Field) -> Vec<i32>,
     cx: &Context,
-) -> Result<HashMap<&'static str, HashMap<i32, String>>, CatalogError> {
-    let mut names = HashMap::new();
+) -> Result<Names, CatalogError> {
+    let mut names = Names::new();
     for field in fields {
-        if let FieldKind::Reference(target) = field.kind()
-            && !names.contains_key(target)
-            && let Some(catalog) = find_catalog(target)
-        {
-            let labels = labels(catalog, cx).await?;
-            names.insert(
-                *target,
-                labels
-                    .into_iter()
-                    .map(|(id, label, _)| (id, label))
-                    .collect(),
-            );
+        let ids = ids(field);
+        if ids.is_empty() {
+            continue;
         }
+        let found = if let FieldKind::Reference(target) = field.kind() {
+            let Some(target) = find_catalog(target) else {
+                continue;
+            };
+            let qualifiers = qualifier_names(target, cx).await?;
+            let found = service::by_id(target, &ids).await?;
+            found
+                .iter()
+                .map(|r| (r.id(), record_label(target, r, &qualifiers, cx)))
+                .collect()
+        } else if let Some(source) = field.records() {
+            let found = source.by_id(&ids).await?;
+            found
+                .iter()
+                .map(|r| (r.id(), r.name().to_owned()))
+                .collect()
+        } else {
+            continue;
+        };
+        names.insert(field.column(), found);
     }
     Ok(names)
 }
@@ -420,7 +437,11 @@ async fn list_view(
         .request()
         .is_some_and(|r| has_permission(r, catalog.manage_permission()));
     let listed: Vec<&Field> = catalog.fields().iter().filter(|f| f.in_list()).collect();
-    let names = reference_names(listed.iter().copied(), cx).await?;
+    let ids = |field: &Field| {
+        let records = page.items.iter();
+        service::distinct(records.filter_map(|record| service::id_in(catalog, field, record)))
+    };
+    let names = reference_names(listed.iter().copied(), ids, cx).await?;
     let qualifiers = qualifier_names(catalog, cx).await?;
 
     let mut table = Table::new().with_prop(PropsOp::add_classes("catalog-table"));
@@ -473,12 +494,7 @@ async fn list_view(
                 .value(catalog, field.column())
                 .cloned()
                 .unwrap_or_else(|| FieldValue::empty(field.kind()));
-            let empty = HashMap::new();
-            let names = match field.kind() {
-                FieldKind::Reference(target) => names.get(target).unwrap_or(&empty),
-                _ => &empty,
-            };
-            row = row.with_cell(display_value(field, &value, names, cx));
+            row = row.with_cell(display_value(field, &value, &names, cx));
         }
         row = row.with_cell(record.weight().to_string());
         let label = record_label(catalog, record, &qualifiers, cx);
@@ -695,12 +711,12 @@ pub(crate) async fn row_action_post(
 
 // **< Formularios >********************************************************************************
 
+// Registros que ofrecen los campos que se refieren a otros catálogos, por columna: el `id` de cada
+// uno, su nombre y si está activo.
+type Options = HashMap<&'static str, Vec<(i32, String, bool)>>;
+
 // Campo del formulario para una columna propia.
-fn field_control(
-    field: &Field,
-    value: &FieldValue,
-    options: &HashMap<&'static str, Vec<(String, String, bool)>>,
-) -> ChildOp {
+fn field_control(field: &Field, value: &FieldValue, options: &Options) -> ChildOp {
     let name = field.column();
     let label = field.label().clone();
     let help = field.help().clone();
@@ -762,24 +778,25 @@ fn field_control(
             }
             select.into()
         }
-        FieldKind::Reference(target) => {
-            let current = value.to_form();
+        FieldKind::Reference(_) => {
+            let current = value.as_int();
             let mut select = form::select::Field::new()
                 .with_name(name)
                 .with_label(label)
                 .with_help(help)
                 .with_required(required)
                 .with_item(
-                    form::select::Item::new("", Lc::n("-")).with_selected(current.is_empty()),
+                    form::select::Item::new("", Lc::n("-")).with_selected(current.is_none()),
                 );
-            for (id, text, active) in options.get(target).into_iter().flatten() {
+            for (id, text, active) in options.get(name).into_iter().flatten() {
                 let text = if *active {
                     Lc::n(text.clone())
                 } else {
                     t("option-inactive").with_arg("name", text.clone())
                 };
                 select = select.with_item(
-                    form::select::Item::new(id.clone(), text).with_selected(*id == current),
+                    form::select::Item::new(id.to_string(), text)
+                        .with_selected(current == Some(*id)),
                 );
             }
             select.into()
@@ -806,30 +823,29 @@ fn field_control(
     }
 }
 
-// Opciones de los campos que se refieren a otros catálogos, `(id, texto, activo)`: sus registros
-// activos y, si el valor actual es uno inactivo, también ése (marcado como inactivo al pintarlo),
-// para no perderlo al guardar.
+// Los registros que ofrece cada campo que se refiere a otro catálogo: los activos y, si el valor
+// actual es uno inactivo, también ése (marcado como inactivo al pintarlo), para no perderlo al
+// guardar. Los de los campos de un grupo los pone su componente.
 async fn reference_options(
     catalog: &Catalog,
     input: &Input,
     cx: &Context,
-) -> Result<HashMap<&'static str, Vec<(String, String, bool)>>, CatalogError> {
-    let mut options: HashMap<&'static str, Vec<(String, String, bool)>> = HashMap::new();
+) -> Result<Options, CatalogError> {
+    let mut options = Options::new();
     for (index, field) in catalog.fields().iter().enumerate() {
         let FieldKind::Reference(target) = field.kind() else {
             continue;
         };
-        let Some(target_catalog) = find_catalog(target) else {
+        if catalog.group_of(index).is_some() {
+            continue;
+        }
+        let Some(target) = find_catalog(target) else {
             continue;
         };
         let current = input.values[index].as_int();
-        let entry = options.entry(*target).or_default();
-        for (id, label, active) in labels(target_catalog, cx).await? {
-            if (active || current == Some(id)) && !entry.iter().any(|(v, ..)| *v == id.to_string())
-            {
-                entry.push((id.to_string(), label, active));
-            }
-        }
+        let mut offered = labels(target, cx).await?;
+        offered.retain(|(id, _, active)| *active || current == Some(*id));
+        options.insert(field.column(), offered);
     }
     Ok(options)
 }
@@ -1291,10 +1307,24 @@ async fn apply_confirmed(
 
 // **< Historial >**********************************************************************************
 
-// Valor de una columna en el historial que depende de su tipo (opciones y fechas), en el idioma de
-// quien lo consulta; `None` para mostrarlo como el de cualquier otra columna.
-fn history_value(catalog: &Catalog, column: &str, value: &Json, cx: &Context) -> Option<Lc> {
-    match (catalog.field(column).map(Field::kind)?, value) {
+// El `id` que guarda un valor del historial, si es un número.
+fn history_id(value: &Json) -> Option<i32> {
+    value.as_i64().and_then(|id| i32::try_from(id).ok())
+}
+
+// Valor de una columna en el historial que depende de su tipo (opciones, fechas y referencias, con
+// los nombres `names`), en el idioma de quien lo consulta; `None` para mostrarlo como el de
+// cualquier otra columna.
+fn history_value(
+    catalog: &Catalog,
+    column: &str,
+    value: &Json,
+    names: &Names,
+    cx: &Context,
+) -> Option<Lc> {
+    let field = catalog.field(column)?;
+    match (field.kind(), value) {
+        (_, Json::Number(_)) => name_of(names, field, history_id(value)?),
         (FieldKind::Choices(options), Json::Array(items)) => {
             let items: Vec<&str> = items.iter().filter_map(Json::as_str).collect();
             Some(Lc::n(choice_labels(options, &items, cx)))
@@ -1330,12 +1360,25 @@ pub(crate) async fn history_get(
         .history(catalog.table(), &id.to_string())
         .await
         .map_err(|e| internal_error(&request, e))?;
+    let ids = |field: &Field| {
+        service::distinct(
+            entries
+                .iter()
+                .flat_map(|entry| entry.fields())
+                .filter(|change| change.column() == field.column())
+                .flat_map(|change| [change.before(), change.after()])
+                .filter_map(history_id),
+        )
+    };
+    let page = Page::admin(request.clone());
+    let names = reference_names(catalog.fields().iter(), ids, page.context())
+        .await
+        .map_err(|e| internal_error(&request, e))?;
 
-    let page = Page::admin(request);
     let table = audit::HistoryTable::new()
         .with_entries(entries)
         .with_column_label(move |column| column_label(catalog, column))
-        .with_value(move |column, value, cx| history_value(catalog, column, value, cx));
+        .with_value(move |column, value, cx| history_value(catalog, column, value, &names, cx));
     let back = record_path(catalog, id, "edit");
     let qualifiers = match qualifier_names(catalog, page.context()).await {
         Ok(qualifiers) => qualifiers,

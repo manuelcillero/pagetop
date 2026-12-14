@@ -1,24 +1,26 @@
 // End-to-end tests of the generated administration of a catalog, against an in-memory SQLite
 // database (`config/common.toml`, with 3 records per page).
 //
-// Four catalogs: `families`, the simplest; `colors`, with translations, a validator and a
-// `family_id` that references a family with a foreign key; `sizes`, without code and identified by
-// their family and name; and `units`, a tree within each family with multiple choices, a date and a
-// group of fields. Permissions come from the `x-role` header: `manager` has every permission,
-// `viewer` only the `view_*` ones, and without it nothing is granted. An auditor keeps the changes
-// in memory and offers the history, and a guard refuses to deactivate or delete the color whose id
-// is in `LOCKED_ID`.
+// Four catalogs: `families`, the simplest; `colors`, with translations, a validator and two
+// references to the families, `family_id`, with a foreign key, and `spare_id`; `sizes`, without
+// code and identified by their family and name; and `units`, a tree within each family with
+// multiple choices, a date, a group of fields and a `keeper_id` that references a table that is not
+// a catalog. Permissions come from the `x-role` header: `manager` has every permission, `viewer`
+// only the `view_*` ones, and without it nothing is granted. An auditor keeps the changes in memory
+// and offers the history, and a guard refuses to deactivate or delete the color whose id is in
+// `LOCKED_ID`.
 //
 // Every scenario shares the same database, so they run one after another in a single test.
 
 use pagetop::prelude::*;
 use pagetop_catalog::{
-    Catalog, CatalogBag, DeclareCatalogs, DeclareDeactivationGuards, Field, FieldGroup, FieldValue,
-    Guard, GuardBag, GuardResult,
+    Catalog, CatalogBag, DeclareCatalogs, DeclareDeactivationGuards, Field, FieldGroup,
+    FieldRecord, FieldRecords, FieldValue, Guard, GuardBag, GuardResult,
 };
 use pagetop_seaorm::db::*;
 use pagetop_seaorm::install_migrations;
 
+use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -71,6 +73,7 @@ mod migration {
                             .col(integer_null(Colors::Shade))
                             .col(string_len_null(Colors::Finish, 16))
                             .col(integer_null(Colors::FamilyId))
+                            .col(integer_null(Colors::SpareId))
                             .foreign_key(
                                 ForeignKey::create()
                                     .from(Colors::Table, Colors::FamilyId)
@@ -91,6 +94,7 @@ mod migration {
             Shade,
             Finish,
             FamilyId,
+            SpareId,
         }
     }
 }
@@ -145,6 +149,16 @@ mod units_migration {
         #[pagetop::async_trait]
         impl MigrationTrait for Migration {
             async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+                manager
+                    .create_table(
+                        Table::create()
+                            .table(Keepers::Table)
+                            .col(pk_auto(Keepers::Id))
+                            .col(string_null(Keepers::Card))
+                            .col(string(Keepers::Name))
+                            .to_owned(),
+                    )
+                    .await?;
                 let columns = CommonColumns {
                     code_max_len: Some(8),
                     translations: false,
@@ -157,16 +171,31 @@ mod units_migration {
                             .col(json_binary_null(Units::Tags))
                             .col(date_null(Units::ValidTo))
                             .col(string_len_null(Units::Badge, 7))
+                            .col(integer_null(Units::SizeId))
+                            .col(integer_null(Units::KeeperId))
                             .foreign_key(
                                 ForeignKey::create()
                                     .from(Units::Table, Units::ParentId)
                                     .to(Units::Table, Alias::new("id"))
                                     .on_delete(ForeignKeyAction::Restrict),
                             )
+                            .foreign_key(
+                                ForeignKey::create()
+                                    .from(Units::Table, Units::KeeperId)
+                                    .to(Keepers::Table, Keepers::Id),
+                            )
                             .to_owned(),
                     )
                     .await
             }
+        }
+
+        #[derive(DeriveIden)]
+        enum Keepers {
+            Table,
+            Id,
+            Card,
+            Name,
         }
 
         #[derive(DeriveIden)]
@@ -177,6 +206,8 @@ mod units_migration {
             Tags,
             ValidTo,
             Badge,
+            SizeId,
+            KeeperId,
         }
     }
 }
@@ -217,6 +248,55 @@ impl FieldGroup for BadgeColor {
             }
             Some(_) => Ok(vec![Lc::n("The badge is not a color.")]),
         }
+    }
+}
+
+// The keepers of the units, a table that is not a catalog: in the CSV, by their card in any case.
+// Those without a card are left out, as if they did not exist. Like the group above, they read the
+// database, so they cannot be asked for while a write holds the only connection.
+struct Keepers;
+
+// The ids and the keys asked for, to see that only those needed are, each one once.
+static KEEPERS_ASKED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+async fn keepers() -> Result<Vec<FieldRecord>, DbErr> {
+    let db = dbconn();
+    let sql = "SELECT id, card, name FROM keepers WHERE card IS NOT NULL";
+    db.query_all(sea_orm::Statement::from_string(
+        db.get_database_backend(),
+        sql,
+    ))
+    .await?
+    .iter()
+    .map(|row| {
+        Ok(FieldRecord::new(
+            row.try_get("", "id")?,
+            row.try_get::<String>("", "card")?,
+            row.try_get::<String>("", "name")?,
+        ))
+    })
+    .collect()
+}
+
+#[async_trait]
+impl FieldRecords for Keepers {
+    async fn by_id(&self, ids: &[i32]) -> Result<Vec<FieldRecord>, DbErr> {
+        KEEPERS_ASKED.lock().unwrap().push(format!("{ids:?}"));
+        let mut found = keepers().await?;
+        found.retain(|keeper| ids.contains(&keeper.id()));
+        Ok(found)
+    }
+
+    async fn by_key(&self, keys: &[String]) -> Result<HashMap<String, i32>, DbErr> {
+        KEEPERS_ASKED.lock().unwrap().push(format!("{keys:?}"));
+        let found = keepers().await?;
+        Ok(keys
+            .iter()
+            .filter_map(|key| {
+                let keeper = found.iter().find(|k| k.key().eq_ignore_ascii_case(key))?;
+                Some((key.clone(), keeper.id()))
+            })
+            .collect())
     }
 }
 
@@ -266,6 +346,12 @@ fn declare_catalogs(bag: &mut CatalogBag) {
             )
             .with_field(Field::date("valid_to", Lc::n("Valid to")).with_in_list(true))
             .with_group(BadgeColor)
+            .with_field(Field::reference("size_id", Lc::n("Size"), "sizes").with_in_list(true))
+            .with_field(
+                Field::integer("keeper_id", Lc::n("Keeper"))
+                    .with_records(Keepers)
+                    .with_in_list(true),
+            )
             .with_parent("parent_id")
             .with_parent_scope("family_id"),
     );
@@ -289,6 +375,11 @@ fn declare_catalogs(bag: &mut CatalogBag) {
             .with_field(
                 Field::reference("family_id", Lc::n("Family"), "families").with_in_list(true),
             )
+            .with_field(Field::reference(
+                "spare_id",
+                Lc::n("Spare family"),
+                "families",
+            ))
             .with_validator(|record| {
                 if record.name().eq_ignore_ascii_case("forbidden") {
                     Err(Lc::n("That name is forbidden."))
@@ -578,6 +669,7 @@ async fn catalog_administration() {
     the_history_lists_the_changes(&client).await;
     an_inactive_reference_is_kept_but_not_offered(&client).await;
     choices_dates_and_groups_are_stored(&client).await;
+    references_are_shown_by_name(&client).await;
     a_hierarchy_refuses_cycles_and_other_scopes(&client).await;
     random_changes_keep_the_tree_valid(&client).await;
     a_failing_auditor_undoes_every_write(&client).await;
@@ -1031,7 +1123,7 @@ async fn a_csv_is_exported_and_imported(client: &Client) {
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
     assert_eq!(
         lines[0],
-        "code,name,weight,is_active,hex,is_dark,shade,finish,family_id,\
+        "code,name,weight,is_active,hex,is_dark,shade,finish,family_id,spare_id,\
          name_i18n:en-GB,name_i18n:es-ES"
     );
     // The reference goes by the code of the family.
@@ -1119,16 +1211,29 @@ async fn a_csv_is_exported_and_imported(client: &Client) {
         "{}",
         reply.body
     );
-    assert!(
+    assert_eq!(
         reply
             .body
-            .contains("Family has a value that is not allowed.")
+            .matches("Family has a value that is not allowed.")
+            .count(),
+        1,
+        "{}",
+        reply.body
     );
     assert!(!reply.body.contains("import/confirm"));
     let reply = client
         .upload("/admin/tests/colors/import", "code,name,colour\nA,B,C")
         .await;
     assert!(reply.body.contains("Unknown column"), "{}", reply.body);
+    // Nor with a column twice: one of its values would be ignored.
+    let reply = client
+        .upload("/admin/tests/colors/import", "code,name,name\nRED,A,B")
+        .await;
+    assert!(
+        reply.body.contains(r#"The column "name" is repeated."#),
+        "{}",
+        reply.body
+    );
 
     // Confirmed: everything in one operation, recorded as an import.
     let reply = client
@@ -1252,10 +1357,11 @@ async fn an_inactive_reference_is_kept_but_not_offered(client: &Client) {
     let new = client.get("/admin/tests/colors/new", "manager").await;
     assert!(!new.body.contains(&option), "{}", new.body);
 
+    // Only in the field that has it: the other one that refers to the families does not offer it.
     let edit = client
         .get(&format!("/admin/tests/colors/{red}/edit"), "manager")
         .await;
-    assert!(edit.body.contains(&option), "{}", edit.body);
+    assert_eq!(edit.body.matches(&option).count(), 1, "{}", edit.body);
     assert!(edit.body.contains("Warm (inactive)"), "{}", edit.body);
 
     // But a color cannot be reactivated with an inactive family, from its page or from a CSV,
@@ -1431,6 +1537,149 @@ async fn choices_dates_and_groups_are_stored(client: &Client) {
         .await;
     assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
     a_form_sent_as_painted_changes_nothing(client, units, "PINK").await;
+}
+
+async fn references_are_shown_by_name(client: &Client) {
+    dbconn()
+        .execute_unprepared(
+            "INSERT INTO keepers (id, card, name) VALUES \
+             (70, 'K-ANA', 'Ana <i>A</i>'), (80, 'K-BEA', 'Bea'), (90, NULL, 'Eva')",
+        )
+        .await
+        .unwrap();
+    let units = "/admin/tests/units";
+    let family = id_of(client, "/admin/tests/families", "TEAL")
+        .await
+        .to_string();
+    let size = scalar("SELECT id FROM sizes WHERE name = 'Small'")
+        .await
+        .to_string();
+    let asked = || std::mem::take(&mut *KEEPERS_ASKED.lock().unwrap());
+    let fields = |code: &'static str, keeper: &'static str| {
+        vec![
+            ("code", code),
+            ("name", "Kept"),
+            ("family_id", family.as_str()),
+            ("size_id", size.as_str()),
+            ("keeper_id", keeper),
+        ]
+    };
+    for (code, keeper) in [("K1", "70"), ("K2", "70"), ("K3", "90")] {
+        let reply = client
+            .post(&format!("{units}/new"), &fields(code, keeper), "manager")
+            .await;
+        assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    }
+    // One that does not exist is refused by the database, which is not a failure of the system: the
+    // form comes back with what was written.
+    let id = id_of(client, units, "K1").await;
+    let mut changed = fields("K1", "99");
+    changed.push(("row_version", "1"));
+    for (path, sent) in [
+        ("new".to_owned(), fields("K4", "99")),
+        (format!("{id}/edit"), changed),
+    ] {
+        let reply = client
+            .post(&format!("{units}/{path}"), &sent, "manager")
+            .await;
+        assert_eq!(reply.status, Status::OK, "{path}: {}", reply.body);
+        assert!(
+            reply
+                .body
+                .contains("The record refers to another one that does not exist."),
+            "{path}: {}",
+            reply.body
+        );
+        assert!(reply.body.contains(r#"value="99""#), "{}", reply.body);
+    }
+
+    // The list shows the name, or the number without one, and asks once for those of its page. The
+    // name of a record of another catalog includes its qualifier.
+    asked();
+    let reply = client.get(&format!("{units}?q=Kept"), "manager").await;
+    assert_eq!(
+        reply.body.matches(">Ana &lt;i&gt;A&lt;/i&gt;<").count(),
+        2,
+        "{}",
+        reply.body
+    );
+    assert!(reply.body.contains(">90<"), "{}", reply.body);
+    assert!(reply.body.contains(">Small (Warm)<"), "{}", reply.body);
+    assert_eq!(asked(), ["[70, 90]"]);
+    // Nothing to ask for if no record of the page has one.
+    let reply = client.get(&format!("{units}?q=U2"), "manager").await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(asked().is_empty());
+
+    // In the CSV, its key, both ways. Each key is asked for once, as it is written.
+    let reply = client
+        .get(&format!("{units}/export.csv?q=Kept"), "manager")
+        .await;
+    assert_eq!(reply.body.matches(",K-ANA").count(), 2, "{}", reply.body);
+    assert!(reply.body.contains(",90"), "{}", reply.body);
+    assert_eq!(asked(), ["[70, 90]"]);
+    let csv = "code;name;keeper_id\nK1;Kept; K-BEA \nK2;Kept;k-bea\nK3;Kept;K-BEA\n";
+    let reply = client
+        .confirm(&format!("{units}/import/confirm"), csv)
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(asked(), [r#"["K-BEA", "k-bea"]"#]);
+    assert_eq!(
+        scalar("SELECT COUNT(*) FROM units WHERE name = 'Kept' AND keeper_id = 80").await,
+        3
+    );
+    // A key of nobody is refused, and so is an id, which is not the key. One with control
+    // characters is not even asked for: some engines fail with them.
+    for (wrong, keys) in [
+        ("K-EVA", vec![r#"["K-EVA"]"#]),
+        ("70", vec![r#"["70"]"#]),
+        ("K\u{0}ANA", vec![]),
+    ] {
+        let csv = format!("code;name;keeper_id\nK1;Kept;{wrong}\n");
+        let reply = client.upload(&format!("{units}/import"), &csv).await;
+        assert!(
+            reply
+                .body
+                .contains("Keeper has a value that is not allowed."),
+            "{wrong:?}: {}",
+            reply.body
+        );
+        // And only that: it must not seem that the file takes a number.
+        assert_eq!(
+            reply.body.matches("<div>Keeper ").count(),
+            1,
+            "{wrong:?}: {}",
+            reply.body
+        );
+        assert_eq!(asked(), keys);
+    }
+    // Empty, it is cleared; without its column, it does not change.
+    for csv in [
+        "code;name;keeper_id\nK2;Kept;\n",
+        "code;name\nK1;Kept too\n",
+    ] {
+        let reply = client
+            .confirm(&format!("{units}/import/confirm"), csv)
+            .await;
+        assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+        assert!(asked().is_empty());
+        assert_eq!(
+            scalar("SELECT COUNT(*) FROM units WHERE keeper_id = 80").await,
+            2
+        );
+    }
+
+    // The history shows the names too, and those of the records of other catalogs.
+    let reply = client.get(&format!("{units}/{id}/history"), "viewer").await;
+    for change in [
+        "Keeper: - -&gt; Ana &lt;i&gt;A&lt;/i&gt;",
+        "Keeper: Ana &lt;i&gt;A&lt;/i&gt; -&gt; Bea",
+        "Family: - -&gt; TEAL - Teal",
+        "Size: - -&gt; Small (Warm)",
+    ] {
+        assert!(reply.body.contains(change), "{change}: {}", reply.body);
+    }
+    assert_eq!(asked(), ["[70, 80]"]);
 }
 
 // A single number of a query.

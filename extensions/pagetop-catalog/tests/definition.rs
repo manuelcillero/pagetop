@@ -1,5 +1,8 @@
 use pagetop::prelude::*;
-use pagetop_catalog::{Catalog, Field};
+use pagetop_catalog::{Catalog, Field, FieldRecord, FieldRecords};
+use pagetop_seaorm::db::*;
+
+use std::collections::HashMap;
 
 // Wrong uses of the definition API fail in development (`debug_assert!`).
 
@@ -31,6 +34,25 @@ async fn a_range_needs_an_integer() {
 #[should_panic(expected = "with_decimal_range() only applies to decimal fields")]
 async fn a_decimal_range_needs_a_decimal() {
     let _ = Field::integer("shade", Lc::n("Shade")).with_decimal_range(1.0, 10.0);
+}
+
+struct Nobody;
+
+#[async_trait]
+impl FieldRecords for Nobody {
+    async fn by_id(&self, _: &[i32]) -> Result<Vec<FieldRecord>, DbErr> {
+        Ok(Vec::new())
+    }
+
+    async fn by_key(&self, _: &[String]) -> Result<HashMap<String, i32>, DbErr> {
+        Ok(HashMap::new())
+    }
+}
+
+#[pagetop::test]
+#[should_panic(expected = "with_records() only applies to integer fields")]
+async fn the_id_of_a_record_is_an_integer() {
+    let _ = Field::reference("keeper_id", Lc::n("Keeper"), "keepers").with_records(Nobody);
 }
 
 // Each option is painted as a checkbox with its value in the name, which is normalized: marking one

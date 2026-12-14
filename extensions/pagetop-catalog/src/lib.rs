@@ -79,6 +79,20 @@ registro mientras tenga otros activos por debajo, ni reactivar uno bajo otro ina
 extensión puede aportar un **grupo de columnas** que se piden y se comprueban juntas con un
 componente propio ([`FieldGroup`], con [`Catalog::with_group()`]), como una dirección postal.
 
+Y una columna puede guardar el `id` de un registro de **otra tabla que no es un catálogo**. Por
+ejemplo, en un catálogo de sedes, `manager_id` guarda la cuenta de usuario de quien dirige cada
+una. La extensión no conoce esa tabla: se declara como un número entero, y eso es lo que muestra.
+Con [`Field::with_records()`] se le indica qué nombre y qué clave corresponden a cada número:
+
+| Dónde aparece | Sin `with_records()` | Con `with_records()`  |
+|---------------|----------------------|-----------------------|
+| Listado       | 17                   | Ana Pérez             |
+| Historial     | 17 -> 23             | Ana Pérez -> Luis Gil |
+| CSV           | 17                   | ana.perez             |
+
+El formulario sigue pidiendo el número, salvo que la columna vaya en un grupo cuyo componente
+ofrezca los registros por su nombre.
+
 ## Uso
 
 **Añade la dependencia** a tu `Cargo.toml`:
@@ -184,6 +198,9 @@ pub mod schema;
 
 mod catalog;
 pub use catalog::{Catalog, Field, FieldKind, FnQualify, FnValidate};
+
+mod field_records;
+pub use field_records::{FieldRecord, FieldRecords};
 
 mod group;
 pub use group::FieldGroup;

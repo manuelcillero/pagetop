@@ -94,6 +94,7 @@ error-parent-scope = { $field } must have the same { $scope } as this record.
 error-parent-cycle = { $field } cannot be the record itself nor one below it.
 error-parent-inactive = { $field }: the chosen record is inactive; reactivate it first.
 error-reference-inactive = { $field }: the chosen record is inactive; reactivate it or choose another one first.
+error-missing-reference = The record refers to another one that does not exist.
 error-scope-children = { $scope } cannot change while other records depend on this one: move them under another one first.
 error-has-children = { $count ->
     [one] One active record depends on this one: deactivate it or move it under another one first.
@@ -130,6 +131,7 @@ import-error-quotes = The file has quotes that are not closed, starting at line 
 import-error-too-many = The file has too many rows: at most { $max } can be imported at once.
 import-error-too-large = The file is too large: at most { $max } can be imported at once.
 import-error-unknown-column = Unknown column "{ $column }".
+import-error-repeated-column = The column "{ $column }" is repeated.
 import-error-missing-column = Missing column "{ $column }".
 import-error-repeated = The code is repeated in line { $line }.
 import-error-changed = The data have changed since the preview. Review what will be done now before continuing.

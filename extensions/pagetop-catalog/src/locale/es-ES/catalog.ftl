@@ -94,6 +94,7 @@ error-parent-scope = { $field } debe tener el mismo valor de { $scope } que este
 error-parent-cycle = { $field } no puede ser el propio registro ni uno que dependa de él.
 error-parent-inactive = { $field }: el registro elegido está inactivo; reactívelo antes.
 error-reference-inactive = { $field }: el registro elegido está inactivo; reactívelo o elija otro antes.
+error-missing-reference = El registro se refiere a otro que no existe.
 error-scope-children = No se puede cambiar { $scope } mientras otros registros dependan de éste: cámbielos antes de superior.
 error-has-children = { $count ->
     [one] Hay un registro activo que depende de éste: desactívelo o cámbielo de superior antes.
@@ -130,6 +131,7 @@ import-error-quotes = El archivo tiene unas comillas sin cerrar, desde la línea
 import-error-too-many = El archivo tiene demasiadas filas: se pueden importar como mucho { $max } de una vez.
 import-error-too-large = El archivo es demasiado grande: se pueden importar como mucho { $max } de una vez.
 import-error-unknown-column = Columna desconocida «{ $column }».
+import-error-repeated-column = La columna «{ $column }» está repetida.
 import-error-missing-column = Falta la columna «{ $column }».
 import-error-repeated = El código está repetido en la línea { $line }.
 import-error-changed = Los datos han cambiado desde la previsualización. Revise lo que se hará ahora antes de continuar.
