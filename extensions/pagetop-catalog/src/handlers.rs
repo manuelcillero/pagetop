@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 use crate::catalog::{Catalog, Field, FieldKind};
 use crate::declare::catalog as find_catalog;
-use crate::record::{FieldValue, Record};
+use crate::record::{FieldValue, Record, translation};
 use crate::schema::{CODE, NAME, NAME_MAX_LEN, WEIGHT};
 use crate::service::{
     self, Author, CatalogError, Input, ListParams, RowAction, SortField, StatusFilter,
@@ -41,7 +41,7 @@ fn path(catalog: &Catalog, rest: &str) -> String {
     }
 }
 
-fn record_path(catalog: &Catalog, id: i32, page: &str) -> String {
+fn record_page(catalog: &Catalog, id: i32, page: &str) -> String {
     path(catalog, &util::join!(id.to_string(), "/", page))
 }
 
@@ -553,7 +553,7 @@ async fn row_actions(
     can_manage: bool,
 ) -> Flex {
     let hidden = Lc::n(name.clone());
-    let edit = cx.route(record_path(catalog, record.id(), "edit"));
+    let edit = cx.route(catalog.record_path(record.id()));
     let mut buttons = Flex::buttons();
     if !can_manage {
         return buttons.with_child(
@@ -579,7 +579,7 @@ async fn row_actions(
     let delete = Button::delete()
         .with_size(button::Size::Small)
         .with_hidden_label(hidden);
-    let route = |action: RowAction| cx.route(record_path(catalog, record.id(), action.as_str()));
+    let route = |action: RowAction| cx.route(record_page(catalog, record.id(), action.as_str()));
 
     if catalog.confirmation().is_some() {
         return buttons
@@ -897,25 +897,15 @@ async fn form_page(
 
     let (title, action, readonly, editing) = match &mode {
         FormMode::Create => (t("title-new"), path(catalog, "new"), false, false),
-        FormMode::Edit { id, .. } => (
-            t("title-edit"),
-            record_path(catalog, *id, "edit"),
-            false,
-            true,
-        ),
-        FormMode::View { id } => (
-            t("title-view"),
-            record_path(catalog, *id, "edit"),
-            true,
-            true,
-        ),
+        FormMode::Edit { id, .. } => (t("title-edit"), catalog.record_path(*id), false, true),
+        FormMode::View { id } => (t("title-view"), catalog.record_path(*id), true, true),
         FormMode::Confirm { id, action, .. } => (
             t(match action {
                 RowAction::Deactivate => "title-deactivate",
                 RowAction::Reactivate => "title-reactivate",
                 RowAction::Delete => "title-delete",
             }),
-            record_path(catalog, *id, action.as_str()),
+            record_page(catalog, *id, action.as_str()),
             true,
             true,
         ),
@@ -989,7 +979,9 @@ async fn form_page(
             translations = translations.with_child(
                 form::input::Field::text()
                     .with_name(translation_input(&langid))
-                    .with_value(input.translations.get(&langid).map_or("", String::as_str))
+                    .with_value(
+                        translation(input.translations.as_ref(), &langid).unwrap_or_default(),
+                    )
                     .with_label(label)
                     .with_maxlength(NAME_MAX_LEN as u16),
             );
@@ -1023,7 +1015,7 @@ async fn form_page(
         && audit::history_source().is_some()
     {
         buttons = buttons.with_child(
-            Button::anchor(t("btn-history"), record_path(catalog, id, "history"))
+            Button::anchor(t("btn-history"), record_page(catalog, id, "history"))
                 .with_style(button::Style::Outline(Intent::Neutral)),
         );
     }
@@ -1377,7 +1369,7 @@ pub(crate) async fn history_get(
         .with_entries(entries)
         .with_column_label(move |column| column_label(catalog, column))
         .with_value(move |column, value, cx| history_value(catalog, column, value, &names, cx));
-    let back = record_path(catalog, id, "edit");
+    let back = catalog.record_path(id);
     let qualifiers = match qualifier_names(catalog, page.context()).await {
         Ok(qualifiers) => qualifiers,
         Err(err) => {

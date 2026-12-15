@@ -2,8 +2,6 @@ use pagetop::prelude::*;
 
 use serde_json::Value as Json;
 
-use std::collections::BTreeMap;
-
 use crate::catalog::{Catalog, FieldKind};
 
 // **< FieldValue >*********************************************************************************
@@ -129,8 +127,8 @@ pub struct Record {
     code: String,
     /// Devuelve el nombre, en el idioma predeterminado de la aplicación.
     name: String,
-    /// Devuelve las traducciones del nombre, por identificador de idioma (`"en-US"`...).
-    translations: BTreeMap<String, String>,
+    /// Devuelve las traducciones del nombre (`{"en-US": "Red"}`), si tiene.
+    translations: Option<Json>,
     /// Devuelve el orden de presentación (menor = antes).
     #[getters(copy)]
     weight: i32,
@@ -150,7 +148,7 @@ impl Record {
         id: i32,
         code: String,
         name: String,
-        translations: BTreeMap<String, String>,
+        translations: Option<Json>,
         weight: i32,
         is_active: bool,
         row_version: i32,
@@ -182,33 +180,42 @@ impl Record {
 
     /// El nombre en el idioma de `language` si tiene traducción a él; si no, el nombre.
     pub fn localized_name(&self, language: &impl LangId) -> &str {
-        localized(&self.name, &self.translations, language)
+        localized(&self.name, self.translations.as_ref(), language)
     }
 }
 
-/// El texto `name` en el idioma de `language`.
+/// El nombre `name` de un registro en el idioma de `language`.
 ///
-/// Busca la traducción en `translations`, primero por el identificador completo del idioma
-/// (`"en-US"`) y luego sólo por el idioma (`"en"`). Si no la encuentra, devuelve `name`.
+/// Es [`Record::localized_name()`] para quien lee la tabla con su propia entidad: `translations` es
+/// el valor de la columna `name_i18n` (`{"en-US": "Other"}`). Busca primero por el identificador
+/// completo del idioma (`"en-US"`) y luego sólo por el idioma (`"en"`). Si no encuentra la
+/// traducción, o está en blanco, devuelve `name`.
 ///
 /// ```rust
 /// # use pagetop::prelude::*;
-/// # use std::collections::BTreeMap;
-/// let translations = BTreeMap::from([("en-US".to_string(), "Other".to_string())]);
-/// let name = pagetop_catalog::localized("Otro", &translations, &Locale::resolve("en-US"));
+/// let translations = serde_json::json!({ "en-US": "Other" });
+/// let name = pagetop_catalog::localized("Otro", Some(&translations), &Locale::resolve("en-US"));
 /// assert_eq!(name, "Other");
 /// ```
 pub fn localized<'a>(
     name: &'a str,
-    translations: &'a BTreeMap<String, String>,
+    translations: Option<&'a Json>,
     language: &impl LangId,
 ) -> &'a str {
-    if translations.is_empty() {
+    if translations.is_none() {
         return name;
     }
     let langid = language.langid();
-    translations
-        .get(&langid.to_string())
-        .or_else(|| translations.get(langid.language.as_str()))
-        .map_or(name, String::as_str)
+    translation(translations, &langid.to_string())
+        .or_else(|| translation(translations, langid.language.as_str()))
+        .unwrap_or(name)
+}
+
+// La traducción exacta al idioma `langid` (`"en-US"`, `"en"`), si la hay. Un texto en blanco no
+// cuenta, como en el formulario.
+pub(crate) fn translation<'a>(translations: Option<&'a Json>, langid: &str) -> Option<&'a str> {
+    translations?
+        .get(langid)?
+        .as_str()
+        .filter(|text| !text.trim().is_empty())
 }

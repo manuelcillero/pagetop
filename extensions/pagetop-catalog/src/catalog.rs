@@ -388,6 +388,16 @@ impl Catalog {
         self.fields.iter().find(|f| f.column == column)
     }
 
+    /// La ruta completa de la ficha de un registro, para enlazarla.
+    ///
+    /// Es su formulario: lo abre quien tiene [`view_permission()`](Self::view_permission), y sólo
+    /// para consultar si no tiene también [`manage_permission()`](Self::manage_permission). Con la
+    /// raíz del panel por defecto, en un catálogo con la ruta `"colors"`, `record_path(5)` devuelve
+    /// `"/admin/colors/5/edit"`.
+    pub fn record_path(&self, id: i32) -> String {
+        admin_path(&util::join!(self.path, "/", id.to_string(), "/edit"))
+    }
+
     pub(crate) fn validator(&self) -> Option<FnValidate> {
         self.validator
     }

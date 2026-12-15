@@ -1028,10 +1028,10 @@ async fn viewers_only_view(client: &Client) {
     assert!(!list.body.contains("/admin/tests/colors/new"));
     assert!(!list.body.contains("Deactivate"));
 
+    // The record of a catalog is its form, shown only to view it.
     let id = id_of(client, "/admin/tests/colors", "RED").await;
-    let view = client
-        .get(&format!("/admin/tests/colors/{id}/edit"), "viewer")
-        .await;
+    let colors = pagetop_catalog::catalog("colors").unwrap();
+    let view = client.get(&colors.record_path(id), "viewer").await;
     assert_eq!(view.status, Status::OK);
     assert!(view.body.contains("disabled"));
     assert!(!view.body.contains("row_version"));
@@ -1049,10 +1049,17 @@ async fn viewers_only_view(client: &Client) {
 
 async fn the_history_lists_the_changes(client: &Client) {
     let id = id_of(client, "/admin/tests/colors", "BLUE").await;
-    // With a history source declared, the form of the record links to its history.
-    let reply = client
-        .get(&format!("/admin/tests/colors/{id}/edit"), "manager")
+    let record = pagetop_catalog::catalog("colors").unwrap().record_path(id);
+    let link = format!(r#"href="{record}""#);
+    // The row of the record in the list links to it, and its form is sent to it.
+    let list = client
+        .get("/admin/tests/colors?status=all&q=BLUE", "manager")
         .await;
+    assert!(list.body.contains(&link), "{}", list.body);
+    let reply = client.get(&record, "manager").await;
+    let action = format!(r#"action="{record}""#);
+    assert!(reply.body.contains(&action), "{}", reply.body);
+    // With a history source declared, the form of the record links to its history.
     assert!(
         reply
             .body
@@ -1065,6 +1072,8 @@ async fn the_history_lists_the_changes(client: &Client) {
         .get(&format!("/admin/tests/colors/{id}/history"), "viewer")
         .await;
     assert_eq!(reply.status, Status::OK);
+    // The history leads back to the record.
+    assert!(reply.body.contains(&link), "{}", reply.body);
     assert!(reply.body.contains("Modified") && reply.body.contains("Created"));
     assert!(reply.body.contains("Blue -&gt; Blue sea"), "{}", reply.body);
     let entries: Vec<_> = HISTORY
@@ -1263,6 +1272,22 @@ async fn a_csv_is_exported_and_imported(client: &Client) {
         preview.body
     );
     assert_eq!(changes().len(), before);
+
+    // A file without the columns of the translations keeps the ones each record has.
+    assert!(lines[red].ends_with(",Rojo"), "{}", lines[red]);
+    let preview = client
+        .upload("/admin/tests/colors/import", "code,name\nRED,Crimson")
+        .await;
+    assert!(
+        preview.body.contains("0 to create, 0 to change"),
+        "{}",
+        preview.body
+    );
+
+    // Translations written without text are read as none, as the form leaves them.
+    let sql = r#"UPDATE colors SET name_i18n = '{"en-GB": 5, "es-ES": " "}' WHERE code = 'PINK'"#;
+    dbconn().execute_unprepared(sql).await.unwrap();
+    a_form_sent_as_painted_changes_nothing(client, "/admin/tests/colors", "PINK").await;
 }
 
 async fn a_catalog_without_code_works_by_its_unique_columns(client: &Client) {

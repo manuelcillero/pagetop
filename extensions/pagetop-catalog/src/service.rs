@@ -4,15 +4,15 @@
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
-use serde_json::Value as Json;
+use serde_json::{Map, Value as Json};
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::fmt::{self, Write};
 use std::hash::{DefaultHasher, Hasher};
 
 use crate::catalog::{Catalog, Field, FieldKind};
 use crate::declare::{catalog as find_catalog, guard_reasons};
-use crate::record::{FieldValue, Record};
+use crate::record::{FieldValue, Record, translation};
 use crate::schema::{
     CODE, CREATED_AT, ID, IS_ACTIVE, NAME, NAME_I18N, NAME_MAX_LEN, ROW_VERSION, UPDATED_AT,
     UPDATED_BY, WEIGHT,
@@ -402,16 +402,18 @@ async fn read_records(
 }
 
 fn read_record(catalog: &Catalog, row: &QueryResult) -> Result<Record, DbErr> {
+    // Sin los valores que no son texto ni los textos en blanco, y sin el objeto si se queda vacío:
+    // el formulario no los guarda, y al guardarlo sin cambios constarían como un cambio.
     let translations = if catalog.translations() {
         match row.try_get::<Option<Json>>("", NAME_I18N)? {
-            Some(Json::Object(map)) => map
-                .into_iter()
-                .filter_map(|(k, v)| v.as_str().map(|v| (k, v.to_owned())))
-                .collect(),
-            _ => BTreeMap::new(),
+            Some(Json::Object(mut map)) => {
+                map.retain(|_, text| text.as_str().is_some_and(|text| !text.trim().is_empty()));
+                (!map.is_empty()).then_some(Json::Object(map))
+            }
+            _ => None,
         }
     } else {
-        BTreeMap::new()
+        None
     };
     let mut values = Vec::with_capacity(catalog.fields().len());
     for field in catalog.fields() {
@@ -546,7 +548,7 @@ pub(crate) struct Input {
     pub code: String,
     pub name: String,
     pub weight: i32,
-    pub translations: BTreeMap<String, String>,
+    pub translations: Option<Json>,
     pub values: Vec<FieldValue>,
 }
 
@@ -557,7 +559,7 @@ impl Input {
             code: record.code().to_owned(),
             name: record.name().to_owned(),
             weight: record.weight(),
-            translations: record.translations().clone(),
+            translations: record.translations().cloned(),
             values: record.values().to_vec(),
         }
     }
@@ -639,7 +641,7 @@ impl Input {
             }),
         };
 
-        let mut translations = BTreeMap::new();
+        let mut translations = Map::new();
         if catalog.translations() {
             for (langid, _) in translation_languages() {
                 let text = get(&translation_input(&langid));
@@ -651,7 +653,7 @@ impl Input {
                             .with_number("max", NAME_MAX_LEN as u32),
                     );
                 } else if !text.is_empty() {
-                    translations.insert(langid, text.to_owned());
+                    translations.insert(langid, Json::String(text.to_owned()));
                 }
             }
         }
@@ -778,7 +780,7 @@ impl Input {
                 code,
                 name,
                 weight,
-                translations,
+                translations: (!translations.is_empty()).then_some(Json::Object(translations)),
                 values,
             },
             errors,
@@ -796,17 +798,6 @@ impl Input {
             row_version,
             self.values.clone(),
         )
-    }
-
-    fn translations_json(&self) -> Option<Json> {
-        (!self.translations.is_empty()).then(|| {
-            Json::Object(
-                self.translations
-                    .iter()
-                    .map(|(k, v)| (k.clone(), Json::String(v.clone())))
-                    .collect(),
-            )
-        })
     }
 }
 
@@ -1327,8 +1318,9 @@ fn diff(catalog: &Catalog, old: Option<&Input>, new: &Input) -> Vec<audit::Field
     if catalog.translations() {
         push(
             NAME_I18N,
-            old.and_then(Input::translations_json).unwrap_or(Json::Null),
-            new.translations_json().unwrap_or(Json::Null),
+            old.and_then(|o| o.translations.clone())
+                .unwrap_or(Json::Null),
+            new.translations.clone().unwrap_or(Json::Null),
         );
     }
     for (index, field) in catalog.fields().iter().enumerate() {
@@ -1399,7 +1391,7 @@ async fn insert_in(
     }
     if catalog.translations() {
         columns.push(NAME_I18N);
-        values.push(input.translations_json().into());
+        values.push(input.translations.clone().into());
     }
     for (field, value) in catalog.fields().iter().zip(&input.values) {
         columns.push(field.column());
@@ -1459,7 +1451,7 @@ async fn update_in(
         stmt.value(col(IS_ACTIVE), active);
     }
     if catalog.translations() {
-        stmt.value(col(NAME_I18N), input.translations_json());
+        stmt.value(col(NAME_I18N), input.translations.clone());
     }
     for (field, value) in catalog.fields().iter().zip(&input.values) {
         stmt.value(col(field.column()), sql_value(value));
@@ -1781,11 +1773,9 @@ pub(crate) async fn export(
         if catalog.translations() {
             for (langid, _) in translation_languages() {
                 row.push(
-                    record
-                        .translations()
-                        .get(&langid)
-                        .cloned()
-                        .unwrap_or_default(),
+                    translation(record.translations(), &langid)
+                        .unwrap_or_default()
+                        .to_owned(),
                 );
             }
         }
@@ -2035,8 +2025,10 @@ pub(crate) async fn plan_import(
             for (field, value) in catalog.fields().iter().zip(&input.values) {
                 form.insert(field.column().to_owned(), value.to_form());
             }
-            for (langid, text) in &input.translations {
-                form.insert(translation_input(langid), text.clone());
+            for (langid, _) in translation_languages() {
+                if let Some(text) = translation(input.translations.as_ref(), &langid) {
+                    form.insert(translation_input(&langid), text.to_owned());
+                }
             }
         }
         if catalog.has_code() {
