@@ -259,10 +259,14 @@ pub type PermissionRef = &'static dyn Permission;
 /// La decisión de conceder o denegar permisos al usuario anónimo también es responsabilidad de cada
 /// extensión.
 ///
-/// Sirve para mostrar u ocultar lo que no se puede usar. Una ruta se protege con el acceso que se
-/// indica al montarla ([`Access`]), y un enlace a ella se oculta solo si se declara con
-/// [`Endpoint`](crate::web::Endpoint); para un permiso más concreto dentro del *handler* está
-/// [`require_permission()`].
+/// Sirve para mostrar u ocultar lo que no se puede usar. En un componente, o con la página ya
+/// creada, es más directo [`Contextual::has_permission()`].
+///
+/// Una ruta se protege con el acceso que se indica al montarla ([`Access`]), y un enlace a ella se
+/// oculta solo si se declara con [`Endpoint`](crate::web::Endpoint); para un permiso más concreto
+/// dentro del *handler* está [`require_permission()`].
+///
+/// [`Contextual::has_permission()`]: crate::core::component::Contextual::has_permission
 ///
 /// # Ejemplo
 ///

@@ -1,6 +1,6 @@
 use super::{AssetsOp, Context, ContextError};
 
-use crate::auth::CurrentUser;
+use crate::auth::{self, CurrentUser, PermissionRef};
 use crate::core::TypeInfo;
 use crate::core::component::{ChildOp, Component, MessageLevel, StatusMessage};
 use crate::core::theme::{CoreRegions, RegionRef, TemplateRef, ThemeRef, default_theme};
@@ -27,8 +27,9 @@ const ISO_DATETIME: &str = "%Y-%m-%dT%H:%M:%S%:z";
 ///
 /// - Establecer el **idioma** del documento ([`with_langid()`](Self::with_langid)).
 /// - Almacenar la **petición HTTP** de origen ([`with_request()`](Self::with_request)).
-/// - Conocer la **identidad del usuario actual** ([`current_user()`](Self::current_user)) y la
-///   **zona horaria efectiva** del documento ([`timezone()`](Self::timezone)).
+/// - Conocer la **identidad del usuario actual** ([`current_user()`](Self::current_user)), si tiene
+///   un **permiso** ([`has_permission()`](Self::has_permission)) y la **zona horaria efectiva** del
+///   documento ([`timezone()`](Self::timezone)).
 /// - Seleccionar el **tema** y la **plantilla** de renderizado.
 /// - Definir el **título**, la **descripción** y los **metadatos** del documento.
 /// - Administrar **recursos** del documento como el icono [`Favicon`], las hojas de estilo
@@ -291,6 +292,36 @@ pub trait Contextual {
     /// ```
     fn current_user(&self) -> &CurrentUser {
         &self.context().current_user
+    }
+
+    /// Devuelve `true` si el usuario actual tiene el permiso indicado.
+    ///
+    /// Es [`has_permission()`](crate::auth::has_permission) con la petición del contexto, para
+    /// decidir qué se muestra en una página o en un componente. Sin petición asociada, devuelve
+    /// `false`.
+    ///
+    /// # Ejemplo
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// # #[derive(Clone, Copy, Debug)]
+    /// # enum GardenPermission { Water }
+    /// # impl Permission for GardenPermission {
+    /// #     fn key(&self) -> CowStr { "garden:water".into() }
+    /// # }
+    /// # fn f() -> Html {
+    /// Html::with(|cx| {
+    ///     html! {
+    ///         @if cx.has_permission(&GardenPermission::Water) {
+    ///             p { "The watering can is in the shed." }
+    ///         }
+    ///     }
+    /// })
+    /// # }
+    /// ```
+    fn has_permission(&self, perm: PermissionRef) -> bool {
+        self.request()
+            .is_some_and(|request| auth::has_permission(request, perm))
     }
 
     /// Devuelve la zona horaria efectiva para mostrar fechas y horas en el documento.

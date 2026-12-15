@@ -373,9 +373,7 @@ fn bundle_view_details(bundle: &permission_bundle::Model, reach: &BundleReach) -
             table::Row::new()
                 .with_cell(Lc::t("field-included-in", &LOCALES_USER))
                 .with_cell(Html::with(move |cx| {
-                    let link = cx.request().is_some_and(|request| {
-                        has_permission(request, &UserPermission::AdminRoles)
-                    });
+                    let link = cx.has_permission(&UserPermission::AdminRoles);
                     html! {
                         @for (i, (id, label)) in roles.iter().enumerate() {
                             @if i > 0 { ", " }

@@ -683,6 +683,11 @@ async fn bundles_require_the_permission_to_grant_permissions(client: &Client, ad
     for reply in denied {
         assert_eq!(reply.status, Status::FORBIDDEN);
     }
+    // The list of roles offers to manage the permissions of a role only to who may grant them.
+    let grants_link = format!(r#"href="{grants}""#);
+    let reply = client.get("/admin/user/roles", Some(&rui)).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(!reply.body.contains(&grants_link), "{}", reply.body);
 
     set_grants(
         client,
@@ -694,6 +699,8 @@ async fn bundles_require_the_permission_to_grant_permissions(client: &Client, ad
     .await;
     let reply = client.get("/admin/user/bundles", Some(&rui)).await;
     assert_eq!(reply.status, Status::OK);
+    let reply = client.get("/admin/user/roles", Some(&rui)).await;
+    assert!(reply.body.contains(&grants_link), "{}", reply.body);
 
     // The record of a bundle links to the roles that include it only for who may manage roles.
     let auditors = create_role(client, admin, "auditors").await;

@@ -1,5 +1,6 @@
-// Verifies how `UserName` renders when nobody can view the profile. Rendering the link needs a
-// request with a session or with `user:view_profiles` granted, so it is not covered here.
+// Verifies how `UserName` renders: a link to the profile for the user themselves, and plain text
+// when the profile cannot be seen. With `user:view_profiles` it needs the database, so it is not
+// covered here.
 
 use pagetop_user::prelude::*;
 
@@ -35,4 +36,19 @@ async fn props_are_applied() {
         .into_string();
 
     assert!(html.contains(r#"class="user-name author""#));
+}
+
+#[pagetop::test]
+async fn only_their_own_name_links_to_the_profile_without_the_permission() {
+    let request = web::test::TestRequest::get()
+        .uri("/")
+        .with_extension(CurrentUser::authenticated(42, "Ana"))
+        .to_http_request();
+    let mut cx = Context::new(request);
+
+    let own = UserName::of(42, "Ana").render(&mut cx).await.into_string();
+    assert!(own.starts_with("<a "), "{own}");
+    assert!(own.contains("/user/42"), "{own}");
+    let other = UserName::of(7, "Bea").render(&mut cx).await.into_string();
+    assert_eq!(other, r#"<span class="user-name">Bea</span>"#);
 }

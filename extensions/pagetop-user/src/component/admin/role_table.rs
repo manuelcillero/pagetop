@@ -196,9 +196,7 @@ async fn actions_cell(
         .lookup(cx)
         .unwrap_or_default();
 
-    let can_manage_permissions = cx
-        .request()
-        .is_some_and(|request| has_permission(request, &UserPermission::AdminPermissions));
+    let can_manage_permissions = cx.has_permission(&UserPermission::AdminPermissions);
 
     // Los botones se renderizan aquí, no dentro del `Html::with()` de abajo: necesitan pasar por su
     // propio ciclo de renderizado (`.render().await`) para que el tema activo los estilice igual

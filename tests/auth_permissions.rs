@@ -50,6 +50,14 @@ fn declare_content(registry: &mut PermissionRegistry) {
     registry.register(&Duplicate);
 }
 
+// Grants `test:write` to the requests with an `x-writer` header, as an authentication extension
+// would to some users.
+fn grant_to_writers(request: &HttpRequest, perm: PermissionRef, granted: &mut bool) {
+    if perm.key() == "test:write" && request.headers().contains_key("x-writer") {
+        *granted = true;
+    }
+}
+
 struct Ext;
 
 #[async_trait]
@@ -58,6 +66,7 @@ impl Extension for Ext {
         actions![
             action::auth::DeclarePermissions::new(declare_audit),
             action::auth::DeclarePermissions::new(declare_content).with_weight(-1),
+            action::auth::CheckPermission::new(grant_to_writers),
         ]
     }
 }
@@ -111,4 +120,23 @@ async fn declaring_a_permission_does_not_grant_it() {
     start().await;
     let request = web::test::TestRequest::get().uri("/").to_http_request();
     assert!(!has_permission(&request, &Perm::Read));
+}
+
+#[pagetop::test]
+async fn a_context_and_a_page_know_the_permissions_of_their_request() {
+    start().await;
+    let request = web::test::TestRequest::get().uri("/").to_http_request();
+    let writer = web::test::TestRequest::get()
+        .uri("/")
+        .header("x-writer", "1")
+        .to_http_request();
+
+    let cx = Context::new(writer.clone());
+    assert!(cx.has_permission(&Perm::Write));
+    assert!(!cx.has_permission(&Perm::Read));
+    assert!(Page::new(writer).has_permission(&Perm::Write));
+    assert!(!Context::new(request).has_permission(&Perm::Write));
+
+    // Without a request there is nobody to grant it to.
+    assert!(!Context::default().has_permission(&Perm::Write));
 }

@@ -1,4 +1,4 @@
-use crate::auth::{PermissionRef, PermissionRegistry, has_permission};
+use crate::auth::{PermissionRef, PermissionRegistry};
 use crate::base::action::admin::{DeclareAdminPages, DeclareAdminSections};
 use crate::base::component::{Icon, icon};
 use crate::core::component::{Context, Contextual};
@@ -181,8 +181,7 @@ impl AdminPage {
     /// Sirve para decidir qué se muestra; las rutas de la página ya exigen su permiso (ver el
     /// [módulo](crate::admin)).
     pub fn is_accessible(&self, cx: &Context) -> bool {
-        cx.request()
-            .is_some_and(|request| has_permission(request, self.permission))
+        cx.has_permission(self.permission)
     }
 }
 

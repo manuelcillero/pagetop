@@ -2,7 +2,6 @@
 
 use pagetop::prelude::*;
 
-use crate::Account;
 use crate::permission::UserPermission;
 use crate::profile_path;
 
@@ -54,12 +53,8 @@ impl Component for UserName {
 
     async fn prepare(&self, cx: &mut Context) -> Result<Markup, ComponentError> {
         let user_id = self.user_id();
-        let can_view = cx.request().is_some_and(|request| {
-            request
-                .extension::<Account>()
-                .is_some_and(|a| a.id() == user_id)
-                || has_permission(request, &UserPermission::ViewProfiles)
-        });
+        let can_view = cx.current_user().id() == Some(user_id)
+            || cx.has_permission(&UserPermission::ViewProfiles);
 
         Ok(if can_view {
             let href = cx.route(profile_path(user_id));

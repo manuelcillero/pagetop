@@ -433,9 +433,7 @@ async fn list_view(
     params: &ListParams,
 ) -> Result<ListView, CatalogError> {
     let page = service::list(catalog, params).await?;
-    let can_manage = cx
-        .request()
-        .is_some_and(|r| has_permission(r, catalog.manage_permission()));
+    let can_manage = cx.has_permission(catalog.manage_permission());
     let listed: Vec<&Field> = catalog.fields().iter().filter(|f| f.in_list()).collect();
     let ids = |field: &Field| {
         let records = page.items.iter();
