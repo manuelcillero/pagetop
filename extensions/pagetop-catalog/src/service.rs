@@ -1799,6 +1799,82 @@ async fn delete(
     Ok(())
 }
 
+// Recoloca los nombres de los registros según el idioma predeterminado, como al guardar un cambio:
+// los que tienen texto en ese idioma pasan a guardarlo en `name`. Devuelve cuántos. No cambia el
+// texto de ningún idioma, así que no va al historial ni cambia la fecha; sí la versión, para que
+// un formulario o un CSV preparados con el idioma anterior, que se leerían con la forma del nuevo,
+// den un conflicto. Una tabla que aún no existe se salta: su migración la crea en el idioma actual.
+//
+// Dos registros distintos en el idioma anterior pueden tener el mismo texto en el nuevo. Si
+// recolocar uno repetiría así un conjunto de `with_unique()`, ése se queda como está, con un aviso,
+// sin deshacer los demás; su formulario lo señala como repetido hasta que se cambie.
+pub(crate) async fn relocate_names(catalog: &Catalog) -> Result<usize, DbErr> {
+    if !catalog.translations()
+        || !pagetop_seaorm::migration::SchemaManager::new(dbconn())
+            .has_table(catalog.table())
+            .await?
+    {
+        return Ok(0);
+    }
+    let mut select = select_record(catalog);
+    select
+        .from(col(catalog.table()))
+        .and_where(query::Expr::col(col(NAME_LANG)).ne(default_lang()))
+        // El más antiguo primero: de dos que se repetirían, se recoloca ése.
+        .order_by(col(ID), query::Order::Asc);
+    // Casi siempre no hay ninguno: se comprueba antes de abrir una transacción que escribe.
+    if !read_records(catalog, &select)
+        .await?
+        .iter()
+        .any(|record| relocated(record).is_some())
+    {
+        return Ok(0);
+    }
+    let txn = begin_write().await?;
+    let backend = txn.get_database_backend();
+    select.lock(query::LockType::Update);
+    let mut count = 0;
+    for row in txn.query_all(backend.build(&select)).await? {
+        let record = read_record(catalog, &row)?;
+        let Some((name, name_lang, translations)) = relocated(&record) else {
+            continue;
+        };
+        let mut stmt = query::Query::update();
+        stmt.table(col(catalog.table()))
+            .value(col(NAME), name.as_str())
+            .value(col(NAME_LANG), name_lang)
+            .value(col(NAME_I18N), translations)
+            .value(col(ROW_VERSION), query::Expr::col(col(ROW_VERSION)).add(1))
+            .and_where(query::Expr::col(col(ID)).eq(record.id()));
+        // En un *savepoint*: en PostgreSQL, un error deja inservible el resto de la transacción.
+        let step = txn.begin().await?;
+        match step.execute(backend.build(&stmt)).await {
+            Ok(_) => {
+                step.commit().await?;
+                count += 1;
+            }
+            Err(err) if err.is_unique_violation() => {
+                step.rollback().await?;
+                trace::warn!(
+                    "Cannot move the name \"{}\" of the catalog \"{}\" to the default language: \
+                     as \"{name}\", it would repeat another record",
+                    record.name(),
+                    catalog.name()
+                );
+            }
+            Err(err) => return Err(err),
+        }
+    }
+    txn.commit().await?;
+    Ok(count)
+}
+
+// Las columnas del nombre de `record` recolocadas según el idioma predeterminado, si cambian.
+fn relocated(record: &Record) -> Option<(String, String, Option<Json>)> {
+    let columns = Input::from_record(record).name_columns();
+    (record.name_lang() != Some(columns.1.as_str())).then_some(columns)
+}
+
 // **< CSV >****************************************************************************************
 
 // Prefijo de las columnas del CSV con las traducciones del nombre (`name_i18n:es-ES`).

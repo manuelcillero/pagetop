@@ -283,11 +283,26 @@ impl Extension for Catalogs {
             trace::warn!("{warning}");
         }
         let errors = &declare::REGISTRY.errors;
-        if errors.is_empty() {
-            Ok(())
-        } else {
-            Err(errors.join("; ").into())
+        if !errors.is_empty() {
+            return Err(errors.join("; ").into());
         }
+        // Tras cambiar el idioma predeterminado, los nombres pasan a él. Si no se puede (una base
+        // de datos de sólo lectura), los registros siguen siendo válidos, y se intenta de nuevo en
+        // el siguiente arranque.
+        for catalog in catalogs() {
+            match service::relocate_names(catalog).await {
+                Ok(0) => {}
+                Ok(count) => trace::info!(
+                    "Moved {count} names of the catalog \"{}\" to the default language",
+                    catalog.name()
+                ),
+                Err(err) => trace::warn!(
+                    "Cannot move the names of the catalog \"{}\" to the default language: {err}",
+                    catalog.name()
+                ),
+            }
+        }
+        Ok(())
     }
 
     fn configure_router(&self, routes: Routes) -> Routes {

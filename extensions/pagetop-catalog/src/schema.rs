@@ -60,15 +60,22 @@
 //! |-------------|-------------|-----------------------------|
 //! | Refrigerado | `"es-ES"`   | `{"en-US": "Refrigerated"}` |
 //!
-//! Si el idioma predeterminado pasa a ser `"en-US"`, la fila no cambia, pero el formulario ya
-//! muestra «Refrigerated» como nombre y «Refrigerado» como traducción al español. Al guardar un
-//! cambio del registro, los textos se recolocan según el idioma predeterminado:
+//! Si el idioma predeterminado pasa a ser `"en-US"`, la extensión recoloca los textos al arrancar
+//! la aplicación, sin anotarlo en el historial, porque el texto de cada idioma no cambia:
 //!
 //! | `name`       | `name_lang` | `name_i18n`                |
 //! |--------------|-------------|----------------------------|
 //! | Refrigerated | `"en-US"`   | `{"es-ES": "Refrigerado"}` |
 //!
-//! Un registro sin texto en el idioma predeterminado sigue en el suyo hasta que lo tenga.
+//! Así el listado ordena y busca por el nombre en el idioma predeterminado. Un registro sin texto
+//! en ese idioma sigue en el suyo, y el formulario deja «Nombre» vacío, con una ayuda, hasta que lo
+//! tenga; al guardarlo con él, se recoloca.
+//!
+//! Dos nombres distintos en un idioma pueden traducirse igual en otro («Diminuto» y «Minúsculo»,
+//! los dos «Tiny»). Si recolocar un registro repetiría así un conjunto de
+//! [`Catalog::with_unique()`](crate::Catalog::with_unique), ése sigue en su idioma (de dos que se
+//! recolocan a la vez, el más reciente), con un aviso en las trazas, y su formulario lo señala como
+//! repetido hasta que se cambie.
 //!
 //! Quien lee la tabla con su propia entidad muestra el nombre con
 //! [`localized()`](crate::localized), que no necesita `name_lang`. Los datos iniciales de una

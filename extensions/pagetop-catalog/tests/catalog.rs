@@ -676,6 +676,7 @@ async fn catalog_administration() {
     a_failing_auditor_undoes_every_write(&client).await;
     a_name_in_another_language_is_kept(&client).await;
     a_record_without_code_is_found_by_its_name(&client).await;
+    names_move_to_the_default_language_on_start(&client).await;
 }
 
 async fn permissions_are_derived_from_the_catalog(client: &Client) {
@@ -1727,6 +1728,20 @@ async fn scalar(sql: &str) -> i64 {
     .expect("value")
 }
 
+// A single text of a query.
+async fn text(sql: &str) -> String {
+    let db = dbconn();
+    db.query_one(sea_orm::Statement::from_string(
+        db.get_database_backend(),
+        sql,
+    ))
+    .await
+    .expect("query")
+    .expect("row")
+    .try_get_by_index::<String>(0)
+    .expect("value")
+}
+
 // The version of the record in its edit form.
 async fn version_of(client: &Client, edit: &str) -> String {
     let page = client.get(edit, "manager").await;
@@ -2436,5 +2451,97 @@ async fn a_record_without_code_is_found_by_its_name(client: &Client) {
         preview.body.contains("0 to create, 2 to change"),
         "{}",
         preview.body
+    );
+}
+
+// Starting the application again moves to the default language the names of the records kept in
+// another one, as `a_name_in_another_language_is_kept` writes them, without recording a change:
+// the list then finds them by their English name. The one without it stays as it was. The version
+// changes, so that a form painted before, perhaps with the previous language, is refused.
+async fn names_move_to_the_default_language_on_start(client: &Client) {
+    let at = "'2026-01-01 00:00:00'";
+    let sage = r#"'{"en-US": "Sage"}'"#;
+    let sql = format!(
+        "INSERT INTO colors (code, name, name_lang, name_i18n, created_at, updated_at) VALUES
+         ('SLV', 'Salvia', 'es-ES', {sage}, {at}, {at}),
+         ('MLV', 'Malva', 'es-ES', NULL, {at}, {at})"
+    );
+    dbconn().execute_unprepared(&sql).await.unwrap();
+    let colors = "/admin/tests/colors";
+    let edit = format!("{colors}/{}/edit", id_of(client, colors, "SLV").await);
+    let painted = painted_fields(&client.get(&edit, "manager").await.body);
+    let list = client.get(&format!("{colors}?q=sage"), "viewer").await;
+    assert!(!list.body.contains(">Sage<"), "{}", list.body);
+
+    // "Minúsculo" has the same English name as "Diminuto", kept in Spanish in the same family by
+    // `a_record_without_code_is_found_by_its_name`: the newer one cannot move without repeating
+    // the family and the name, so it stays, without undoing the others ("Enorme").
+    let warm = id_of(client, "/admin/tests/families", "WARM").await;
+    let tiny = r#"'{"en-US": "Tiny"}'"#;
+    let huge = r#"'{"en-US": "Huge"}'"#;
+    let sql = format!(
+        "INSERT INTO sizes (name, name_lang, name_i18n, family_id, created_at, updated_at) VALUES
+         ('Minúsculo', 'es-ES', {tiny}, {warm}, {at}, {at}),
+         ('Enorme', 'es-ES', {huge}, {warm}, {at}, {at})"
+    );
+    dbconn().execute_unprepared(&sql).await.unwrap();
+    let size = |name: &str| format!("SELECT id FROM sizes WHERE name = '{name}'");
+    let sizes = [
+        scalar(&size("Diminuto")).await,
+        scalar(&size("Minúsculo")).await,
+        scalar(&size("Enorme")).await,
+    ];
+
+    let recorded = changes().len();
+    Application::prepare(&TestApp).await;
+    assert_eq!(
+        stored_name("SLV").await,
+        r#"Sage | en-US | {"es-ES":"Salvia"}"#
+    );
+    assert_eq!(stored_name("MLV").await, "Malva | es-ES | -");
+    assert_eq!(changes().len(), recorded);
+    let version = "SELECT row_version || ' | ' || updated_at FROM colors WHERE code = 'SLV'";
+    assert_eq!(text(version).await, "2 | 2026-01-01 00:00:00");
+    let list = client.get(&format!("{colors}?q=sage"), "viewer").await;
+    assert!(list.body.contains(">Sage<"), "{}", list.body);
+    let mut stored = Vec::new();
+    for id in sizes {
+        stored.push(
+            text(&format!(
+                "SELECT name || ' | ' || name_lang FROM sizes WHERE id = {id}"
+            ))
+            .await,
+        );
+    }
+    assert_eq!(
+        stored,
+        ["Tiny | en-US", "Minúsculo | es-ES", "Huge | en-US"]
+    );
+
+    let painted: Vec<(&str, &str)> = painted
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    let reply = client.post(&edit, &painted, "manager").await;
+    assert!(
+        reply.body.contains("Someone else has changed this record"),
+        "{}",
+        reply.body
+    );
+
+    // The form of the size left in Spanish tells why, until its English name changes.
+    let edit = format!("/admin/tests/sizes/{}/edit", sizes[1]);
+    let painted = painted_fields(&client.get(&edit, "manager").await.body);
+    let painted: Vec<(&str, &str)> = painted
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    let reply = client.post(&edit, &painted, "manager").await;
+    assert!(
+        reply
+            .body
+            .contains("Another record already has the same combination of Family and Name."),
+        "{}",
+        reply.body
     );
 }
