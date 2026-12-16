@@ -98,6 +98,9 @@ pub(crate) const UPDATED_AT: &str = "updated_at";
 pub(crate) const UPDATED_BY: &str = "updated_by";
 pub(crate) const ROW_VERSION: &str = "row_version";
 
+// Longitud máxima del idioma del nombre (`"es-ES"`): la que RFC 5646 (BCP 47) recomienda admitir.
+const NAME_LANG_MAX_LEN: u32 = 35;
+
 /// Columnas comunes que varían de un catálogo a otro. Ver [`catalog_table()`].
 #[derive(Clone, Copy, Debug)]
 pub struct CommonColumns {
@@ -144,9 +147,6 @@ pub fn catalog_table(
         .col(row_version());
     stmt
 }
-
-// Longitud máxima del idioma del nombre (`"es-ES"`): la que RFC 5646 recomienda admitir.
-const NAME_LANG_MAX_LEN: u32 = 35;
 
 /// Valores de las columnas `name`, `name_lang` y `name_i18n`, en ese orden, para los datos
 /// iniciales de un catálogo con traducciones.

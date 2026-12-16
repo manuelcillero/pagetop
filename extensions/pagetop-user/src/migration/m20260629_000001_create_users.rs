@@ -24,7 +24,8 @@ impl MigrationTrait for Migration {
                     .col(string(Users::PasswordHash))
                     // 0=Blocked, 1=Active, 2=Pending, 3=AwaitingApproval
                     .col(small_integer(Users::Status).default(1))
-                    .col(string_len_null(Users::Language, 16))
+                    // Idioma (`"es-ES"`), con la longitud que RFC 5646 (BCP 47) recomienda admitir.
+                    .col(string_len_null(Users::Language, 35))
                     .col(string_len_null(Users::Timezone, 64))
                     .col(string_len_null(Users::Theme, 64))
                     .col(string_len_null(Users::DisplayName, 128))
