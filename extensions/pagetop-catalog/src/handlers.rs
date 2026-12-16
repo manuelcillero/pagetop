@@ -15,10 +15,10 @@ use std::collections::HashMap;
 use crate::catalog::{Catalog, Field, FieldKind};
 use crate::declare::catalog as find_catalog;
 use crate::record::{FieldValue, Record};
-use crate::schema::{CODE, NAME, NAME_MAX_LEN, WEIGHT};
+use crate::schema::{CODE, NAME, NAME_LANG, NAME_MAX_LEN, WEIGHT};
 use crate::service::{
     self, Author, CatalogError, Input, ListParams, RowAction, SortField, StatusFilter,
-    column_label, translation_input, translation_languages,
+    column_label, default_lang, translation_input, translation_languages,
 };
 use crate::{LOCALES_CATALOG, config};
 
@@ -1004,6 +1004,10 @@ async fn form_page(
     if let FormMode::Edit { row_version, .. } | FormMode::Confirm { row_version, .. } = mode {
         form = form.with_child(form::Hidden::field("row_version", row_version.to_string()));
     }
+    // El idioma de «Nombre» (ver `language_changed()`).
+    if catalog.translations() && matches!(mode, FormMode::Create | FormMode::Edit { .. }) {
+        form = form.with_child(form::Hidden::field(NAME_LANG, default_lang()));
+    }
     let control = mode
         .action()
         .and_then(|action| confirmation_control(catalog, action, values, err.as_ref()));
@@ -1086,6 +1090,11 @@ pub(crate) async fn new_post(
     form: Values,
 ) -> Result<Response, ErrorPage> {
     require_permission(&request, catalog.manage_permission())?;
+    if language_changed(catalog, &form) {
+        let err = Some(CatalogError::LanguageChanged);
+        let input = Input::empty(catalog);
+        return form_page(catalog, request, FormMode::Create, &input, &form, err).await;
+    }
     let (input, errors) = Input::parse(catalog, &form, None, &Context::admin(request.clone()));
     match create(catalog, &request, &form, &input, errors).await {
         Ok(author) => {
@@ -1157,6 +1166,16 @@ pub(crate) async fn edit_post(
         Err(CatalogError::NotFound) => return Err(ErrorPage::NotFound(request)),
         Err(err) => return Err(internal_error(&request, err)),
     };
+    // Como con otra versión, se muestra el registro como está.
+    if language_changed(catalog, &form) {
+        let mode = FormMode::Edit {
+            id,
+            row_version: current.row_version(),
+        };
+        let input = Input::from_record(&current);
+        let err = Some(CatalogError::LanguageChanged);
+        return form_page(catalog, request, mode, &input, &form, err).await;
+    }
     let cx = Context::admin(request.clone());
     let (input, errors) = Input::parse(catalog, &form, Some(&current), &cx);
     match update(catalog, &request, id, row_version, &form, &input, errors).await {
@@ -1184,6 +1203,17 @@ pub(crate) async fn edit_post(
             form_page(catalog, request, mode, &input, &form, Some(err)).await
         }
     }
+}
+
+// Si el formulario se pintó con otro idioma predeterminado (cambiado al reiniciar), su «Nombre»
+// está en aquél: leído con la forma del actual, ese texto se guardaría como el de éste, lo que
+// trajera en la casilla de éste se perdería y, si el anterior sigue en la aplicación, se quedaría
+// sin texto. Sin el campo (un envío que no sale del formulario), se lee con la forma del actual.
+fn language_changed(catalog: &Catalog, form: &Values) -> bool {
+    catalog.translations()
+        && form
+            .get(NAME_LANG)
+            .is_some_and(|lang| *lang != default_lang())
 }
 
 // Versión del registro que se mostró en el formulario, o 0, que no es la de ninguno, si no llega.

@@ -82,6 +82,7 @@ error-not-a-decimal = { $field } must be a number.
 error-invalid-characters = { $field } has characters that cannot be stored.
 error-conflict = Someone else has changed this record since you opened it. These are the current values; make your changes again.
 error-conflict-review = Someone else has changed this record since you opened it. Review its current values before continuing.
+error-language-changed = The default language has changed since you opened the form, so nothing has been saved. Make your changes again.
 error-unchanged = No value has changed: there is nothing to save.
 error-already-active = The record is already active.
 error-already-inactive = The record is already inactive.

@@ -34,6 +34,9 @@ pub(crate) enum CatalogError {
     Duplicate(Vec<Lc>),
     #[error("record changed by someone else since it was read")]
     Conflict,
+    // El formulario se pintó con otro idioma predeterminado, así que tiene otra forma.
+    #[error("form painted with another default language")]
+    LanguageChanged,
     #[error("transaction aborted by a lock conflict with another one")]
     LockConflict,
     #[error("record in use")]
@@ -71,6 +74,7 @@ impl CatalogError {
                 messages.clone()
             }
             Self::Conflict => t("error-conflict"),
+            Self::LanguageChanged => t("error-language-changed"),
             Self::LockConflict => t("error-lock-conflict"),
             Self::Unchanged(message) => vec![message.clone()],
             // El motivo lo muestra el propio control.

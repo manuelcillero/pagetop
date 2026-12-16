@@ -82,6 +82,7 @@ error-not-a-decimal = { $field } debe ser un número.
 error-invalid-characters = { $field } tiene caracteres que no se pueden guardar.
 error-conflict = Otra persona ha cambiado este registro desde que lo abrió. Estos son los valores actuales; vuelva a hacer sus cambios.
 error-conflict-review = Otra persona ha cambiado este registro desde que lo abrió. Revise sus valores actuales antes de continuar.
+error-language-changed = El idioma predeterminado ha cambiado desde que abrió el formulario, así que no se ha guardado nada. Vuelva a hacer sus cambios.
 error-unchanged = No ha cambiado ningún valor: no hay nada que guardar.
 error-already-active = El registro ya está activo.
 error-already-inactive = El registro ya está inactivo.

@@ -677,6 +677,7 @@ async fn catalog_administration() {
     a_name_in_another_language_is_kept(&client).await;
     a_record_without_code_is_found_by_its_name(&client).await;
     names_move_to_the_default_language_on_start(&client).await;
+    a_form_painted_with_another_default_language_is_refused(&client).await;
 }
 
 async fn permissions_are_derived_from_the_catalog(client: &Client) {
@@ -2544,4 +2545,45 @@ async fn names_move_to_the_default_language_on_start(client: &Client) {
         "{}",
         reply.body
     );
+}
+
+// A form painted while the default language was another one (simulated in Spanish, as above) has
+// its name in that language and a box for the English translation. It is refused, instead of
+// storing the Spanish name as the English one and dropping the English box. MLV did not move on
+// start, as it has no English name, so its version does not tell.
+async fn a_form_painted_with_another_default_language_is_refused(client: &Client) {
+    let refused = "The default language has changed since you opened the form";
+    let colors = "/admin/tests/colors";
+    let edit = format!("{colors}/{}/edit", id_of(client, colors, "MLV").await);
+    let painted = painted_fields(&client.get(&edit, "manager").await.body);
+    assert!(
+        painted.contains(&("name_lang".to_owned(), "en-US".to_owned())),
+        "{painted:?}"
+    );
+    let spanish = [
+        ("name_lang", "es-ES"),
+        ("name", "Malva"),
+        ("i18n-en-us", "Mauve"),
+        ("i18n-es-es", ""),
+    ];
+    let reply = post_painted(client, &edit, &spanish).await;
+    assert!(reply.body.contains(refused), "{}", reply.body);
+    assert_eq!(stored_name("MLV").await, "Malva | es-ES | -");
+
+    // A new record has no version at all.
+    let painted = client.get(&format!("{colors}/new"), "manager").await.body;
+    assert!(
+        painted.contains(r#"<input type="hidden" name="name_lang" value="en-US">"#),
+        "{painted}"
+    );
+    let new = [
+        ("name_lang", "es-ES"),
+        ("code", "MVC"),
+        ("name", "Malva clara"),
+        ("i18n-en-us", "Light mauve"),
+    ];
+    let reply = client.post(&format!("{colors}/new"), &new, "manager").await;
+    assert!(reply.body.contains(refused), "{}", reply.body);
+    let created = "SELECT COUNT(*) FROM colors WHERE code = 'MVC'";
+    assert_eq!(scalar(created).await, 0);
 }

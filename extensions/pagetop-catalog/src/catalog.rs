@@ -342,6 +342,9 @@ impl Catalog {
     /// | Refrigerado, traducido «Refrigerated» | Refrigerated         | Refrigerado             |
     /// | Ocre, sin traducción al inglés        | vacío, con una ayuda | Ocre, ahora obligatorio |
     ///
+    /// Un formulario abierto antes del cambio no guarda nada: se vuelve a mostrar con la forma del
+    /// nuevo idioma, con un aviso.
+    ///
     /// Un cambio es el del texto de algún idioma, no dónde se guarda cada uno (ver
     /// [`schema`](crate::schema)): guardar sin tocar nada no escribe nada, y el historial anota
     /// cada idioma por separado.
