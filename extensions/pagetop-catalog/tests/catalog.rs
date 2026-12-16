@@ -3,12 +3,12 @@
 //
 // Four catalogs: `families`, the simplest; `colors`, with translations, a validator and two
 // references to the families, `family_id`, with a foreign key, and `spare_id`; `sizes`, without
-// code and identified by their family and name; and `units`, a tree within each family with
-// multiple choices, a date, a group of fields and a `keeper_id` that references a table that is not
-// a catalog. Permissions come from the `x-role` header: `manager` has every permission, `viewer`
-// only the `view_*` ones, and without it nothing is granted. An auditor keeps the changes in memory
-// and offers the history, and a guard refuses to deactivate or delete the color whose id is in
-// `LOCKED_ID`.
+// code, with translations and identified by their family and name; and `units`, a tree within
+// each family with multiple choices, a date, a group of fields and a `keeper_id` that references a
+// table that is not a catalog. Permissions come from the `x-role` header: `manager` has every
+// permission, `viewer` only the `view_*` ones, and without it nothing is granted. An auditor keeps
+// the changes in memory and offers the history, and a guard refuses to deactivate or delete the
+// color whose id is in `LOCKED_ID`.
 //
 // Every scenario shares the same database, so they run one after another in a single test.
 
@@ -111,7 +111,7 @@ mod sizes_migration {
             async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
                 let columns = CommonColumns {
                     code_max_len: None,
-                    translations: false,
+                    translations: true,
                 };
                 manager
                     .create_table(
@@ -308,6 +308,7 @@ fn declare_catalogs(bag: &mut CatalogBag) {
     bag.add(
         Catalog::new("sizes", "tests", Lc::n("Sizes"))
             .without_code()
+            .with_translations(true)
             .with_unique(&["family_id", "name"])
             .with_qualifier("family_id", |name, family| format!("{name} ({family})"))
             .with_field(
@@ -673,6 +674,8 @@ async fn catalog_administration() {
     a_hierarchy_refuses_cycles_and_other_scopes(&client).await;
     random_changes_keep_the_tree_valid(&client).await;
     a_failing_auditor_undoes_every_write(&client).await;
+    a_name_in_another_language_is_kept(&client).await;
+    a_record_without_code_is_found_by_its_name(&client).await;
 }
 
 async fn permissions_are_derived_from_the_catalog(client: &Client) {
@@ -742,7 +745,8 @@ async fn a_record_is_created_with_its_fields(client: &Client) {
     assert!(reply.location().ends_with("/admin/tests/colors/new"));
     assert!(
         changes().contains(
-            &"colors create RED code,name,weight,name_i18n,hex,is_dark,shade,finish,family_id"
+            &"colors create RED code,name:en-US,name:es-ES,weight,\
+              hex,is_dark,shade,finish,family_id"
                 .to_owned()
         )
     );
@@ -914,7 +918,7 @@ async fn an_edit_is_recorded_and_stale_edits_are_refused(client: &Client) {
         .await;
     assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
     // The code does not change; only the name is recorded as changed.
-    assert!(changes().contains(&"colors update BLUE name".to_owned()));
+    assert!(changes().contains(&"colors update BLUE name:en-US".to_owned()));
     let list = client.get("/admin/tests/colors?q=sea", "manager").await;
     assert!(list.body.contains("BLUE") && !list.body.contains("CHANGED"));
 
@@ -1251,7 +1255,7 @@ async fn a_csv_is_exported_and_imported(client: &Client) {
     assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
     let recorded = changes()[before..].to_vec();
     assert!(
-        recorded.contains(&"colors import RED name".to_owned()),
+        recorded.contains(&"colors import RED name:en-US".to_owned()),
         "{recorded:?}"
     );
     assert!(
@@ -1311,7 +1315,9 @@ async fn a_catalog_without_code_works_by_its_unique_columns(client: &Client) {
     assert!(!form.body.contains(r#"name="code""#));
     let reply = post("Small", "10,5").await;
     assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
-    assert!(changes().contains(&"sizes create Small name,weight,family_id,inches".to_owned()));
+    assert!(
+        changes().contains(&"sizes create Small name:en-US,weight,family_id,inches".to_owned())
+    );
 
     // The combination of family and name cannot repeat.
     let reply = post("Small", "11").await;
@@ -2174,4 +2180,261 @@ async fn a_failing_auditor_undoes_every_write(client: &Client) {
         .get(&format!("{families}?status=all&q=LOST"), "manager")
         .await;
     assert!(lost.body.contains("There are no records."), "{}", lost.body);
+}
+
+// The name columns of the color `code`: the name, its language and the other languages.
+async fn stored_name(code: &str) -> String {
+    let db = dbconn();
+    let sql = format!(
+        "SELECT name || ' | ' || name_lang || ' | ' || COALESCE(name_i18n, '-') \
+         FROM colors WHERE code = '{code}'"
+    );
+    db.query_one(sea_orm::Statement::from_string(
+        db.get_database_backend(),
+        sql,
+    ))
+    .await
+    .expect("query")
+    .expect("row")
+    .try_get_by_index::<String>(0)
+    .expect("value")
+}
+
+// Sends the edit form `edit` as painted, with the values `changed` instead.
+async fn post_painted(client: &Client, edit: &str, changed: &[(&str, &str)]) -> Reply {
+    let mut fields = painted_fields(&client.get(edit, "manager").await.body);
+    for (name, value) in changed {
+        match fields.iter_mut().find(|(n, _)| n == name) {
+            Some(field) => field.1 = (*value).to_owned(),
+            None => fields.push(((*name).to_owned(), (*value).to_owned())),
+        }
+    }
+    let fields: Vec<(&str, &str)> = fields
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    client.post(edit, &fields, "manager").await
+}
+
+// Whether the field `name` of the form in `body` is marked as required.
+fn required(body: &str, name: &str) -> bool {
+    body.split("<input")
+        .find(|input| input.contains(&format!(r#" name="{name}""#)))
+        .and_then(|input| input.split('>').next())
+        .unwrap_or_else(|| panic!("no field {name} in {body}"))
+        .contains(" required")
+}
+
+// Records written while the default language was another one, simulated in Spanish because the
+// tests use English: TEAL has its English name among the translations, and a French one that the
+// form does not show; OCHRE and UMBER have no English name at all.
+async fn a_name_in_another_language_is_kept(client: &Client) {
+    let at = "'2026-01-01 00:00:00'";
+    let teal = r#"'{"en-US": "Teal", "fr-FR": "Sarcelle"}'"#;
+    let sql = format!(
+        "INSERT INTO colors (code, name, name_lang, name_i18n, created_at, updated_at) VALUES
+         ('TEAL', 'Verde azulado', 'es-ES', {teal}, {at}, {at}),
+         ('OCHRE', 'Ocre', 'es-ES', NULL, {at}, {at}),
+         ('UMBER', 'Sombra', 'es-ES', NULL, {at}, {at})"
+    );
+    dbconn().execute_unprepared(&sql).await.unwrap();
+    let colors = "/admin/tests/colors";
+    let teal = format!("{colors}/{}/edit", id_of(client, colors, "TEAL").await);
+    let ochre = format!("{colors}/{}/edit", id_of(client, colors, "OCHRE").await);
+
+    // Readers see the name in their language or, without it, the one it has.
+    let list = client.get(&format!("{colors}?q=TEAL"), "viewer").await;
+    assert!(list.body.contains(">Teal<"), "{}", list.body);
+    let list = client
+        .get(&format!("{colors}?q=TEAL&lang=es-ES"), "viewer")
+        .await;
+    assert!(list.body.contains(">Verde azulado<"), "{}", list.body);
+    let list = client.get(&format!("{colors}?q=OCHRE"), "viewer").await;
+    assert!(list.body.contains(">Ocre<"), "{}", list.body);
+
+    // The form shows TEAL as if it had been created in English, and saving it untouched changes
+    // nothing, not even where each text is kept.
+    let form = client.get(&teal, "manager").await;
+    let fields = painted_fields(&form.body);
+    assert!(
+        fields.contains(&("name".into(), "Teal".into())),
+        "{fields:?}"
+    );
+    assert!(fields.contains(&("i18n-es-es".into(), "Verde azulado".into())));
+    assert!(required(&form.body, "name") && !required(&form.body, "i18n-es-es"));
+    a_form_sent_as_painted_changes_nothing(client, colors, "TEAL").await;
+    assert!(
+        stored_name("TEAL")
+            .await
+            .starts_with("Verde azulado | es-ES | ")
+    );
+
+    // A real change moves the texts to the default language without recording it, and keeps the
+    // language that the form does not show.
+    let reply = post_painted(client, &teal, &[("weight", "7")]).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(changes().last().unwrap(), "colors update TEAL weight");
+    assert_eq!(
+        stored_name("TEAL").await,
+        r#"Teal | en-US | {"es-ES":"Verde azulado","fr-FR":"Sarcelle"}"#
+    );
+
+    // OCHRE has no English name: the form leaves it empty and says which one is shown meanwhile,
+    // and the Spanish one, in which it is kept, becomes required.
+    let form = client.get(&ochre, "manager").await;
+    let fields = painted_fields(&form.body);
+    assert!(
+        fields.contains(&("name".into(), String::new())),
+        "{fields:?}"
+    );
+    assert!(fields.contains(&("i18n-es-es".into(), "Ocre".into())));
+    assert!(!required(&form.body, "name") && required(&form.body, "i18n-es-es"));
+    assert!(
+        form.body
+            .contains("It has no name in the default language yet; meanwhile &quot;Ocre&quot;"),
+        "{}",
+        form.body
+    );
+    a_form_sent_as_painted_changes_nothing(client, colors, "OCHRE").await;
+    let reply = post_painted(client, &ochre, &[("i18n-es-es", "")]).await;
+    assert!(
+        reply.body.contains("Spanish (Spain) is required."),
+        "{}",
+        reply.body
+    );
+
+    // Without an English name, it is still kept in Spanish.
+    let reply = post_painted(client, &ochre, &[("weight", "8")]).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(changes().last().unwrap(), "colors update OCHRE weight");
+    assert_eq!(stored_name("OCHRE").await, "Ocre | es-ES | -");
+
+    // The CSV has the shape of the form, and importing it again changes nothing.
+    let export = client
+        .get(&format!("{colors}/export.csv?q=OCHRE"), "viewer")
+        .await;
+    let line = export.body.lines().nth(1).unwrap_or_default().to_owned();
+    assert!(
+        line.starts_with("OCHRE,,8,") && line.ends_with(",Ocre"),
+        "{line}"
+    );
+    let csv = "code,name,name_i18n:es-ES\nOCHRE,,Ocre\nTEAL,Teal,Verde azulado";
+    let preview = client.upload(&format!("{colors}/import"), csv).await;
+    assert!(
+        preview.body.contains("0 to create, 0 to change"),
+        "{}",
+        preview.body
+    );
+
+    // The Spanish name is required only while there is no English one.
+    let csv = "code,name,name_i18n:es-ES\nUMBER,Umber,";
+    let preview = client.upload(&format!("{colors}/import"), csv).await;
+    assert!(
+        preview.body.contains("0 to create, 1 to change"),
+        "{}",
+        preview.body
+    );
+    let reply = client
+        .confirm(&format!("{colors}/import/confirm"), csv)
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(stored_name("UMBER").await, "Umber | en-US | -");
+
+    // Once it has an English name, it is kept in English, and the history says only what changed.
+    let reply = post_painted(client, &ochre, &[("name", "Ochre")]).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(changes().last().unwrap(), "colors update OCHRE name:en-US");
+    assert_eq!(
+        stored_name("OCHRE").await,
+        r#"Ochre | en-US | {"es-ES":"Ocre"}"#
+    );
+    let history = format!("{colors}/{}/history", id_of(client, colors, "OCHRE").await);
+    let reply = client.get(&history, "viewer").await;
+    assert!(reply.body.contains("Name: - -&gt; Ochre"), "{}", reply.body);
+
+    // The other languages are named in the history.
+    let red = format!("{colors}/{}/history", id_of(client, colors, "RED").await);
+    let reply = client.get(&red, "viewer").await;
+    assert!(
+        reply
+            .body
+            .contains("Translation: Spanish (Spain): - -&gt; Rojo"),
+        "{}",
+        reply.body
+    );
+    let reply = client.get(&format!("{red}?lang=es-ES"), "viewer").await;
+    assert!(
+        reply
+            .body
+            .contains("Traducción: Español (España): - -&gt; Rojo"),
+        "{}",
+        reply.body
+    );
+
+    // A translation that is not valid comes back as written.
+    let long = "x".repeat(256);
+    let reply = post_painted(client, &teal, &[("i18n-es-es", &long)]).await;
+    assert!(
+        reply
+            .body
+            .contains("Spanish (Spain) can have at most 255 characters."),
+        "{}",
+        reply.body
+    );
+    assert!(painted_fields(&reply.body).contains(&("i18n-es-es".into(), long)));
+}
+
+// Sizes kept in Spanish, as in `a_name_in_another_language_is_kept`, in a catalog without code: the
+// CSV finds them by their English name, and the units refer to them by it or, without it, by the
+// one they have.
+async fn a_record_without_code_is_found_by_its_name(client: &Client) {
+    let warm = id_of(client, "/admin/tests/families", "WARM").await;
+    let at = "'2026-01-01 00:00:00'";
+    let tiny = r#"'{"en-US": "Tiny"}'"#;
+    let sql = format!(
+        "INSERT INTO sizes (name, name_lang, name_i18n, family_id, created_at, updated_at) VALUES
+         ('Diminuto', 'es-ES', {tiny}, {warm}, {at}, {at}),
+         ('Mediano', 'es-ES', NULL, {warm}, {at}, {at})"
+    );
+    dbconn().execute_unprepared(&sql).await.unwrap();
+    let sizes = "/admin/tests/sizes";
+
+    // The CSV names each size as the form does, and importing it again changes nothing.
+    let export = client.get(&format!("{sizes}/export.csv"), "manager").await;
+    let line = export.body.lines().find(|l| l.starts_with("Tiny,"));
+    assert!(
+        line.is_some_and(|l| l.starts_with("Tiny,0,true,WARM,") && l.ends_with(",Diminuto")),
+        "{}",
+        export.body
+    );
+    let preview = client
+        .upload(&format!("{sizes}/import"), "name,family_id\nTiny,WARM\n")
+        .await;
+    assert!(
+        preview.body.contains("0 to create, 0 to change"),
+        "{}",
+        preview.body
+    );
+
+    // A size without an English name cannot be found by it: an empty name is a new size.
+    let preview = client
+        .upload(
+            &format!("{sizes}/import"),
+            "name,family_id,inches\n,WARM,3\n",
+        )
+        .await;
+    assert!(
+        preview.body.contains("Name is required."),
+        "{}",
+        preview.body
+    );
+
+    // The units refer to the sizes by the same name, or by the stored one meanwhile.
+    let csv = "code,name,size_id\nK1,Kept,Tiny\nK2,Kept,Mediano\n";
+    let preview = client.upload("/admin/tests/units/import", csv).await;
+    assert!(
+        preview.body.contains("0 to create, 2 to change"),
+        "{}",
+        preview.body
+    );
 }

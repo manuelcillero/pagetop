@@ -57,7 +57,9 @@ panel en la que aparece, el título y sus columnas propias (`Field`). La extensi
   pasan a hacerse desde una página que lo muestra.
 - **Permisos**: uno para consultar el catálogo y otro para gestionarlo, declarados en el catálogo
   de permisos de PageTop (`<prefijo>:view_<catálogo>` y `<prefijo>:manage_<catálogo>`).
-- **Traducciones** del nombre a los idiomas de la aplicación, si el catálogo las admite.
+- **Traducciones** del nombre a los idiomas de la aplicación, si el catálogo las admite
+  (`Catalog::with_translations()`). Cada registro guarda en qué idioma está su nombre, así que
+  cambiar después el idioma predeterminado no pierde ninguna traducción.
 - **Exportación e importación en CSV**: la importación muestra antes qué hará cada fila y se aplica
   entera o no se aplica.
 

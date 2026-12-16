@@ -12,12 +12,16 @@ field-name = Nombre
 field-weight = Orden
 field-active = Activo
 field-translations = Traducciones del nombre
+field-translation = Traducción: { $language }
 
 help-code = Obligatorio. Único en el catálogo y sin espacios. No se puede cambiar una vez creado.
 help-code-fixed = El código no se puede cambiar una vez creado.
 help-name = Obligatorio. El nombre que ven los usuarios.
+# Tras cambiar el idioma predeterminado, en un registro que aún no tiene nombre en él.
+help-name-missing = Todavía no tiene nombre en el idioma predeterminado; mientras tanto se muestra «{ $name }».
 help-weight = Opcional. Posición en las listas: primero los números menores. Vacío equivale a 0.
 help-translations = Opcional. El nombre en otros idiomas; donde esté vacío, se usa el nombre de arriba.
+help-translations-missing = El nombre en otros idiomas; donde esté vacío, se usa «{ $name }».
 
 value-yes = Sí
 value-no = No

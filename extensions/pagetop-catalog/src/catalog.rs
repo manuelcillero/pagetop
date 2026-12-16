@@ -85,7 +85,7 @@ pub struct Catalog {
     /// Devuelve el mensaje propio para un cambio rechazado por una restricción única que el
     /// catálogo no declara, si tiene (si no, uno genérico).
     constraint_message: Lc,
-    /// Devuelve si el nombre se traduce a otros idiomas (columna `name_i18n`).
+    /// Devuelve si el nombre se traduce a otros idiomas (columnas `name_lang` y `name_i18n`).
     #[getters(copy)]
     translations: bool,
     /// Devuelve la columna con el registro superior, si el catálogo es jerárquico (ver
@@ -329,8 +329,22 @@ impl Catalog {
         self
     }
 
-    /// Indica si el nombre se traduce a otros idiomas. La tabla necesita la columna `name_i18n`
-    /// (ver [`catalog_table()`](crate::schema::catalog_table)).
+    /// Indica si el nombre se traduce a otros idiomas. La tabla necesita las columnas `name_lang`
+    /// y `name_i18n` (ver [`catalog_table()`](crate::schema::catalog_table)).
+    ///
+    /// El formulario pide el nombre en el idioma predeterminado de la aplicación y, aparte y sin
+    /// obligación, en cada uno de los demás; el CSV tiene una columna por cada uno de ellos
+    /// (`name_i18n:en-US`). Si cambia el idioma predeterminado, los dos toman la forma del nuevo
+    /// sin perder ninguna traducción. Por ejemplo, al pasar del español al inglés:
+    ///
+    /// | Registro                              | Nombre               | Traducción al español   |
+    /// |---------------------------------------|----------------------|-------------------------|
+    /// | Refrigerado, traducido «Refrigerated» | Refrigerated         | Refrigerado             |
+    /// | Ocre, sin traducción al inglés        | vacío, con una ayuda | Ocre, ahora obligatorio |
+    ///
+    /// Un cambio es el del texto de algún idioma, no dónde se guarda cada uno (ver
+    /// [`schema`](crate::schema)): guardar sin tocar nada no escribe nada, y el historial anota
+    /// cada idioma por separado.
     pub fn with_translations(mut self, translations: bool) -> Self {
         self.translations = translations;
         self

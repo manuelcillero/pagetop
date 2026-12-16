@@ -9,13 +9,14 @@ use serde_json::{Map, Value as Json};
 use std::collections::HashMap;
 use std::fmt::{self, Write};
 use std::hash::{DefaultHasher, Hasher};
+use std::iter;
 
 use crate::catalog::{Catalog, Field, FieldKind};
 use crate::declare::{catalog as find_catalog, guard_reasons};
-use crate::record::{FieldValue, Record, translation};
+use crate::record::{FieldValue, Record};
 use crate::schema::{
-    CODE, CREATED_AT, ID, IS_ACTIVE, NAME, NAME_I18N, NAME_MAX_LEN, ROW_VERSION, UPDATED_AT,
-    UPDATED_BY, WEIGHT,
+    CODE, CREATED_AT, ID, IS_ACTIVE, NAME, NAME_I18N, NAME_LANG, NAME_MAX_LEN, ROW_VERSION,
+    UPDATED_AT, UPDATED_BY, WEIGHT,
 };
 use crate::{LOCALES_CATALOG, config};
 
@@ -381,7 +382,7 @@ fn select_record(catalog: &Catalog) -> query::SelectStatement {
         stmt.column(col(CODE));
     }
     if catalog.translations() {
-        stmt.column(col(NAME_I18N));
+        stmt.columns([NAME_LANG, NAME_I18N].map(col));
     }
     for field in catalog.fields() {
         stmt.column(col(field.column()));
@@ -404,16 +405,17 @@ async fn read_records(
 fn read_record(catalog: &Catalog, row: &QueryResult) -> Result<Record, DbErr> {
     // Sin los valores que no son texto ni los textos en blanco, y sin el objeto si se queda vacío:
     // el formulario no los guarda, y al guardarlo sin cambios constarían como un cambio.
-    let translations = if catalog.translations() {
-        match row.try_get::<Option<Json>>("", NAME_I18N)? {
+    let (name_lang, translations) = if catalog.translations() {
+        let translations = match row.try_get::<Option<Json>>("", NAME_I18N)? {
             Some(Json::Object(mut map)) => {
                 map.retain(|_, text| text.as_str().is_some_and(|text| !text.trim().is_empty()));
                 (!map.is_empty()).then_some(Json::Object(map))
             }
             _ => None,
-        }
+        };
+        (Some(row.try_get("", NAME_LANG)?), translations)
     } else {
-        None
+        (None, None)
     };
     let mut values = Vec::with_capacity(catalog.fields().len());
     for field in catalog.fields() {
@@ -451,6 +453,7 @@ fn read_record(catalog: &Catalog, row: &QueryResult) -> Result<Record, DbErr> {
             String::new()
         },
         row.try_get("", NAME)?,
+        name_lang,
         translations,
         row.try_get("", WEIGHT)?,
         row.try_get("", IS_ACTIVE)?,
@@ -531,37 +534,97 @@ pub(crate) fn translation_input(langid: &str) -> String {
     input_name(util::join!("i18n-", langid))
 }
 
+// El idioma predeterminado de la aplicación (`"es-ES"`).
+pub(crate) fn default_lang() -> String {
+    Locale::default_langid().to_string()
+}
+
 // Idiomas a los que se puede traducir el nombre: los de la aplicación salvo el predeterminado, en
 // el que se escribe el propio nombre.
 pub(crate) fn translation_languages() -> Vec<(String, Lc)> {
-    let default = Locale::default().langid().to_string();
+    let default = Locale::default_langid();
     Locale::supported_languages()
         .into_iter()
-        .map(|(langid, label)| (langid.to_string(), label))
         .filter(|(langid, _)| *langid != default)
+        .map(|(langid, label)| (langid.to_string(), label))
         .collect()
 }
 
-// Valores de un registro, tal como llegan del formulario y ya comprobados uno a uno.
+// Valores de un registro, tal como los muestra el formulario y ya comprobados uno a uno. El nombre
+// tiene siempre la forma del idioma predeterminado, se guarde como se guarde: `name` es el texto en
+// ese idioma y `translations`, el de los demás, también los que el formulario no muestra, que así
+// se conservan al guardar.
 #[derive(AutoDefault, Clone, Debug)]
 pub(crate) struct Input {
     pub code: String,
+    // Vacío si el registro aún no tiene nombre en el idioma predeterminado (tras cambiarlo).
     pub name: String,
     pub weight: i32,
-    pub translations: Option<Json>,
+    pub translations: Map<String, Json>,
+    // Sólo sin nombre en el idioma predeterminado: el idioma en que está guardado, cuyo texto no
+    // puede quedar vacío.
+    pub name_lang: Option<String>,
     pub values: Vec<FieldValue>,
 }
 
 impl Input {
     // Los valores de un registro, para rellenar el formulario de edición.
     pub(crate) fn from_record(record: &Record) -> Self {
+        let mut translations = match record.translations() {
+            Some(Json::Object(map)) => map.clone(),
+            _ => Map::new(),
+        };
+        let (name, name_lang) = match record.name_lang() {
+            None => (record.name().to_owned(), None),
+            Some(lang) => {
+                translations.insert(lang.to_owned(), Json::String(record.name().to_owned()));
+                match translations.remove(&default_lang()) {
+                    Some(Json::String(name)) => (name, None),
+                    _ => (String::new(), Some(lang.to_owned())),
+                }
+            }
+        };
         Input {
             code: record.code().to_owned(),
-            name: record.name().to_owned(),
+            name,
             weight: record.weight(),
-            translations: record.translations().cloned(),
+            translations,
+            name_lang,
             values: record.values().to_vec(),
         }
+    }
+
+    // El nombre en el idioma `langid`, que no es el predeterminado, si lo tiene.
+    pub(crate) fn translation(&self, langid: &str) -> Option<&str> {
+        self.translations.get(langid).and_then(Json::as_str)
+    }
+
+    // El idioma en que se guarda el nombre si no es el predeterminado: el que ya tenía, mientras
+    // no tenga texto en el predeterminado.
+    fn stored_lang(&self) -> Option<&str> {
+        self.name_lang.as_deref().filter(|_| self.name.is_empty())
+    }
+
+    // El nombre tal como se guarda.
+    fn stored_name(&self) -> &str {
+        match self.stored_lang() {
+            Some(lang) => self.translation(lang).unwrap_or_default(),
+            None => &self.name,
+        }
+    }
+
+    // Las columnas del nombre tal como se guardan: el nombre, su idioma y las traducciones.
+    fn name_columns(&self) -> (String, String, Option<Json>) {
+        let mut translations = self.translations.clone();
+        let lang = match self.stored_lang() {
+            Some(lang) => {
+                translations.remove(lang);
+                lang.to_owned()
+            }
+            None => default_lang(),
+        };
+        let translations = (!translations.is_empty()).then_some(Json::Object(translations));
+        (self.stored_name().to_owned(), lang, translations)
     }
 
     // Valores vacíos, para el formulario de alta.
@@ -577,14 +640,18 @@ impl Input {
     }
 
     // Lee y comprueba los valores enviados. Devuelve siempre los valores leídos (para volver a
-    // mostrar el formulario) y los mensajes de los que no son válidos. Al editar (`creating` a
-    // `false`) el código no se comprueba, porque no cambia: se conserva el guardado.
+    // mostrar el formulario) y los mensajes de los que no son válidos. Al editar, `current` es el
+    // registro: el código no se comprueba, porque no cambia (se conserva el guardado), y se
+    // conservan las traducciones a los idiomas que el formulario no muestra.
     pub(crate) fn parse(
         catalog: &Catalog,
         form: &HashMap<String, String>,
-        creating: bool,
+        current: Option<&Record>,
         cx: &Context,
     ) -> (Self, Vec<Lc>) {
+        let creating = current.is_none();
+        let current = current.map(Input::from_record);
+        let name_lang = current.as_ref().and_then(|c| c.name_lang.clone());
         let get = |key: &str| form.get(key).map(|v| v.trim()).unwrap_or("");
         let mut errors = Vec::new();
         // Caracteres de control (salvo los saltos de línea y los tabuladores de un texto largo):
@@ -623,7 +690,10 @@ impl Input {
             errors.push(invalid("error-invalid-characters", &name_label));
         }
         if name.is_empty() {
-            errors.push(invalid("error-required", &name_label));
+            // Sin nombre en el idioma predeterminado, basta el que tiene en otro (ver más abajo).
+            if name_lang.is_none() {
+                errors.push(invalid("error-required", &name_label));
+            }
         } else if name.chars().count() > NAME_MAX_LEN {
             errors.push(
                 invalid("error-too-long", &name_label).with_number("max", NAME_MAX_LEN as u32),
@@ -641,19 +711,24 @@ impl Input {
             }),
         };
 
-        let mut translations = Map::new();
+        let mut translations = current.map(|c| c.translations).unwrap_or_default();
         if catalog.translations() {
-            for (langid, _) in translation_languages() {
+            for (langid, label) in translation_languages() {
                 let text = get(&translation_input(&langid));
                 if bad(text, false) {
-                    errors.push(invalid("error-invalid-characters", &name_label));
+                    errors.push(invalid("error-invalid-characters", &label));
                 } else if text.chars().count() > NAME_MAX_LEN {
                     errors.push(
-                        invalid("error-too-long", &name_label)
-                            .with_number("max", NAME_MAX_LEN as u32),
+                        invalid("error-too-long", &label).with_number("max", NAME_MAX_LEN as u32),
                     );
-                } else if !text.is_empty() {
+                }
+                // Lo escrito se conserva aunque no sea válido, para volver a mostrarlo.
+                if !text.is_empty() {
                     translations.insert(langid, Json::String(text.to_owned()));
+                } else if name.is_empty() && name_lang.as_ref() == Some(&langid) {
+                    errors.push(invalid("error-required", &label));
+                } else {
+                    translations.remove(&langid);
                 }
             }
         }
@@ -780,19 +855,22 @@ impl Input {
                 code,
                 name,
                 weight,
-                translations: (!translations.is_empty()).then_some(Json::Object(translations)),
+                translations,
+                name_lang,
                 values,
             },
             errors,
         )
     }
 
-    fn to_record(&self, id: i32, is_active: bool, row_version: i32) -> Record {
+    fn to_record(&self, catalog: &Catalog, id: i32, is_active: bool, row_version: i32) -> Record {
+        let (name, name_lang, translations) = self.name_columns();
         Record::new(
             id,
             self.code.clone(),
-            self.name.clone(),
-            self.translations.clone(),
+            name,
+            catalog.translations().then_some(name_lang),
+            translations,
             self.weight,
             is_active,
             row_version,
@@ -875,7 +953,7 @@ async fn validate(
     {
         let (id, is_active, version) =
             previous.map_or((0, true, 1), |p| (p.id(), p.is_active(), p.row_version()));
-        if let Err(message) = validator(&input.to_record(id, is_active, version)) {
+        if let Err(message) = validator(&input.to_record(catalog, id, is_active, version)) {
             errors.push(message);
         }
     }
@@ -1124,7 +1202,7 @@ async fn check_unique(
 fn input_value(catalog: &Catalog, input: &Input, column: &str) -> query::SimpleExpr {
     match column {
         CODE => input.code.clone().into(),
-        NAME => input.name.clone().into(),
+        NAME => input.stored_name().to_owned().into(),
         WEIGHT => input.weight.into(),
         column => catalog
             .fields()
@@ -1136,9 +1214,22 @@ fn input_value(catalog: &Catalog, input: &Input, column: &str) -> query::SimpleE
     }
 }
 
-// Etiqueta de una columna (común o propia), para los mensajes.
+// Prefijo de los cambios del nombre en cada idioma (`name:es-ES`), en un catálogo con traducciones.
+const NAME_PREFIX: &str = "name:";
+
+// Etiqueta de una columna (común o propia), para los mensajes y el historial.
 pub(crate) fn column_label(catalog: &Catalog, column: &str) -> Lc {
     let t = |key| Lc::t(key, &LOCALES_CATALOG);
+    if let Some(langid) = column.strip_prefix(NAME_PREFIX) {
+        if langid == default_lang() {
+            return t("field-name");
+        }
+        let language = Locale::supported_languages()
+            .into_iter()
+            .find(|(l, _)| l.to_string() == langid)
+            .map_or_else(|| Lc::n(langid.to_owned()), |(_, label)| label);
+        return t("field-translation").with_lc("language", language);
+    }
     match column {
         CODE => t("field-code"),
         NAME => t("field-name"),
@@ -1294,7 +1385,9 @@ fn sql_value(value: &FieldValue) -> query::SimpleExpr {
     }
 }
 
-// Columnas que cambian entre dos versiones de un registro (de `None`, un alta).
+// Columnas que cambian entre dos versiones de un registro (de `None`, un alta). Con traducciones,
+// el nombre cambia idioma a idioma (`name:es-ES`), con el predeterminado delante: cómo se reparten
+// los textos entre las columnas no es un cambio.
 fn diff(catalog: &Catalog, old: Option<&Input>, new: &Input) -> Vec<audit::FieldChange> {
     let mut changes = Vec::new();
     let mut push = |column: &str, old: Json, new: Json| {
@@ -1305,24 +1398,38 @@ fn diff(catalog: &Catalog, old: Option<&Input>, new: &Input) -> Vec<audit::Field
     if old.is_none() && catalog.has_code() {
         push(CODE, Json::Null, Json::String(new.code.clone()));
     }
-    push(
-        NAME,
-        old.map_or(Json::Null, |o| Json::String(o.name.clone())),
-        Json::String(new.name.clone()),
-    );
+    if catalog.translations() {
+        let default = default_lang();
+        let text = |input: Option<&Input>, langid: &str| {
+            let text = match input {
+                Some(input) if langid == default => Some(input.name.as_str()),
+                Some(input) => input.translation(langid),
+                None => None,
+            };
+            text.filter(|text| !text.is_empty())
+                .map_or(Json::Null, |text| Json::String(text.to_owned()))
+        };
+        let others = old.iter().flat_map(|o| o.translations.keys());
+        let others = distinct(others.chain(new.translations.keys()).map(String::as_str));
+        for langid in iter::once(default.as_str()).chain(others) {
+            push(
+                &util::join!(NAME_PREFIX, langid),
+                text(old, langid),
+                text(Some(new), langid),
+            );
+        }
+    } else {
+        push(
+            NAME,
+            old.map_or(Json::Null, |o| Json::String(o.name.clone())),
+            Json::String(new.name.clone()),
+        );
+    }
     push(
         WEIGHT,
         old.map_or(Json::Null, |o| Json::from(o.weight)),
         Json::from(new.weight),
     );
-    if catalog.translations() {
-        push(
-            NAME_I18N,
-            old.and_then(|o| o.translations.clone())
-                .unwrap_or(Json::Null),
-            new.translations.clone().unwrap_or(Json::Null),
-        );
-    }
     for (index, field) in catalog.fields().iter().enumerate() {
         push(
             field.column(),
@@ -1376,9 +1483,10 @@ async fn insert_in(
     user_id: Option<i32>,
 ) -> Result<(i32, audit::Change), CatalogError> {
     let now = now();
+    let (name, name_lang, translations) = input.name_columns();
     let mut columns = vec![NAME, WEIGHT, IS_ACTIVE, CREATED_AT, UPDATED_AT, UPDATED_BY];
     let mut values: Vec<query::SimpleExpr> = vec![
-        input.name.clone().into(),
+        name.clone().into(),
         input.weight.into(),
         active.into(),
         now.into(),
@@ -1390,8 +1498,8 @@ async fn insert_in(
         values.push(input.code.clone().into());
     }
     if catalog.translations() {
-        columns.push(NAME_I18N);
-        values.push(input.translations.clone().into());
+        columns.extend([NAME_LANG, NAME_I18N]);
+        values.extend([name_lang.into(), translations.into()]);
     }
     for (field, value) in catalog.fields().iter().zip(&input.values) {
         columns.push(field.column());
@@ -1414,7 +1522,7 @@ async fn insert_in(
         catalog,
         id,
         &input.code,
-        &input.name,
+        &name,
         audit::AuditAction::Create,
         fields,
     );
@@ -1440,9 +1548,11 @@ async fn update_in(
         return Ok(None);
     }
 
+    // Con un cambio real, los textos del nombre se recolocan según el idioma predeterminado.
+    let (name, name_lang, translations) = input.name_columns();
     let mut stmt = query::Query::update();
     stmt.table(col(catalog.table()))
-        .value(col(NAME), input.name.clone())
+        .value(col(NAME), name)
         .value(col(WEIGHT), input.weight)
         .value(col(UPDATED_AT), now())
         .value(col(UPDATED_BY), user_id)
@@ -1451,7 +1561,8 @@ async fn update_in(
         stmt.value(col(IS_ACTIVE), active);
     }
     if catalog.translations() {
-        stmt.value(col(NAME_I18N), input.translations.clone());
+        stmt.value(col(NAME_LANG), name_lang)
+            .value(col(NAME_I18N), translations);
     }
     for (field, value) in catalog.fields().iter().zip(&input.values) {
         stmt.value(col(field.column()), sql_value(value));
@@ -1709,12 +1820,17 @@ pub(crate) fn csv_header(catalog: &Catalog) -> Vec<String> {
     header
 }
 
-// Lo que identifica en el CSV a cada registro de un catálogo (su código o, sin código, su nombre),
-// con su `id`.
+// Lo que identifica en el CSV a cada registro de un catálogo, con su `id`: su código o, sin código,
+// su nombre en el idioma predeterminado o, si aún no lo tiene, el que tenga.
 async fn record_keys(catalog: &Catalog) -> Result<impl Iterator<Item = (i32, String)>, DbErr> {
     let has_code = catalog.has_code();
+    let default = default_lang();
     Ok(all(catalog).await?.into_iter().map(move |r| {
-        let key = if has_code { r.code() } else { r.name() };
+        let key = if has_code {
+            r.code()
+        } else {
+            r.name_in(&default, &default).unwrap_or(r.name())
+        };
         (r.id(), key.to_owned())
     }))
 }
@@ -1751,6 +1867,8 @@ pub(crate) async fn export(
         keys.insert(field.column(), found);
     }
 
+    // Con la forma del formulario: el nombre en el idioma predeterminado y el de los demás idiomas.
+    let default = default_lang();
     let mut rows = vec![csv_header(catalog)];
     for record in records {
         let mut row = Vec::with_capacity(rows[0].len());
@@ -1758,7 +1876,10 @@ pub(crate) async fn export(
             row.push(record.code().to_owned());
         }
         row.extend([
-            record.name().to_owned(),
+            record
+                .name_in(&default, &default)
+                .unwrap_or_default()
+                .to_owned(),
             record.weight().to_string(),
             record.is_active().to_string(),
         ]);
@@ -1773,7 +1894,8 @@ pub(crate) async fn export(
         if catalog.translations() {
             for (langid, _) in translation_languages() {
                 row.push(
-                    translation(record.translations(), &langid)
+                    record
+                        .name_in(&langid, &default)
                         .unwrap_or_default()
                         .to_owned(),
                 );
@@ -1867,14 +1989,17 @@ fn parse_bool(value: &str) -> Option<bool> {
 }
 
 // Valores de las columnas clave de un registro, como los da el CSV una vez convertidas las
-// referencias en `id`.
-fn record_key_values(catalog: &Catalog, record: &Record) -> Vec<String> {
+// referencias en `id`; el nombre, en el idioma predeterminado `default`.
+fn record_key_values(catalog: &Catalog, record: &Record, default: &str) -> Vec<String> {
     catalog
         .key_columns()
         .iter()
         .map(|column| match *column {
             CODE => record.code().to_owned(),
-            NAME => record.name().to_owned(),
+            NAME => record
+                .name_in(default, default)
+                .unwrap_or_default()
+                .to_owned(),
             column => record
                 .value(catalog, column)
                 .map(FieldValue::to_form)
@@ -1940,11 +2065,15 @@ pub(crate) async fn plan_import(
         return Ok(plan);
     }
 
-    // Registros existentes por sus columnas clave.
+    // Registros existentes por sus columnas clave. Uno sin nombre en el idioma predeterminado no se
+    // puede identificar por el nombre.
+    let default = default_lang();
+    let name_key = keys.iter().position(|k| *k == NAME);
     let existing: HashMap<Vec<String>, Record> = all(catalog)
         .await?
         .into_iter()
-        .map(|r| (record_key_values(catalog, &r), r))
+        .map(|r| (record_key_values(catalog, &r, &default), r))
+        .filter(|(key, _)| name_key.is_none_or(|i| !key[i].is_empty()))
         .collect();
     // El `id` de los registros a los que se refieren las columnas del archivo, por columna y clave.
     let mut references: HashMap<&str, HashMap<String, i32>> = HashMap::new();
@@ -2026,7 +2155,7 @@ pub(crate) async fn plan_import(
                 form.insert(field.column().to_owned(), value.to_form());
             }
             for (langid, _) in translation_languages() {
-                if let Some(text) = translation(input.translations.as_ref(), &langid) {
+                if let Some(text) = input.translation(&langid) {
                     form.insert(translation_input(&langid), text.to_owned());
                 }
             }
@@ -2089,7 +2218,7 @@ pub(crate) async fn plan_import(
             },
         };
 
-        let (mut input, parse_errors) = Input::parse(catalog, &form, current.is_none(), cx);
+        let (mut input, parse_errors) = Input::parse(catalog, &form, current, cx);
         errors.extend(parse_errors);
         if errors.is_empty() {
             let db = dbconn();

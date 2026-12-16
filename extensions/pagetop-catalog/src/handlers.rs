@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 use crate::catalog::{Catalog, Field, FieldKind};
 use crate::declare::catalog as find_catalog;
-use crate::record::{FieldValue, Record, translation};
+use crate::record::{FieldValue, Record};
 use crate::schema::{CODE, NAME, NAME_MAX_LEN, WEIGHT};
 use crate::service::{
     self, Author, CatalogError, Input, ListParams, RowAction, SortField, StatusFilter,
@@ -939,18 +939,25 @@ async fn form_page(
                 .with_required(!editing),
         );
     }
+    // Sin nombre en el idioma predeterminado (tras cambiarlo), «Nombre» puede quedar vacío, pero
+    // entonces no el del idioma en que está guardado, que se marca como obligatorio.
+    let stored = input
+        .name_lang
+        .as_deref()
+        .and_then(|lang| Some((lang, input.translation(lang)?)));
+    let name_help = match stored {
+        Some((_, name)) => t("help-name-missing").with_arg("name", name.to_owned()),
+        None if catalog.name_help().is_none() => t("help-name"),
+        None => catalog.name_help().clone(),
+    };
     fields = fields.with_child(
         form::input::Field::text()
             .with_name(NAME)
             .with_value(&input.name)
             .with_label(t("field-name"))
-            .with_help(if catalog.name_help().is_none() {
-                t("help-name")
-            } else {
-                catalog.name_help().clone()
-            })
+            .with_help(name_help)
             .with_maxlength(NAME_MAX_LEN as u16)
-            .with_required(true),
+            .with_required(stored.is_none()),
     );
     for (index, (field, value)) in catalog.fields().iter().zip(&input.values).enumerate() {
         match catalog.group_of(index) {
@@ -974,16 +981,19 @@ async fn form_page(
     if catalog.translations() {
         let mut translations = form::Fieldset::new()
             .with_legend(t("field-translations"))
-            .with_help(t("help-translations"));
+            .with_help(match stored {
+                Some((_, name)) => t("help-translations-missing").with_arg("name", name.to_owned()),
+                None => t("help-translations"),
+            });
         for (langid, label) in translation_languages() {
+            let required = stored.is_some_and(|(lang, _)| lang == langid);
             translations = translations.with_child(
                 form::input::Field::text()
                     .with_name(translation_input(&langid))
-                    .with_value(
-                        translation(input.translations.as_ref(), &langid).unwrap_or_default(),
-                    )
+                    .with_value(input.translation(&langid).unwrap_or_default())
                     .with_label(label)
-                    .with_maxlength(NAME_MAX_LEN as u16),
+                    .with_maxlength(NAME_MAX_LEN as u16)
+                    .with_required(required),
             );
         }
         fields = fields.with_child(translations);
@@ -1076,7 +1086,7 @@ pub(crate) async fn new_post(
     form: Values,
 ) -> Result<Response, ErrorPage> {
     require_permission(&request, catalog.manage_permission())?;
-    let (input, errors) = Input::parse(catalog, &form, true, &Context::admin(request.clone()));
+    let (input, errors) = Input::parse(catalog, &form, None, &Context::admin(request.clone()));
     match create(catalog, &request, &form, &input, errors).await {
         Ok(author) => {
             let save_and_new = form.contains_key("save_and_new");
@@ -1142,7 +1152,13 @@ pub(crate) async fn edit_post(
 ) -> Result<Response, ErrorPage> {
     require_permission(&request, catalog.manage_permission())?;
     let row_version = row_version(&form);
-    let (input, errors) = Input::parse(catalog, &form, false, &Context::admin(request.clone()));
+    let current = match service::find(catalog, id).await {
+        Ok(record) => record,
+        Err(CatalogError::NotFound) => return Err(ErrorPage::NotFound(request)),
+        Err(err) => return Err(internal_error(&request, err)),
+    };
+    let cx = Context::admin(request.clone());
+    let (input, errors) = Input::parse(catalog, &form, Some(&current), &cx);
     match update(catalog, &request, id, row_version, &form, &input, errors).await {
         Ok(author) => Ok(saved(catalog, request, author, false, "done-updated").await),
         Err(CatalogError::NotFound) => Err(ErrorPage::NotFound(request)),

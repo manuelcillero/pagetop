@@ -125,9 +125,16 @@ pub struct Record {
     id: i32,
     /// Devuelve el código, único en el catálogo.
     code: String,
-    /// Devuelve el nombre, en el idioma predeterminado de la aplicación.
+    /// Devuelve el nombre tal como está guardado; con traducciones, puede no estar en el idioma
+    /// predeterminado (ver [`schema`](crate::schema)). Para mostrarlo, [`localized_name()`].
+    ///
+    /// [`localized_name()`]: Self::localized_name
     name: String,
-    /// Devuelve las traducciones del nombre (`{"en-US": "Red"}`), si tiene.
+    // Idioma del nombre, sólo si el catálogo admite traducciones; sin ellas, el nombre está en el
+    // idioma predeterminado.
+    #[getters(skip)]
+    name_lang: Option<String>,
+    /// Devuelve el nombre en los demás idiomas (`{"en-US": "Red"}`), si tiene.
     translations: Option<Json>,
     /// Devuelve el orden de presentación (menor = antes).
     #[getters(copy)]
@@ -148,6 +155,7 @@ impl Record {
         id: i32,
         code: String,
         name: String,
+        name_lang: Option<String>,
         translations: Option<Json>,
         weight: i32,
         is_active: bool,
@@ -158,6 +166,7 @@ impl Record {
             id,
             code,
             name,
+            name_lang,
             translations,
             weight,
             is_active,
@@ -182,14 +191,29 @@ impl Record {
     pub fn localized_name(&self, language: &impl LangId) -> &str {
         localized(&self.name, self.translations.as_ref(), language)
     }
+
+    pub(crate) fn name_lang(&self) -> Option<&str> {
+        self.name_lang.as_deref()
+    }
+
+    // El texto del nombre en el idioma `langid` (`"en-US"`), exacto, si lo tiene. `default` es el
+    // idioma predeterminado, en el que está el nombre de un catálogo sin traducciones.
+    pub(crate) fn name_in(&self, langid: &str, default: &str) -> Option<&str> {
+        if self.name_lang.as_deref().unwrap_or(default) == langid {
+            Some(&self.name)
+        } else {
+            translation(self.translations.as_ref(), langid)
+        }
+    }
 }
 
 /// El nombre `name` de un registro en el idioma de `language`.
 ///
-/// Es [`Record::localized_name()`] para quien lee la tabla con su propia entidad: `translations` es
-/// el valor de la columna `name_i18n` (`{"en-US": "Other"}`). Busca primero por el identificador
-/// completo del idioma (`"en-US"`) y luego sólo por el idioma (`"en"`). Si no encuentra la
-/// traducción, o está en blanco, devuelve `name`.
+/// Es [`Record::localized_name()`] para quien lee la tabla con su propia entidad: `name` es el
+/// valor de la columna `name`, esté en el idioma que esté, y `translations`, el de `name_i18n`
+/// (`{"en-US": "Other"}`). Busca primero por el identificador completo del idioma (`"en-US"`) y
+/// luego sólo por el idioma (`"en"`). Si no encuentra la traducción, o está en blanco, devuelve
+/// `name`.
 ///
 /// ```rust
 /// # use pagetop::prelude::*;

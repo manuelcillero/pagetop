@@ -6,8 +6,9 @@
 //! |---------------|---------------------|----------------------------------------------------------------------------------------------|
 //! | `id`          | `INTEGER`           | Clave técnica, autoincremental.                                                              |
 //! | `code`        | `VARCHAR(n)`, único | Código, visible para el usuario; no cambia una vez creado. Sólo si el catálogo tiene código. |
-//! | `name`        | `VARCHAR(255)`      | Nombre, en el idioma predeterminado de la aplicación.                                        |
-//! | `name_i18n`   | `JSON`, opcional    | Traducciones del nombre (`{"en-US": "..."}`), sólo si el catálogo las admite.                |
+//! | `name`        | `VARCHAR(255)`      | Nombre; con traducciones, en el idioma de `name_lang`.                                       |
+//! | `name_lang`   | `VARCHAR(35)`       | Idioma del nombre (`"es-ES"`), sólo si el catálogo admite traducciones.                      |
+//! | `name_i18n`   | `JSON`, opcional    | Nombre en los demás idiomas (`{"en-US": "..."}`), sólo si el catálogo admite traducciones.   |
 //! | `is_active`   | `BOOLEAN`           | Uno inactivo no se ofrece para registros nuevos, pero sigue valiendo en los que ya lo usan.  |
 //! | `weight`      | `INTEGER`           | Orden de presentación (menor = antes).                                                       |
 //! | `created_at`  | fecha y hora, UTC   | Alta.                                                                                        |
@@ -49,11 +50,37 @@
 //!
 //! La columna `updated_by` no tiene clave foránea, porque no se sabe qué extensión gestiona los
 //! usuarios; la aplicación puede añadirla en la misma migración.
+//!
+//! # El idioma del nombre
+//!
+//! Un registro se crea con el nombre en el idioma predeterminado de la aplicación, que queda en
+//! `name_lang`, y sus traducciones a los demás idiomas en `name_i18n`:
+//!
+//! | `name`      | `name_lang` | `name_i18n`                 |
+//! |-------------|-------------|-----------------------------|
+//! | Refrigerado | `"es-ES"`   | `{"en-US": "Refrigerated"}` |
+//!
+//! Si el idioma predeterminado pasa a ser `"en-US"`, la fila no cambia, pero el formulario ya
+//! muestra «Refrigerated» como nombre y «Refrigerado» como traducción al español. Al guardar un
+//! cambio del registro, los textos se recolocan según el idioma predeterminado:
+//!
+//! | `name`       | `name_lang` | `name_i18n`                |
+//! |--------------|-------------|----------------------------|
+//! | Refrigerated | `"en-US"`   | `{"es-ES": "Refrigerado"}` |
+//!
+//! Un registro sin texto en el idioma predeterminado sigue en el suyo hasta que lo tenga.
+//!
+//! Quien lee la tabla con su propia entidad muestra el nombre con
+//! [`localized()`](crate::localized), que no necesita `name_lang`. Los datos iniciales de una
+//! migración se escriben con [`name_values()`].
 
+use pagetop::prelude::*;
 use pagetop_seaorm::migration::{
-    Alias, ColumnDef, Expr, IntoIden, Table, TableCreateStatement, boolean, date_time, integer,
-    integer_null, json_binary_null, pk_auto, string_len, string_len_uniq,
+    Alias, ColumnDef, Expr, IntoIden, SimpleExpr, Table, TableCreateStatement, boolean, date_time,
+    integer, integer_null, json_binary_null, pk_auto, string_len, string_len_uniq,
 };
+
+use serde_json::{Map, Value as Json};
 
 /// Longitud máxima del nombre de un registro.
 pub const NAME_MAX_LEN: usize = 255;
@@ -62,6 +89,7 @@ pub const NAME_MAX_LEN: usize = 255;
 pub(crate) const ID: &str = "id";
 pub(crate) const CODE: &str = "code";
 pub(crate) const NAME: &str = "name";
+pub(crate) const NAME_LANG: &str = "name_lang";
 pub(crate) const NAME_I18N: &str = "name_i18n";
 pub(crate) const IS_ACTIVE: &str = "is_active";
 pub(crate) const WEIGHT: &str = "weight";
@@ -75,7 +103,7 @@ pub(crate) const ROW_VERSION: &str = "row_version";
 pub struct CommonColumns {
     /// Longitud máxima del código, o `None` si el catálogo no tiene código.
     pub code_max_len: Option<u32>,
-    /// Si el nombre se traduce a otros idiomas (columna `name_i18n`).
+    /// Si el nombre se traduce a otros idiomas (columnas `name_lang` y `name_i18n`).
     pub translations: bool,
 }
 
@@ -104,7 +132,9 @@ pub fn catalog_table(
     }
     stmt.col(string_len(Alias::new(NAME), NAME_MAX_LEN as u32));
     if columns.translations {
-        stmt.col(json_binary_null(Alias::new(NAME_I18N)));
+        // Sin valor por defecto: el idioma del nombre lo escribe siempre quien lo guarda.
+        stmt.col(string_len(Alias::new(NAME_LANG), NAME_LANG_MAX_LEN))
+            .col(json_binary_null(Alias::new(NAME_I18N)));
     }
     stmt.col(boolean(Alias::new(IS_ACTIVE)).default(true))
         .col(integer(Alias::new(WEIGHT)).default(0))
@@ -113,6 +143,48 @@ pub fn catalog_table(
         .col(integer_null(Alias::new(UPDATED_BY)))
         .col(row_version());
     stmt
+}
+
+// Longitud máxima del idioma del nombre (`"es-ES"`): la que RFC 5646 recomienda admitir.
+const NAME_LANG_MAX_LEN: u32 = 35;
+
+/// Valores de las columnas `name`, `name_lang` y `name_i18n`, en ese orden, para los datos
+/// iniciales de un catálogo con traducciones.
+///
+/// El nombre es el texto de `name` en el idioma predeterminado de la aplicación, y las
+/// traducciones, el de cada uno de los demás idiomas, tal como los muestra la aplicación: un idioma
+/// sin texto propio toma el del idioma de respaldo. Devuelve `None` si `name` no tiene texto ni en
+/// el idioma predeterminado ni en el de respaldo.
+///
+/// ```rust,no_run
+/// # use pagetop::prelude::*;
+/// use pagetop_catalog::schema::name_values;
+/// use pagetop_seaorm::migration::*;
+///
+/// include_locales!(LOCALES_SHOP);
+///
+/// fn red(insert: &mut InsertStatement) -> Result<(), DbErr> {
+///     let Some([name, name_lang, name_i18n]) = name_values(&Lc::t("color-red", &LOCALES_SHOP))
+///     else {
+///         return Err(DbErr::Custom("no name for color-red".to_owned()));
+///     };
+///     insert.values_panic(["RED".into(), name, name_lang, name_i18n]);
+///     Ok(())
+/// }
+/// ```
+pub fn name_values(name: &Lc) -> Option<[SimpleExpr; 3]> {
+    let default = Locale::default_langid();
+    let text = name.get()?;
+    let mut translations = Map::new();
+    for (langid, _) in Locale::supported_languages() {
+        if langid != default
+            && let Some(text) = name.lookup(&Locale::Resolved(langid))
+        {
+            translations.insert(langid.to_string(), Json::String(text));
+        }
+    }
+    let translations = (!translations.is_empty()).then_some(Json::Object(translations));
+    Some([text.into(), default.to_string().into(), translations.into()])
 }
 
 fn row_version() -> ColumnDef {
