@@ -83,7 +83,7 @@
 
 use pagetop::prelude::*;
 use pagetop_seaorm::migration::{
-    Alias, ColumnDef, Expr, IntoIden, SimpleExpr, Table, TableCreateStatement, boolean, date_time,
+    ColumnDef, Expr, IntoIden, SimpleExpr, Table, TableCreateStatement, boolean, date_time,
     integer, integer_null, json_binary_null, pk_auto, string_len, string_len_uniq,
 };
 
@@ -136,21 +136,21 @@ pub fn catalog_table(
     columns: CommonColumns,
 ) -> TableCreateStatement {
     let mut stmt = Table::create();
-    stmt.table(table).col(pk_auto(Alias::new(ID)));
+    stmt.table(table).col(pk_auto(ID));
     if let Some(len) = columns.code_max_len {
-        stmt.col(string_len_uniq(Alias::new(CODE), len));
+        stmt.col(string_len_uniq(CODE, len));
     }
-    stmt.col(string_len(Alias::new(NAME), NAME_MAX_LEN as u32));
+    stmt.col(string_len(NAME, NAME_MAX_LEN as u32));
     if columns.translations {
         // Sin valor por defecto: el idioma del nombre lo escribe siempre quien lo guarda.
-        stmt.col(string_len(Alias::new(NAME_LANG), NAME_LANG_MAX_LEN))
-            .col(json_binary_null(Alias::new(NAME_I18N)));
+        stmt.col(string_len(NAME_LANG, NAME_LANG_MAX_LEN))
+            .col(json_binary_null(NAME_I18N));
     }
-    stmt.col(boolean(Alias::new(IS_ACTIVE)).default(true))
-        .col(integer(Alias::new(WEIGHT)).default(0))
-        .col(date_time(Alias::new(CREATED_AT)))
-        .col(date_time(Alias::new(UPDATED_AT)))
-        .col(integer_null(Alias::new(UPDATED_BY)))
+    stmt.col(boolean(IS_ACTIVE).default(true))
+        .col(integer(WEIGHT).default(0))
+        .col(date_time(CREATED_AT))
+        .col(date_time(UPDATED_AT))
+        .col(integer_null(UPDATED_BY))
         .col(row_version());
     stmt
 }
@@ -195,7 +195,7 @@ pub fn name_values(name: &Lc) -> Option<[SimpleExpr; 3]> {
 }
 
 fn row_version() -> ColumnDef {
-    let mut col = integer(Alias::new(ROW_VERSION));
+    let mut col = integer(ROW_VERSION);
     col.default(Expr::val(1));
     col
 }

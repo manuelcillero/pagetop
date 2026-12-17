@@ -263,25 +263,21 @@ pub(crate) fn search_pattern(query: &str) -> Option<String> {
     Some(pattern)
 }
 
-fn col(name: &str) -> query::Alias {
-    query::Alias::new(name)
-}
-
 // Filtro del listado: estado y búsqueda por código o nombre, sin distinguir mayúsculas.
 fn filtered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectStatement) {
-    stmt.from(col(catalog.table()));
+    stmt.from(catalog.table());
     match params.status {
         StatusFilter::Active => {
-            stmt.and_where(query::Expr::col(col(IS_ACTIVE)).eq(true));
+            stmt.and_where(query::Expr::col(IS_ACTIVE).eq(true));
         }
         StatusFilter::Inactive => {
-            stmt.and_where(query::Expr::col(col(IS_ACTIVE)).eq(false));
+            stmt.and_where(query::Expr::col(IS_ACTIVE).eq(false));
         }
         StatusFilter::All => {}
     }
     if let Some(pattern) = search_pattern(&params.query) {
-        let like = |c: &str| {
-            query::Expr::expr(query::Func::lower(query::Expr::col(col(c))))
+        let like = |c: &'static str| {
+            query::Expr::expr(query::Func::lower(query::Expr::col(c)))
                 .like(query::LikeExpr::new(pattern.clone()).escape('\\'))
         };
         if catalog.has_code() {
@@ -298,9 +294,9 @@ fn filtered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectStat
             FieldKind::Reference(_) => value
                 .parse::<i32>()
                 .ok()
-                .map(|v| query::Expr::col(col(column)).eq(v)),
-            FieldKind::Choice(_) => Some(query::Expr::col(col(column)).eq(value.clone())),
-            FieldKind::Boolean => parse_bool(value).map(|v| query::Expr::col(col(column)).eq(v)),
+                .map(|v| query::Expr::col(field.column()).eq(v)),
+            FieldKind::Choice(_) => Some(query::Expr::col(field.column()).eq(value.clone())),
+            FieldKind::Boolean => parse_bool(value).map(|v| query::Expr::col(field.column()).eq(v)),
             _ => None,
         };
         // Un valor no válido no filtra nada, para no mostrar un listado vacío sin motivo aparente.
@@ -316,7 +312,7 @@ pub(crate) async fn list(catalog: &Catalog, params: &ListParams) -> Result<ListP
     let per_page = config::SETTINGS.list_page_size.max(1);
 
     let mut count = query::Query::select();
-    count.expr_as(query::Expr::col(col(ID)).count(), col("total"));
+    count.expr_as(query::Expr::col(ID).count(), "total");
     filtered(catalog, params, &mut count);
     let total = match db.query_one(backend.build(&count)).await? {
         Some(row) => row.try_get::<i64>("", "total")?.max(0) as u64,
@@ -347,16 +343,15 @@ fn ordered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectState
     };
     match params.sort {
         SortField::Weight => {
-            stmt.order_by(col(WEIGHT), order.clone())
-                .order_by(col(NAME), query::Order::Asc)
-                .order_by(col(ID), query::Order::Asc);
+            stmt.order_by(WEIGHT, order.clone())
+                .order_by(NAME, query::Order::Asc)
+                .order_by(ID, query::Order::Asc);
         }
         SortField::Code if catalog.has_code() => {
-            stmt.order_by(col(CODE), order);
+            stmt.order_by(CODE, order);
         }
         SortField::Code | SortField::Name => {
-            stmt.order_by(col(NAME), order)
-                .order_by(col(ID), query::Order::Asc);
+            stmt.order_by(NAME, order).order_by(ID, query::Order::Asc);
         }
     }
 }
@@ -364,7 +359,7 @@ fn ordered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectState
 // Todos los registros del catálogo, activos o no.
 pub(crate) async fn all(catalog: &Catalog) -> Result<Vec<Record>, DbErr> {
     let mut select = select_record(catalog);
-    select.from(col(catalog.table()));
+    select.from(catalog.table());
     read_records(catalog, &select).await
 }
 
@@ -372,8 +367,8 @@ pub(crate) async fn all(catalog: &Catalog) -> Result<Vec<Record>, DbErr> {
 pub(crate) async fn by_id(catalog: &Catalog, ids: &[i32]) -> Result<Vec<Record>, DbErr> {
     let mut select = select_record(catalog);
     select
-        .from(col(catalog.table()))
-        .and_where(query::Expr::col(col(ID)).is_in(ids.iter().copied()));
+        .from(catalog.table())
+        .and_where(query::Expr::col(ID).is_in(ids.iter().copied()));
     read_records(catalog, &select).await
 }
 
@@ -381,15 +376,15 @@ pub(crate) async fn by_id(catalog: &Catalog, ids: &[i32]) -> Result<Vec<Record>,
 
 fn select_record(catalog: &Catalog) -> query::SelectStatement {
     let mut stmt = query::Query::select();
-    stmt.columns([ID, NAME, WEIGHT, IS_ACTIVE, ROW_VERSION].map(col));
+    stmt.columns([ID, NAME, WEIGHT, IS_ACTIVE, ROW_VERSION]);
     if catalog.has_code() {
-        stmt.column(col(CODE));
+        stmt.column(CODE);
     }
     if catalog.translations() {
-        stmt.columns([NAME_LANG, NAME_I18N].map(col));
+        stmt.columns([NAME_LANG, NAME_I18N]);
     }
     for field in catalog.fields() {
-        stmt.column(col(field.column()));
+        stmt.column(field.column());
     }
     stmt
 }
@@ -498,8 +493,8 @@ async fn find_with(
 ) -> Result<Record, CatalogError> {
     let mut select = select_record(catalog);
     select
-        .from(col(catalog.table()))
-        .and_where(query::Expr::col(col(ID)).eq(id));
+        .from(catalog.table())
+        .and_where(query::Expr::col(ID).eq(id));
     if lock {
         select.lock(query::LockType::Update);
     }
@@ -1136,11 +1131,11 @@ async fn count_children(
     };
     let mut select = query::Query::select();
     select
-        .expr_as(query::Expr::col(col(ID)).count(), col("total"))
-        .from(col(catalog.table()))
-        .and_where(query::Expr::col(col(column)).eq(id));
+        .expr_as(query::Expr::col(ID).count(), "total")
+        .from(catalog.table())
+        .and_where(query::Expr::col(column).eq(id));
     if active_only {
-        select.and_where(query::Expr::col(col(IS_ACTIVE)).eq(true));
+        select.and_where(query::Expr::col(IS_ACTIVE).eq(true));
     }
     Ok(
         match db
@@ -1170,7 +1165,7 @@ async fn check_unique(
     previous: Option<&Record>,
 ) -> Result<(), CatalogError> {
     // El código, al dar de alta (después no cambia), y los conjuntos de columnas únicas.
-    let code: &[&[&str]] = if catalog.has_code() && previous.is_none() {
+    let code: &[&[&'static str]] = if catalog.has_code() && previous.is_none() {
         &[&[CODE]]
     } else {
         &[]
@@ -1178,13 +1173,13 @@ async fn check_unique(
     for columns in code.iter().chain(catalog.unique().iter()) {
         let mut select = query::Query::select();
         select
-            .expr_as(query::Expr::col(col(ID)).count(), col("total"))
-            .from(col(catalog.table()));
+            .expr_as(query::Expr::col(ID).count(), "total")
+            .from(catalog.table());
         for column in columns.iter() {
-            select.and_where(query::Expr::col(col(column)).eq(input_value(catalog, input, column)));
+            select.and_where(query::Expr::col(*column).eq(input_value(catalog, input, column)));
         }
         if let Some(previous) = previous {
-            select.and_where(query::Expr::col(col(ID)).ne(previous.id()));
+            select.and_where(query::Expr::col(ID).ne(previous.id()));
         }
         let taken = match db
             .query_one(db.get_database_backend().build(&select))
@@ -1471,7 +1466,7 @@ async fn insert_id(
         let result = txn.execute(backend.build(&stmt)).await?;
         return Ok(result.last_insert_id() as i32);
     }
-    stmt.returning_col(col(ID));
+    stmt.returning_col(ID);
     match txn.query_one(backend.build(&stmt)).await? {
         Some(row) => row.try_get("", ID),
         None => Err(DbErr::RecordNotInserted),
@@ -1510,8 +1505,8 @@ async fn insert_in(
         values.push(sql_value(value));
     }
     let mut stmt = query::Query::insert();
-    stmt.into_table(col(catalog.table()))
-        .columns(columns.into_iter().map(col))
+    stmt.into_table(catalog.table())
+        .columns(columns)
         .values_panic(values);
     let id = insert_id(txn, stmt)
         .await
@@ -1555,24 +1550,24 @@ async fn update_in(
     // Con un cambio real, los textos del nombre se recolocan según el idioma predeterminado.
     let (name, name_lang, translations) = input.name_columns();
     let mut stmt = query::Query::update();
-    stmt.table(col(catalog.table()))
-        .value(col(NAME), name)
-        .value(col(WEIGHT), input.weight)
-        .value(col(UPDATED_AT), now())
-        .value(col(UPDATED_BY), user_id)
-        .value(col(ROW_VERSION), query::Expr::col(col(ROW_VERSION)).add(1));
+    stmt.table(catalog.table())
+        .value(NAME, name)
+        .value(WEIGHT, input.weight)
+        .value(UPDATED_AT, now())
+        .value(UPDATED_BY, user_id)
+        .value(ROW_VERSION, query::Expr::col(ROW_VERSION).add(1));
     if let Some(active) = active {
-        stmt.value(col(IS_ACTIVE), active);
+        stmt.value(IS_ACTIVE, active);
     }
     if catalog.translations() {
-        stmt.value(col(NAME_LANG), name_lang)
-            .value(col(NAME_I18N), translations);
+        stmt.value(NAME_LANG, name_lang)
+            .value(NAME_I18N, translations);
     }
     for (field, value) in catalog.fields().iter().zip(&input.values) {
-        stmt.value(col(field.column()), sql_value(value));
+        stmt.value(field.column(), sql_value(value));
     }
-    stmt.and_where(query::Expr::col(col(ID)).eq(current.id()))
-        .and_where(query::Expr::col(col(ROW_VERSION)).eq(current.row_version()));
+    stmt.and_where(query::Expr::col(ID).eq(current.id()))
+        .and_where(query::Expr::col(ROW_VERSION).eq(current.row_version()));
     let backend = txn.get_database_backend();
     let result = txn
         .execute(backend.build(&stmt))
@@ -1717,13 +1712,13 @@ async fn set_active(
         }
     }
     let mut stmt = query::Query::update();
-    stmt.table(col(catalog.table()))
-        .value(col(IS_ACTIVE), active)
-        .value(col(UPDATED_AT), now())
-        .value(col(UPDATED_BY), author.user_id())
-        .value(col(ROW_VERSION), query::Expr::col(col(ROW_VERSION)).add(1))
-        .and_where(query::Expr::col(col(ID)).eq(id))
-        .and_where(query::Expr::col(col(IS_ACTIVE)).eq(!active));
+    stmt.table(catalog.table())
+        .value(IS_ACTIVE, active)
+        .value(UPDATED_AT, now())
+        .value(UPDATED_BY, author.user_id())
+        .value(ROW_VERSION, query::Expr::col(ROW_VERSION).add(1))
+        .and_where(query::Expr::col(ID).eq(id))
+        .and_where(query::Expr::col(IS_ACTIVE).eq(!active));
     let backend = txn.get_database_backend();
     // Si otra petición lo cambió entretanto, ya está como se pedía: no hay nada que registrar.
     if txn.execute(backend.build(&stmt)).await?.rows_affected() == 0 {
@@ -1767,8 +1762,8 @@ async fn delete(
         return Err(CatalogError::Conflict);
     }
     let mut stmt = query::Query::delete();
-    stmt.from_table(col(catalog.table()))
-        .and_where(query::Expr::col(col(ID)).eq(id));
+    stmt.from_table(catalog.table())
+        .and_where(query::Expr::col(ID).eq(id));
     let backend = txn.get_database_backend();
     let result = txn
         .execute(backend.build(&stmt))
@@ -1822,10 +1817,10 @@ pub(crate) async fn relocate_names(catalog: &Catalog) -> Result<usize, DbErr> {
     }
     let mut select = select_record(catalog);
     select
-        .from(col(catalog.table()))
-        .and_where(query::Expr::col(col(NAME_LANG)).ne(default_lang()))
+        .from(catalog.table())
+        .and_where(query::Expr::col(NAME_LANG).ne(default_lang()))
         // El más antiguo primero: de dos que se repetirían, se recoloca ése.
-        .order_by(col(ID), query::Order::Asc);
+        .order_by(ID, query::Order::Asc);
     // Casi siempre no hay ninguno: se comprueba antes de abrir una transacción que escribe.
     if !read_records(catalog, &select)
         .await?
@@ -1844,12 +1839,12 @@ pub(crate) async fn relocate_names(catalog: &Catalog) -> Result<usize, DbErr> {
             continue;
         };
         let mut stmt = query::Query::update();
-        stmt.table(col(catalog.table()))
-            .value(col(NAME), name.as_str())
-            .value(col(NAME_LANG), name_lang)
-            .value(col(NAME_I18N), translations)
-            .value(col(ROW_VERSION), query::Expr::col(col(ROW_VERSION)).add(1))
-            .and_where(query::Expr::col(col(ID)).eq(record.id()));
+        stmt.table(catalog.table())
+            .value(NAME, name.as_str())
+            .value(NAME_LANG, name_lang)
+            .value(NAME_I18N, translations)
+            .value(ROW_VERSION, query::Expr::col(ROW_VERSION).add(1))
+            .and_where(query::Expr::col(ID).eq(record.id()));
         // En un *savepoint*: en PostgreSQL, un error deja inservible el resto de la transacción.
         let step = txn.begin().await?;
         match step.execute(backend.build(&stmt)).await {

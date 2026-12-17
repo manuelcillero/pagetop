@@ -10,7 +10,7 @@ impl MigrationTrait for Migration {
         // En MySQL, `BLOB` admite sólo 64 KB, menos que muchos correos con adjuntos.
         let message = if manager.get_database_backend() == DbBackend::MySql {
             ColumnDef::new(MailQueue::Message)
-                .custom(Alias::new("longblob"))
+                .custom("longblob")
                 .not_null()
                 .take()
         } else {

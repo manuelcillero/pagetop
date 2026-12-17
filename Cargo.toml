@@ -93,7 +93,7 @@ pagetop-user     = { version = "0.1", path = "extensions/pagetop-user" }
 pagetop = { version = "0.5", path = "." }
 
 [workspace.dependencies.sea-orm]
-version = "1.1"
+version = "1.1.20"
 features = ["debug-print", "macros", "runtime-tokio-native-tls", "with-chrono"]
 default-features = false
 

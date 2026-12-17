@@ -179,7 +179,7 @@
 //! async fn example() -> Result<(), DbErr> {
 //!     let stmt = query::Query::select()
 //!         .column(query::Asterisk)
-//!         .from(query::Alias::new("users"))
+//!         .from("users")
 //!         .to_owned();
 //!     let rows = fetch_all(&stmt).await?;
 //!     Ok(())
@@ -305,7 +305,7 @@ pub async fn execute(stmt: impl Into<String>) -> Result<ExecResult, DbErr> {
 /// async fn example() -> Result<(), DbErr> {
 ///     let stmt = query::Query::select()
 ///         .column(query::Asterisk)
-///         .from(query::Alias::new("users"))
+///         .from("users")
 ///         .to_owned();
 ///     let rows = fetch_all(&stmt).await?;
 ///     for row in rows {
@@ -354,8 +354,8 @@ pub async fn fetch_all<Q: query::QueryStatementWriter>(
 /// async fn example() -> Result<(), DbErr> {
 ///     let stmt = query::Query::select()
 ///         .column(query::Asterisk)
-///         .from(query::Alias::new("users"))
-///         .and_where(query::Expr::col(query::Alias::new("id")).eq(1))
+///         .from("users")
+///         .and_where(query::Expr::col("id").eq(1))
 ///         .to_owned();
 ///     if let Some(row) = fetch_one(&stmt).await? {
 ///         let name: String = row.try_get("", "name")?;

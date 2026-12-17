@@ -37,7 +37,7 @@ mod migration {
                             .foreign_key(
                                 ForeignKey::create()
                                     .from(Families::Table, Families::ParentId)
-                                    .to(Families::Table, Alias::new("id"))
+                                    .to(Families::Table, "id")
                                     .on_delete(ForeignKeyAction::Restrict),
                             )
                             .to_owned(),

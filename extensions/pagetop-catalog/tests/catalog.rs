@@ -77,7 +77,7 @@ mod migration {
                             .foreign_key(
                                 ForeignKey::create()
                                     .from(Colors::Table, Colors::FamilyId)
-                                    .to(Alias::new("families"), Alias::new("id"))
+                                    .to("families", "id")
                                     .on_delete(ForeignKeyAction::Restrict),
                             )
                             .to_owned(),
@@ -118,12 +118,7 @@ mod sizes_migration {
                         catalog_table(Sizes::Table, columns)
                             .col(integer(Sizes::FamilyId))
                             .col(double_null(Sizes::Inches))
-                            .index(
-                                Index::create()
-                                    .unique()
-                                    .col(Sizes::FamilyId)
-                                    .col(Alias::new("name")),
-                            )
+                            .index(Index::create().unique().col(Sizes::FamilyId).col("name"))
                             .to_owned(),
                     )
                     .await
@@ -176,7 +171,7 @@ mod units_migration {
                             .foreign_key(
                                 ForeignKey::create()
                                     .from(Units::Table, Units::ParentId)
-                                    .to(Units::Table, Alias::new("id"))
+                                    .to(Units::Table, "id")
                                     .on_delete(ForeignKeyAction::Restrict),
                             )
                             .foreign_key(

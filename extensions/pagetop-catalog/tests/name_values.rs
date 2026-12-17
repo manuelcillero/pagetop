@@ -3,14 +3,14 @@
 
 use pagetop::prelude::*;
 use pagetop_catalog::schema::name_values;
-use pagetop_seaorm::migration::{Alias, Query, SqliteQueryBuilder};
+use pagetop_seaorm::migration::{Query, SqliteQueryBuilder};
 
 #[pagetop::test]
 async fn the_name_goes_in_the_default_language_and_the_rest_as_translations() {
     let values = name_values(&Lc::l("spanish_spain")).expect("a name");
     let sql = Query::insert()
-        .into_table(Alias::new("colors"))
-        .columns(["name", "name_lang", "name_i18n"].map(Alias::new))
+        .into_table("colors")
+        .columns(["name", "name_lang", "name_i18n"])
         .values_panic(values)
         .to_string(SqliteQueryBuilder);
     assert_eq!(
