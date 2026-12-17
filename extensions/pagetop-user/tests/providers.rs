@@ -503,6 +503,7 @@ async fn provider_flows() {
     passwords_are_confirmed_by_whoever_checks_them(&client).await;
     aliases_count_in_their_account(&client).await;
     the_handle_only_acts_on_its_own_accounts().await;
+    display_names_are_stored_as_the_forms_store_them().await;
     managed_roles_survive_the_administration_form(&client, &admin).await;
     interrupted_changes_leave_nothing_half_done(&client).await;
     provider_data_goes_with_the_account_changes(&client).await;
@@ -904,6 +905,33 @@ async fn the_handle_only_acts_on_its_own_accounts() {
         .execute_unprepared("DELETE FROM user_identities WHERE expected_key = 'admin'")
         .await
         .unwrap();
+}
+
+// Without the spaces around it and, blank, as no name, so that whatever reads the accounts with
+// `accounts_query()` falls back to the username.
+async fn display_names_are_stored_as_the_forms_store_them() {
+    for (username, given, stored) in [
+        ("hugo", "   ", "IS NULL"),
+        ("ines", "  Inés Gil  ", "= 'Inés Gil'"),
+    ] {
+        let data = ExternalUserData::new(username, format!("{username}@example.com"))
+            .with_display_name(given.to_owned());
+        let key = format!("fake:{username}");
+        let account = handle().begin_create(username, &key, data).await.unwrap();
+        let id = account.user_id();
+        account.commit().await.unwrap();
+        let sql =
+            format!("SELECT COUNT(*) AS n FROM users WHERE id = {id} AND display_name {stored}");
+        assert_eq!(query_i64(&sql, "n").await, Some(1), "{username}");
+    }
+    // Longer than the forms take, refused before writing anything.
+    let data = ExternalUserData::new("kai", "kai@example.com").with_display_name("k".repeat(129));
+    assert!(matches!(
+        handle().begin_create("kai", "fake:kai", data).await,
+        Err(AuthError::DisplayNameTooLong(128))
+    ));
+    assert!(handle().find_user("fake:kai").await.unwrap().is_none());
+    changes();
 }
 
 async fn managed_roles_survive_the_administration_form(client: &Client, admin: &str) {

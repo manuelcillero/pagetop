@@ -1,11 +1,13 @@
-// Values that other extensions keep in the session, and the roles of an account.
+// Values that other extensions keep in the session, and the queries on the accounts that they join
+// with their own tables: the roles of an account and the public data of every account.
 // `config/common.toml` gives these tests an in-memory SQLite database with a single connection;
 // every scenario shares it, so they run one after another in a single test.
 
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
-use pagetop_user::Account;
+use pagetop_user::account::{self, AccountColumn};
 use pagetop_user::actions::AfterSessionResolved;
+use pagetop_user::{Account, UserStatus};
 
 use serde::Deserialize;
 
@@ -154,7 +156,7 @@ async fn execute(sql: &str) {
 // **< Scenarios >**********************************************************************************
 
 #[pagetop::test]
-async fn session_data_and_account_roles() {
+async fn session_data_and_account_queries() {
     let client = Client {
         app: Application::prepare(&TestApp).await.test(),
     };
@@ -162,6 +164,7 @@ async fn session_data_and_account_roles() {
     values_change_only_in_unsafe_requests_within_limits(&client).await;
     unreadable_data_does_not_break_the_session(&client).await;
     account_roles_follow_the_session_rule(&client).await;
+    public_account_data_reads_as_a_table().await;
 }
 
 async fn values_live_in_their_session(client: &Client) {
@@ -309,4 +312,132 @@ async fn account_roles_follow_the_session_rule(_client: &Client) {
         .map(|row| row.try_get_by_index::<String>(0).unwrap())
         .collect();
     assert_eq!(keys, ["test:a", "test:b"]);
+}
+
+async fn public_account_data_reads_as_a_table() {
+    for sql in [
+        "INSERT INTO users \
+         (id, username, username_key, username_skeleton, email, email_key, password_hash, \
+          display_name, status) \
+         VALUES (30, 'aperez', 'aperez', 'aperez', 'ana@example.com', 'ana@example.com', '!', \
+                 'Ana Pérez', 1), \
+                (31, 'zoe', 'zoe', 'zoe', 'zoe@example.com', 'zoe@example.com', '!', NULL, 1), \
+                (32, 'lruiz', 'lruiz', 'lruiz', 'luis@example.com', 'luis@example.com', '!', \
+                 'Luis Ruiz', 0)",
+        "CREATE TABLE comments (id INTEGER PRIMARY KEY, user_id INTEGER, editor_id INTEGER, \
+         body TEXT)",
+        // The last one by an account that does not exist.
+        "INSERT INTO comments (id, user_id, editor_id, body) \
+         VALUES (1, 30, 31, 'first'), (2, 31, NULL, 'second'), (3, 32, 30, 'third'), \
+                (4, 99, NULL, 'orphan')",
+    ] {
+        execute(sql).await;
+    }
+    let col = |name: &str| query::Alias::new(name);
+
+    // In the FROM, with the conditions and the order outside: the visible name or, without it, the
+    // username, and every status, blocked included.
+    let select = query::Query::select()
+        .columns([
+            AccountColumn::Id,
+            AccountColumn::Name,
+            AccountColumn::Status,
+        ])
+        .from_subquery(account::accounts_query(), col("accounts"))
+        .and_where(query::Expr::col(AccountColumn::Id).between(30, 32))
+        .order_by(AccountColumn::Name, query::Order::Asc)
+        .to_owned();
+    let accounts: Vec<(i32, String, i16)> = fetch_all(&select)
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| {
+            (
+                row.try_get("", "id").unwrap(),
+                row.try_get("", "name").unwrap(),
+                row.try_get("", "status").unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        accounts,
+        [
+            (30, "Ana Pérez".to_owned(), UserStatus::Active.as_i16()),
+            (32, "Luis Ruiz".to_owned(), UserStatus::Blocked.as_i16()),
+            (31, "zoe".to_owned(), UserStatus::Active.as_i16()),
+        ]
+    );
+
+    // Joined twice in the same query, each time with its own alias, as the author and the editor of
+    // each comment; without an account, no name.
+    let account_of = |alias: &str, column: &str| {
+        query::Expr::col((col(alias), AccountColumn::Id)).equals((col("comments"), col(column)))
+    };
+    let select = query::Query::select()
+        .column((col("comments"), col("body")))
+        .expr_as(
+            query::Expr::col((col("authors"), AccountColumn::Name)),
+            col("author"),
+        )
+        .expr_as(
+            query::Expr::col((col("editors"), AccountColumn::Name)),
+            col("editor"),
+        )
+        .from(col("comments"))
+        .join_subquery(
+            query::JoinType::LeftJoin,
+            account::accounts_query(),
+            col("authors"),
+            account_of("authors", "user_id"),
+        )
+        .join_subquery(
+            query::JoinType::LeftJoin,
+            account::accounts_query(),
+            col("editors"),
+            account_of("editors", "editor_id"),
+        )
+        .order_by((col("comments"), col("id")), query::Order::Asc)
+        .to_owned();
+    let comments: Vec<(String, Option<String>, Option<String>)> = fetch_all(&select)
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| {
+            (
+                row.try_get("", "body").unwrap(),
+                row.try_get("", "author").unwrap(),
+                row.try_get("", "editor").unwrap(),
+            )
+        })
+        .collect();
+    let name = |name: &str| Some(name.to_owned());
+    assert_eq!(
+        comments,
+        [
+            ("first".to_owned(), name("Ana Pérez"), name("zoe")),
+            ("second".to_owned(), name("zoe"), None),
+            ("third".to_owned(), name("Luis Ruiz"), name("Ana Pérez")),
+            ("orphan".to_owned(), None, None),
+        ]
+    );
+
+    // Inside an IN: the comments of the accounts that are not blocked.
+    let not_blocked = query::Query::select()
+        .column(AccountColumn::Id)
+        .from_subquery(account::accounts_query(), col("accounts"))
+        .and_where(query::Expr::col(AccountColumn::Status).ne(UserStatus::Blocked.as_i16()))
+        .to_owned();
+    let select = query::Query::select()
+        .column(col("body"))
+        .from(col("comments"))
+        .and_where(query::Expr::col(col("user_id")).in_subquery(not_blocked))
+        .order_by(col("id"), query::Order::Asc)
+        .to_owned();
+    let bodies: Vec<String> = fetch_all(&select)
+        .await
+        .unwrap()
+        .iter()
+        .map(|row| row.try_get("", "body").unwrap())
+        .collect();
+    assert_eq!(bodies, ["first", "second"]);
 }

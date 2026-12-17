@@ -242,13 +242,71 @@ pide incluir uno en un rol (además de `user:admin_roles`). Los permisos de cada
 por otra, se calculan al guardar, así que comprobarlos en cada petición cuesta lo mismo que sin
 bloques.
 
+## Datos públicos de las cuentas
+
+[`account::accounts_query()`] no consulta la base de datos ni devuelve una lista, sino una consulta
+SQL (un `query::SelectStatement`) que la aplicación usa como una tabla más junto a las suyas. Da una
+fila por cuenta, también las bloqueadas, con su identificador, el nombre que se muestra y su estado,
+en las columnas de [`account::AccountColumn`]. Así la aplicación lee en una sola consulta sus
+propias tablas junto con el nombre o el estado de las cuentas a las que apuntan, sin escribir los
+nombres de la tabla de cuentas ni de sus columnas: si la extensión los cambia, la consulta de la
+aplicación sigue igual.
+
+El nombre es el visible o, si la cuenta no tiene, el nombre de usuario:
+
+| `username` | `display_name` | `name`      |
+|------------|----------------|-------------|
+| `aperez`   | `Ana Pérez`    | `Ana Pérez` |
+| `zoe`      | `NULL`         | `zoe`       |
+
+En el ejemplo, la tabla `comments` de la aplicación guarda en `user_id` la cuenta que escribió cada
+comentario. La consulta enlaza las cuentas con el alias `authors`, lee cada comentario con el nombre
+de su autor y deja fuera los comentarios de las cuentas bloqueadas. Las condiciones van fuera de la
+subconsulta, con las columnas de `AccountColumn`:
+
+```rust,no_run
+use pagetop::prelude::*;
+use pagetop_seaorm::db::*;
+use pagetop_user::UserStatus;
+use pagetop_user::account::{self, AccountColumn};
+
+fn comments_query() -> query::SelectStatement {
+    let comments = query::Alias::new("comments");
+    let authors = query::Alias::new("authors");
+    query::Query::select()
+        .column((comments.clone(), query::Alias::new("body")))
+        .column((authors.clone(), AccountColumn::Id))
+        .column((authors.clone(), AccountColumn::Name))
+        .from(comments.clone())
+        .join_subquery(
+            query::JoinType::InnerJoin,
+            account::accounts_query(),
+            authors.clone(),
+            query::Expr::col((authors.clone(), AccountColumn::Id))
+                .equals((comments, query::Alias::new("user_id"))),
+        )
+        .and_where(
+            query::Expr::col((authors, AccountColumn::Status)).ne(UserStatus::Blocked.as_i16()),
+        )
+        .to_owned()
+}
+```
+
+Con las cuentas de la tabla anterior, la columna `name` trae `Ana Pérez` o `zoe`, junto al `id` que
+pide [`UserName`](component::UserName) para mostrar el nombre enlazado a su perfil.
+
+PostgreSQL y MySQL integran la subconsulta en la consulta de la aplicación, así que cuesta lo mismo
+que enlazar la tabla. SQLite también, salvo en dos casos. Con `DISTINCT`, si la subconsulta puede
+quedar sin fila (como en un `LEFT JOIN`), copia antes todas las cuentas en una tabla temporal. A la
+derecha de un `RIGHT JOIN` o de un `FULL JOIN` también las copia, y además recorre la copia entera
+por cada fila de la otra tabla, así que con unos miles de cuentas tarda segundos; basta con
+escribirlo al revés, con la subconsulta a la izquierda de un `LEFT JOIN` o de un `FULL JOIN`.
+
 ## Roles de una cuenta
 
-[`account::role_ids_query()`] devuelve los roles de una cuenta en forma de subconsulta. Ni consulta
-la base de datos ni devuelve una lista, sino una consulta SQL (un `query::SelectStatement`) para
-seleccionar los identificadores de esos roles. Son los asignados a la cuenta más «authenticated»
-(que tienen siempre todas las cuentas), y nunca «anonymous»; es decir, los mismos de los que la
-sesión saca los permisos.
+[`account::role_ids_query()`] devuelve también una consulta, la de los identificadores de los roles
+de una cuenta. Son los asignados a la cuenta más «authenticated» (que tienen siempre todas las
+cuentas), y nunca «anonymous»; es decir, los mismos de los que la sesión saca los permisos.
 
 Sirve para que la aplicación cruce, en una sola consulta, los roles de la cuenta con datos que
 guarda en sus propias tablas. En el ejemplo, la tabla `approval_limits` guarda el importe máximo de

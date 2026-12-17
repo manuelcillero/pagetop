@@ -1,4 +1,4 @@
-//! La cuenta del usuario durante una petición y la consulta de sus roles.
+//! La cuenta del usuario durante una petición y las consultas de las cuentas.
 
 use std::collections::HashSet;
 
@@ -181,6 +181,101 @@ impl Account {
             self.display_name()
         }
     }
+}
+
+// **< Datos públicos de las cuentas >**************************************************************
+
+/// Columnas de [`accounts_query()`].
+///
+/// Con ellas, la aplicación nombra las columnas de la subconsulta sin escribirlas como texto. Se
+/// llaman `id`, `name` y `status`, que es como se leen en cada fila del resultado si la consulta no
+/// les da otro alias.
+#[derive(Clone, Copy, Debug, DeriveIden)]
+pub enum AccountColumn {
+    /// Identificador de la cuenta, al que apuntan las claves ajenas de otras tablas.
+    Id,
+    /// Nombre que se muestra: el visible o, si no tiene, el nombre de usuario; el mismo que
+    /// [`Account::display()`].
+    Name,
+    /// Estado de la cuenta, con el valor de [`UserStatus::as_i16()`], que se lee con
+    /// [`UserStatus::from_i16()`].
+    Status,
+}
+
+/// Subconsulta con los datos públicos de todas las cuentas.
+///
+/// Una fila por cuenta, con las columnas de [`AccountColumn`]: su identificador, el nombre que se
+/// muestra y su estado. Están todas, también las bloqueadas y las pendientes, porque un historial
+/// nombra también a quien ya no entra: quien la usa filtra por el estado si lo necesita. Ni el
+/// email ni ningún otro dato de la cuenta.
+///
+/// Sirve para que la aplicación lea en una sola consulta sus propias tablas junto con el nombre o
+/// el estado de las cuentas a las que apuntan, sin escribir el nombre de la tabla de cuentas ni los
+/// de sus columnas, que son de la extensión y pueden cambiar. Se usa como una tabla más, con un
+/// alias propio: en el `FROM` (`from_subquery()`), en un `JOIN` (`join_subquery()`, una vez por
+/// cada cuenta que se quiera nombrar en la fila, cada una con su alias) o, para un `IN`, en el
+/// `FROM` de otra subconsulta que elija sólo [`AccountColumn::Id`]. Las condiciones y el orden van
+/// en la consulta que la usa, con las columnas de [`AccountColumn`]; la subconsulta se enlaza tal
+/// cual, porque dentro de ella las columnas son las de la tabla.
+///
+/// PostgreSQL y MySQL integran la subconsulta en la consulta que la usa, así que cuesta lo mismo
+/// que enlazar la tabla. SQLite también, salvo en dos casos. Con `DISTINCT`, si la subconsulta
+/// puede quedar sin fila (como en un `LEFT JOIN`), copia antes todas las cuentas en una tabla
+/// temporal. A la derecha de un `RIGHT JOIN` o de un `FULL JOIN` también las copia, y además
+/// recorre la copia entera por cada fila de la otra tabla, así que con unos miles de cuentas tarda
+/// segundos; basta con escribirlo al revés, con la subconsulta a la izquierda de un `LEFT JOIN` o
+/// de un `FULL JOIN`.
+///
+/// El identificador y el nombre son lo que pide [`UserName`](crate::component::UserName) para
+/// mostrarlo enlazado a su perfil.
+///
+/// # Ejemplo
+///
+/// ```rust,no_run
+/// # use pagetop::prelude::*;
+/// use pagetop_seaorm::db::*;
+/// use pagetop_user::UserStatus;
+/// use pagetop_user::account::{self, AccountColumn};
+///
+/// // Cada comentario de la tabla `comments` de la aplicación, con el identificador y el nombre de
+/// // su autor, salvo los comentarios de las cuentas bloqueadas.
+/// let comments = query::Alias::new("comments");
+/// let authors = query::Alias::new("authors");
+/// let select = query::Query::select()
+///     .column((comments.clone(), query::Alias::new("body")))
+///     .column((authors.clone(), AccountColumn::Id))
+///     .column((authors.clone(), AccountColumn::Name))
+///     .from(comments.clone())
+///     .join_subquery(
+///         query::JoinType::InnerJoin,
+///         account::accounts_query(),
+///         authors.clone(),
+///         query::Expr::col((authors.clone(), AccountColumn::Id))
+///             .equals((comments, query::Alias::new("user_id"))),
+///     )
+///     .and_where(
+///         query::Expr::col((authors, AccountColumn::Status)).ne(UserStatus::Blocked.as_i16()),
+///     )
+///     .to_owned();
+/// ```
+pub fn accounts_query() -> query::SelectStatement {
+    // El nombre visible nunca se guarda en blanco (se guarda `NULL`), así que basta `COALESCE` para
+    // seguir la regla de `Account::display()`.
+    query::Query::select()
+        .expr_as(query::Expr::col(user::Column::Id), AccountColumn::Id)
+        .expr_as(
+            query::Func::coalesce([
+                query::Expr::col(user::Column::DisplayName).into(),
+                query::Expr::col(user::Column::Username).into(),
+            ]),
+            AccountColumn::Name,
+        )
+        .expr_as(
+            query::Expr::col(user::Column::Status),
+            AccountColumn::Status,
+        )
+        .from(user::Entity)
+        .to_owned()
 }
 
 // **< Roles de una cuenta >************************************************************************

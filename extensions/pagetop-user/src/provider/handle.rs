@@ -84,7 +84,7 @@ impl ExternalUserData {
         self
     }
 
-    /// Nombre visible.
+    /// Nombre visible (ver [`ProviderHandle::begin_create()`]).
     pub fn with_display_name(mut self, display_name: impl Into<Option<String>>) -> Self {
         self.display_name = display_name.into();
         self
@@ -317,7 +317,9 @@ impl ProviderHandle {
     ///
     /// La cuenta no tiene contraseña local (no se puede entrar con ninguna). El nombre de usuario
     /// debe cumplir la política de identidad, y ni él (ni uno que se confunda con él) ni el email
-    /// pueden estar en uso. El estado sólo puede ser [`UserStatus::Active`] o
+    /// pueden estar en uso. El nombre visible se guarda como en los formularios, sin espacios en
+    /// los extremos (en blanco, la cuenta queda sin él), y uno más largo de lo que admiten falla
+    /// con [`AuthError::DisplayNameTooLong`]. El estado sólo puede ser [`UserStatus::Active`] o
     /// [`UserStatus::AwaitingApproval`]. La cuenta y su identidad sólo existen si se confirma la
     /// transacción, y la auditoría la recibe como un alta hecha por el sistema.
     ///
@@ -337,6 +339,13 @@ impl ProviderHandle {
         }
         let username = identity::username(&data.username, config::SETTINGS.identity_policy, None)?;
         let email = identity::email(&data.email)?;
+        // Como lo guardan los formularios: sin espacios en los extremos y, en blanco, `NULL`.
+        let display_name = data
+            .display_name
+            .as_deref()
+            .and_then(util::non_blank)
+            .map(str::to_owned);
+        let display_name = normalized_field(UserField::DisplayName, display_name)?;
         ensure_username_available(dbconn(), &username, None).await?;
         ensure_email_available(dbconn(), &email, None).await?;
         if self.find_user(external_key).await?.is_some() {
@@ -349,7 +358,7 @@ impl ProviderHandle {
             email_verified_at: Set(data.email_verified.then_some(now)),
             password_hash: Set(UNUSABLE_HASH.to_owned()),
             status: Set(data.status.as_i16()),
-            display_name: Set(data.display_name),
+            display_name: Set(display_name),
             failed_login_count: Set(0),
             is_admin: Set(false),
             created_at: Set(now),
