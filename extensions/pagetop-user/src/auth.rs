@@ -4,7 +4,7 @@
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
-use crate::account::UserStatus;
+use crate::account;
 use crate::config;
 use crate::entity::{role_permission, user, user_identity};
 use crate::error::AuthError;
@@ -249,11 +249,11 @@ async fn sign_in(
     if user_model.locked_until.is_some_and(|until| until > now) {
         return Err(AuthError::AccountLocked);
     }
-    match UserStatus::from_i16(user_model.status) {
-        UserStatus::Blocked => return Err(AuthError::AccountBlocked),
-        UserStatus::Pending => return Err(AuthError::AccountPending),
-        UserStatus::AwaitingApproval => return Err(AuthError::AccountAwaitingApproval),
-        UserStatus::Active => {}
+    match account::Status::from_i16(user_model.status) {
+        account::Status::Blocked => return Err(AuthError::AccountBlocked),
+        account::Status::Pending => return Err(AuthError::AccountPending),
+        account::Status::AwaitingApproval => return Err(AuthError::AccountAwaitingApproval),
+        account::Status::Active => {}
     }
 
     // Último acceso y recuento de fallos a cero. La contraseña local sólo se vuelve a cifrar si se
@@ -352,9 +352,9 @@ pub async fn register(
     let hash = password::hash_password_async(plain_password).await?;
     let now = Utc::now();
     let status = if config::SETTINGS.require_email_verification {
-        UserStatus::Pending
+        account::Status::Pending
     } else {
-        UserStatus::Active
+        account::Status::Active
     };
 
     let mut new_user = user::ActiveModel {
@@ -753,10 +753,10 @@ pub(crate) async fn verify_email(user_id: i32, plain_token: &str) -> Result<(), 
             user::Entity::update_many()
                 .col_expr(
                     user::Column::Status,
-                    query::Expr::value(UserStatus::Active.as_i16()),
+                    query::Expr::value(account::Status::Active.as_i16()),
                 )
                 .filter(user::Column::Id.eq(user_id))
-                .filter(user::Column::Status.eq(UserStatus::Pending.as_i16()))
+                .filter(user::Column::Status.eq(account::Status::Pending.as_i16()))
                 .exec(txn)
                 .await?;
             let after = UserState::read(txn, user_id).await?;
@@ -1094,7 +1094,7 @@ async fn do_seed(username: Username, email: Email) {
         id: ActiveValue::NotSet,
         email_verified_at: Set(Some(now)),
         password_hash: Set(hash),
-        status: Set(UserStatus::Active.as_i16()),
+        status: Set(account::Status::Active.as_i16()),
         language: Set(None),
         timezone: Set(None),
         theme: Set(None),

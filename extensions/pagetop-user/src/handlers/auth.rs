@@ -378,12 +378,12 @@ pub async fn password_reset_post(
     }
     let mail_request = request.clone();
     tokio::spawn(async move {
-        use crate::account::UserStatus;
+        use crate::account;
         use crate::entity::user;
         use crate::identity::email_key;
         let found = user::Entity::find()
             .filter(user::Column::EmailKey.eq(email_key(&form.email)))
-            .filter(user::Column::Status.eq(UserStatus::Active.as_i16()))
+            .filter(user::Column::Status.eq(account::Status::Active.as_i16()))
             .one(dbconn())
             .await;
         let user_model = match found {

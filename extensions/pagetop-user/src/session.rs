@@ -13,7 +13,7 @@ use pagetop_seaorm::db::*;
 use serde_json::{Map, Value};
 
 use crate::ANONYMOUS_ROLE_ID;
-use crate::account::{self, Account, PermissionSet, UserStatus};
+use crate::account::{self, Account, PermissionSet};
 use crate::config;
 use crate::entity::{role_effective_permission, session, user};
 use crate::error::AuthError;
@@ -119,7 +119,9 @@ pub(crate) async fn load_user_from_session(
             return (CurrentUser::anonymous(), None, None);
         }
     };
-    if sess.expires_at < now || UserStatus::from_i16(user_model.status) != UserStatus::Active {
+    if sess.expires_at < now
+        || account::Status::from_i16(user_model.status) != account::Status::Active
+    {
         return (CurrentUser::anonymous(), None, None);
     }
 

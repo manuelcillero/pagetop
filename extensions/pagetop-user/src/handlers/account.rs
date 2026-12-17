@@ -7,7 +7,7 @@ use serde::Deserialize;
 use pagetop::prelude::*;
 use pagetop_htmx::prelude::*;
 
-use crate::account::{Account, UserStatus};
+use crate::account::{self, Account};
 use crate::auth;
 use crate::component::admin::{UserForm, UserFormMode};
 use crate::component::{
@@ -304,7 +304,7 @@ pub(crate) async fn public_profile_get(
     let Ok(user) = user_admin::find_user(id).await else {
         return Err(ErrorPage::NotFound(request));
     };
-    if UserStatus::from_i16(user.status) != UserStatus::Active
+    if account::Status::from_i16(user.status) != account::Status::Active
         && !has_permission(&request, &UserPermission::AdminUsers)
     {
         return Err(ErrorPage::NotFound(request));

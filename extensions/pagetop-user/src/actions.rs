@@ -13,7 +13,7 @@
 
 use pagetop::prelude::*;
 
-use crate::account::{Account, UserStatus};
+use crate::account::{self, Account};
 
 // **< AfterSessionResolved >***********************************************************************
 
@@ -76,7 +76,8 @@ impl AfterSessionResolved {
 // **< AfterUserStatusChanged >*********************************************************************
 
 /// Tipo de función de la acción [`AfterUserStatusChanged`].
-pub type FnAfterUserStatusChanged = fn(user_id: i32, before: UserStatus, after: UserStatus);
+pub type FnAfterUserStatusChanged =
+    fn(user_id: i32, before: account::Status, after: account::Status);
 
 /// Acción que se ejecuta tras cambiar el estado de una cuenta.
 ///
@@ -107,7 +108,7 @@ impl AfterUserStatusChanged {
         self
     }
 
-    pub(crate) fn dispatch(user_id: i32, before: UserStatus, after: UserStatus) {
+    pub(crate) fn dispatch(user_id: i32, before: account::Status, after: account::Status) {
         dispatch_actions(|action: &Self| (action.f)(user_id, before, after));
     }
 }

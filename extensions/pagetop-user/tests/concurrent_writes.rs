@@ -11,7 +11,7 @@
 
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
-use pagetop_user::UserStatus;
+use pagetop_user::prelude::*;
 use pagetop_user::provider::*;
 
 use std::sync::OnceLock;
@@ -279,7 +279,7 @@ admin_password = "admin-password"
     let active = format!("SELECT status FROM users WHERE id = {ana}");
     assert_eq!(
         query_i64(&active).await,
-        i64::from(UserStatus::Active.as_i16())
+        i64::from(account::Status::Active.as_i16())
     );
 
     // A role is locked before changing it.

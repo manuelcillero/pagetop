@@ -51,7 +51,7 @@ pub use policy::{AccountPolicy, FieldPolicy, HelpLink, LoginHints, ResetLink, Re
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
-use crate::account::UserStatus;
+use crate::account;
 use crate::auth::PendingAttempt;
 use crate::config;
 use crate::entity::{user, user_identity};
@@ -77,7 +77,7 @@ pub struct UserRef {
     email: String,
     /// Estado de la cuenta.
     #[getters(copy)]
-    status: UserStatus,
+    status: account::Status,
     /// Si es una cuenta de administrador (`is_admin`).
     #[getters(copy)]
     is_admin: bool,
@@ -92,7 +92,7 @@ impl From<&user::Model> for UserRef {
             id: user.id,
             username: user.username.clone(),
             email: user.email.clone(),
-            status: UserStatus::from_i16(user.status),
+            status: account::Status::from_i16(user.status),
             is_admin: user.is_admin,
             locked_until: user.locked_until,
         }
@@ -724,7 +724,7 @@ mod tests {
             id: 1,
             username: "ana".into(),
             email: "ana@example.com".into(),
-            status: UserStatus::Active,
+            status: account::Status::Active,
             is_admin,
             locked_until: None,
         }

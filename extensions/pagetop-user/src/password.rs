@@ -12,7 +12,7 @@ use rand_core::OsRng;
 
 use std::sync::LazyLock;
 
-use crate::account::UserStatus;
+use crate::account;
 use crate::config;
 use crate::error::AuthError;
 
@@ -108,11 +108,11 @@ pub(crate) async fn verify_password_without_account(plain: &str) {
 /// la cuenta no existe.
 pub async fn confirm_password(user_id: i32, password: &util::SecretStr) -> Result<(), AuthError> {
     let user = crate::auth::checked_user(user_id, password).await?;
-    match UserStatus::from_i16(user.status) {
-        UserStatus::Active => Ok(()),
-        UserStatus::Blocked => Err(AuthError::AccountBlocked),
-        UserStatus::Pending => Err(AuthError::AccountPending),
-        UserStatus::AwaitingApproval => Err(AuthError::AccountAwaitingApproval),
+    match account::Status::from_i16(user.status) {
+        account::Status::Active => Ok(()),
+        account::Status::Blocked => Err(AuthError::AccountBlocked),
+        account::Status::Pending => Err(AuthError::AccountPending),
+        account::Status::AwaitingApproval => Err(AuthError::AccountAwaitingApproval),
     }
 }
 

@@ -542,7 +542,7 @@ impl Signer {
     }
 
     /// Si quien firma tiene el permiso indicado, como
-    /// [`Account::has_permission()`](crate::Account::has_permission).
+    /// [`Account::has_permission()`](crate::account::Account::has_permission).
     ///
     /// El acceso de la ruta sólo se ha comprobado para el usuario de la sesión, no para otra
     /// persona que firme en su lugar: el *handler* comprueba siempre con el `Signer` el permiso de

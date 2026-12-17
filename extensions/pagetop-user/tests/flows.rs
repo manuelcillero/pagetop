@@ -116,7 +116,7 @@ async fn require_entry(
 ) -> Response {
     let entered = request
         .extensions()
-        .get::<pagetop_user::Account>()
+        .get::<pagetop_user::account::Account>()
         .and_then(|account| account.session_value::<bool>(key))
         .unwrap_or(false);
     if entered {
@@ -128,7 +128,7 @@ async fn require_entry(
 
 async fn screen_page(request: HttpRequest) -> String {
     let name = request
-        .extension::<pagetop_user::Account>()
+        .extension::<pagetop_user::account::Account>()
         .map(|account| account.display().to_owned())
         .unwrap_or_default();
     format!("Screen of {name}")

@@ -241,13 +241,13 @@ bloques.
 
 ## Datos públicos de las cuentas
 
-`account::accounts_query()` no consulta la base de datos ni devuelve una lista, sino una consulta
+`account::accounts_subquery()` no consulta la base de datos ni devuelve una lista, sino una consulta
 SQL (un `query::SelectStatement`) que la aplicación usa como una tabla más junto a las suyas. Da una
 fila por cuenta, también las bloqueadas, con su identificador, el nombre que se muestra y su estado,
-en las columnas de `account::AccountColumn`. Así la aplicación lee en una sola consulta sus propias
-tablas junto con el nombre o el estado de las cuentas a las que apuntan, sin escribir los nombres de
-la tabla de cuentas ni de sus columnas: si la extensión los cambia, la consulta de la aplicación
-sigue igual.
+en las columnas de `account::Column`. Así la aplicación lee en una sola consulta sus propias tablas
+junto con el nombre o el estado de las cuentas a las que apuntan, sin escribir los nombres de la
+tabla de cuentas ni de sus columnas: si la extensión los cambia, la consulta de la aplicación sigue
+igual.
 
 El nombre es el visible o, si la cuenta no tiene, el nombre de usuario:
 
@@ -259,31 +259,31 @@ El nombre es el visible o, si la cuenta no tiene, el nombre de usuario:
 En el ejemplo, la tabla `comments` de la aplicación guarda en `user_id` la cuenta que escribió cada
 comentario. La consulta enlaza las cuentas con el alias `authors`, lee cada comentario con el nombre
 de su autor y deja fuera los comentarios de las cuentas bloqueadas. Las condiciones van fuera de la
-subconsulta, con las columnas de `AccountColumn`:
+subconsulta, con las columnas de `account::Column`:
 
 ```rust,no_run
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
-use pagetop_user::UserStatus;
-use pagetop_user::account::{self, AccountColumn};
+use pagetop_user::prelude::*;
 
 fn comments_query() -> query::SelectStatement {
     let comments = query::Alias::new("comments");
     let authors = query::Alias::new("authors");
     query::Query::select()
         .column((comments.clone(), query::Alias::new("body")))
-        .column((authors.clone(), AccountColumn::Id))
-        .column((authors.clone(), AccountColumn::Name))
+        .column((authors.clone(), account::Column::Id))
+        .column((authors.clone(), account::Column::Name))
         .from(comments.clone())
         .join_subquery(
             query::JoinType::InnerJoin,
-            account::accounts_query(),
+            account::accounts_subquery(),
             authors.clone(),
-            query::Expr::col((authors.clone(), AccountColumn::Id))
+            query::Expr::col((authors.clone(), account::Column::Id))
                 .equals((comments, query::Alias::new("user_id"))),
         )
         .and_where(
-            query::Expr::col((authors, AccountColumn::Status)).ne(UserStatus::Blocked.as_i16()),
+            query::Expr::col((authors, account::Column::Status))
+                .ne(account::Status::Blocked.as_i16()),
         )
         .to_owned()
 }
@@ -301,8 +301,8 @@ escribirlo al revés, con la subconsulta a la izquierda de un `LEFT JOIN` o de u
 
 ## Roles de una cuenta
 
-`account::role_ids_query()` devuelve también una consulta, la de los identificadores de los roles de
-una cuenta. Son los asignados a la cuenta más «authenticated» (que tienen siempre todas las
+`account::role_ids_subquery()` devuelve también una consulta, la de los identificadores de los roles
+de una cuenta. Son los asignados a la cuenta más «authenticated» (que tienen siempre todas las
 cuentas), y nunca «anonymous»; es decir, los mismos de los que la sesión saca los permisos.
 
 Sirve para que la aplicación cruce, en una sola consulta, los roles de la cuenta con datos que
@@ -313,7 +313,7 @@ toma las filas de los roles de la cuenta (`in_subquery()`) y se queda con el may
 ```rust,no_run
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
-use pagetop_user::account;
+use pagetop_user::prelude::*;
 
 // El mayor importe que pueden aprobar los roles de la cuenta `user_id`.
 fn max_amount_query(user_id: i32) -> query::SelectStatement {
@@ -322,7 +322,7 @@ fn max_amount_query(user_id: i32) -> query::SelectStatement {
         .from(query::Alias::new("approval_limits"))
         .and_where(
             query::Expr::col(query::Alias::new("role_id"))
-                .in_subquery(account::role_ids_query(user_id)),
+                .in_subquery(account::role_ids_subquery(user_id)),
         )
         .to_owned()
 }
@@ -350,7 +350,7 @@ dure, como el centro en el que trabaja. Se guardan con `session::set_value()` de
 
 ```rust,no_run
 use pagetop::prelude::*;
-use pagetop_user::Account;
+use pagetop_user::prelude::*;
 
 // En Extension::actions(): pagetop_user::actions::AfterSessionResolved::new(require_site)
 fn require_site(request: &HttpRequest, account: &Account) -> Option<Response> {

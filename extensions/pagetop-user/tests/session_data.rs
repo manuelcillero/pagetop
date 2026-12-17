@@ -5,9 +5,8 @@
 
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
-use pagetop_user::account::{self, AccountColumn};
 use pagetop_user::actions::AfterSessionResolved;
-use pagetop_user::{Account, UserStatus};
+use pagetop_user::prelude::*;
 
 use serde::Deserialize;
 
@@ -273,7 +272,7 @@ async fn account_roles_follow_the_session_rule(_client: &Client) {
         execute(sql).await;
     }
     let role_ids = async |user_id: i32| {
-        let select = pagetop_user::account::role_ids_query(user_id);
+        let select = account::role_ids_subquery(user_id);
         let statement = dbconn().get_database_backend().build(&select);
         let rows = dbconn().query_all(statement).await.unwrap();
         let mut ids: Vec<i32> = rows
@@ -301,7 +300,7 @@ async fn account_roles_follow_the_session_rule(_client: &Client) {
         .and_where(query::Expr::col(query::Alias::new("permission_key")).like("test:%"))
         .and_where(
             query::Expr::col(query::Alias::new("role_id"))
-                .in_subquery(pagetop_user::account::role_ids_query(20)),
+                .in_subquery(account::role_ids_subquery(20)),
         )
         .order_by(query::Alias::new("permission_key"), query::Order::Asc)
         .to_owned();
@@ -339,13 +338,13 @@ async fn public_account_data_reads_as_a_table() {
     // username, and every status, blocked included.
     let select = query::Query::select()
         .columns([
-            AccountColumn::Id,
-            AccountColumn::Name,
-            AccountColumn::Status,
+            account::Column::Id,
+            account::Column::Name,
+            account::Column::Status,
         ])
-        .from_subquery(account::accounts_query(), col("accounts"))
-        .and_where(query::Expr::col(AccountColumn::Id).between(30, 32))
-        .order_by(AccountColumn::Name, query::Order::Asc)
+        .from_subquery(account::accounts_subquery(), col("accounts"))
+        .and_where(query::Expr::col(account::Column::Id).between(30, 32))
+        .order_by(account::Column::Name, query::Order::Asc)
         .to_owned();
     let accounts: Vec<(i32, String, i16)> = fetch_all(&select)
         .await
@@ -359,40 +358,44 @@ async fn public_account_data_reads_as_a_table() {
             )
         })
         .collect();
+    let (active, blocked) = (
+        account::Status::Active.as_i16(),
+        account::Status::Blocked.as_i16(),
+    );
     assert_eq!(
         accounts,
         [
-            (30, "Ana Pérez".to_owned(), UserStatus::Active.as_i16()),
-            (32, "Luis Ruiz".to_owned(), UserStatus::Blocked.as_i16()),
-            (31, "zoe".to_owned(), UserStatus::Active.as_i16()),
+            (30, "Ana Pérez".to_owned(), active),
+            (32, "Luis Ruiz".to_owned(), blocked),
+            (31, "zoe".to_owned(), active),
         ]
     );
 
     // Joined twice in the same query, each time with its own alias, as the author and the editor of
     // each comment; without an account, no name.
     let account_of = |alias: &str, column: &str| {
-        query::Expr::col((col(alias), AccountColumn::Id)).equals((col("comments"), col(column)))
+        query::Expr::col((col(alias), account::Column::Id)).equals((col("comments"), col(column)))
     };
     let select = query::Query::select()
         .column((col("comments"), col("body")))
         .expr_as(
-            query::Expr::col((col("authors"), AccountColumn::Name)),
+            query::Expr::col((col("authors"), account::Column::Name)),
             col("author"),
         )
         .expr_as(
-            query::Expr::col((col("editors"), AccountColumn::Name)),
+            query::Expr::col((col("editors"), account::Column::Name)),
             col("editor"),
         )
         .from(col("comments"))
         .join_subquery(
             query::JoinType::LeftJoin,
-            account::accounts_query(),
+            account::accounts_subquery(),
             col("authors"),
             account_of("authors", "user_id"),
         )
         .join_subquery(
             query::JoinType::LeftJoin,
-            account::accounts_query(),
+            account::accounts_subquery(),
             col("editors"),
             account_of("editors", "editor_id"),
         )
@@ -423,9 +426,9 @@ async fn public_account_data_reads_as_a_table() {
 
     // Inside an IN: the comments of the accounts that are not blocked.
     let not_blocked = query::Query::select()
-        .column(AccountColumn::Id)
-        .from_subquery(account::accounts_query(), col("accounts"))
-        .and_where(query::Expr::col(AccountColumn::Status).ne(UserStatus::Blocked.as_i16()))
+        .column(account::Column::Id)
+        .from_subquery(account::accounts_subquery(), col("accounts"))
+        .and_where(query::Expr::col(account::Column::Status).ne(account::Status::Blocked.as_i16()))
         .to_owned();
     let select = query::Query::select()
         .column(col("body"))

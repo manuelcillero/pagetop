@@ -9,10 +9,9 @@ use pagetop::prelude::*;
 use pagetop_mail::outbox::{self, SentEmail};
 use pagetop_seaorm::db::*;
 use pagetop_user::actions::{AfterSessionResolved, AfterUserStatusChanged, RoleRecord, UserRecord};
-use pagetop_user::error::AuthError;
 use pagetop_user::password::confirm_password;
+use pagetop_user::prelude::*;
 use pagetop_user::provider::*;
-use pagetop_user::{Account, UserStatus};
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -49,7 +48,7 @@ const ALIAS_DOMAIN: &str = "@corp.example";
 // Role managed by the provider (0 = none yet).
 static STAFF: AtomicI32 = AtomicI32::new(0);
 // Status changes announced by `AfterUserStatusChanged`.
-static STATUS_CHANGES: Mutex<Vec<(i32, UserStatus, UserStatus)>> = Mutex::new(Vec::new());
+static STATUS_CHANGES: Mutex<Vec<(i32, account::Status, account::Status)>> = Mutex::new(Vec::new());
 
 fn person(identifier: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
     let identifier = identifier.to_lowercase();
@@ -194,7 +193,7 @@ fn redirect_dora(request: &HttpRequest, account: &Account) -> Option<Response> {
         .then(|| Redirect::see_other("/user"))
 }
 
-fn record_status_change(user_id: i32, before: UserStatus, after: UserStatus) {
+fn record_status_change(user_id: i32, before: account::Status, after: account::Status) {
     STATUS_CHANGES
         .lock()
         .unwrap()
@@ -786,7 +785,7 @@ async fn passwords_are_confirmed_by_whoever_checks_them(client: &Client) {
 
     // Only an active account confirms, and that it is not is only told with the right password.
     change(dora, None, async |account| {
-        account.set_status(UserStatus::Blocked).await
+        account.set_status(account::Status::Blocked).await
     })
     .await
     .unwrap();
@@ -799,7 +798,7 @@ async fn passwords_are_confirmed_by_whoever_checks_them(client: &Client) {
         Err(AuthError::InvalidCredentials)
     ));
     change(dora, None, async |account| {
-        account.set_status(UserStatus::Active).await
+        account.set_status(account::Status::Active).await
     })
     .await
     .unwrap();
@@ -908,7 +907,7 @@ async fn the_handle_only_acts_on_its_own_accounts() {
 }
 
 // Without the spaces around it and, blank, as no name, so that whatever reads the accounts with
-// `accounts_query()` falls back to the username.
+// `accounts_subquery()` falls back to the username.
 async fn display_names_are_stored_as_the_forms_store_them() {
     for (username, given, stored) in [
         ("hugo", "   ", "IS NULL"),
@@ -1041,7 +1040,7 @@ async fn interrupted_changes_leave_nothing_half_done(client: &Client) {
     // The sessions cannot be closed: the account is not blocked.
     interrupt("BEFORE DELETE ON sessions").await;
     let blocked = change(dora, None, async |account| {
-        account.set_status(UserStatus::Blocked).await
+        account.set_status(account::Status::Blocked).await
     })
     .await;
     resume().await;
@@ -1082,7 +1081,7 @@ async fn interrupted_changes_leave_nothing_half_done(client: &Client) {
     )
     .await
     .unwrap();
-    assert!(account.set_status(UserStatus::Blocked).await.is_err());
+    assert!(account.set_status(account::Status::Blocked).await.is_err());
     account
         .txn()
         .execute_unprepared("DROP TRIGGER interrupt")
@@ -1115,7 +1114,7 @@ async fn provider_data_goes_with_the_account_changes(client: &Client) {
     let mut account = handle().begin(dora, None).await.unwrap();
     let update = ExternalUserUpdate::new().with_about(Some("Dropped".into()));
     account.update_user(update).await.unwrap();
-    account.set_status(UserStatus::Blocked).await.unwrap();
+    account.set_status(account::Status::Blocked).await.unwrap();
     account
         .txn()
         .execute_unprepared(&format!("INSERT INTO fake_accounts VALUES ({dora})"))
@@ -1154,7 +1153,7 @@ async fn provider_data_goes_with_the_account_changes(client: &Client) {
     let mut account = handle().begin(dora, None).await.unwrap();
     account.unlink_identity().await.unwrap();
     assert!(matches!(
-        account.set_status(UserStatus::Blocked).await,
+        account.set_status(account::Status::Blocked).await,
         Err(AuthError::NotOwnedByProvider)
     ));
     drop(account);
@@ -1204,8 +1203,8 @@ async fn actions_reach_other_extensions(client: &Client, admin: &str) {
     assert_eq!(reply.status, Status::SEE_OTHER);
     assert!(STATUS_CHANGES.lock().unwrap().contains(&(
         dora,
-        UserStatus::Active,
-        UserStatus::Blocked
+        account::Status::Active,
+        account::Status::Blocked
     )));
     let reply = client.try_login("dora", "dora-dir").await;
     assert!(reply.body.contains("Your account is blocked"));
@@ -1306,12 +1305,12 @@ async fn provider_changes_are_audited_as_the_system(client: &Client, admin: &str
     .await
     .unwrap();
     change(fran, None, async |account| {
-        account.set_status(UserStatus::Blocked).await
+        account.set_status(account::Status::Blocked).await
     })
     .await
     .unwrap();
     change(fran, None, async |account| {
-        account.set_status(UserStatus::Active).await
+        account.set_status(account::Status::Active).await
     })
     .await
     .unwrap();
@@ -1348,7 +1347,7 @@ async fn provider_changes_are_audited_as_the_system(client: &Client, admin: &str
     change(fran, None, async |account| {
         account.grant_roles(&[guards]).await?;
         account.update_user(update).await?;
-        account.set_status(UserStatus::Blocked).await
+        account.set_status(account::Status::Blocked).await
     })
     .await
     .unwrap();
@@ -1362,8 +1361,8 @@ async fn provider_changes_are_audited_as_the_system(client: &Client, admin: &str
     // And the change of status is announced once committed.
     assert!(STATUS_CHANGES.lock().unwrap().ends_with(&[(
         fran,
-        UserStatus::Active,
-        UserStatus::Blocked
+        account::Status::Active,
+        account::Status::Blocked
     )]));
 
     // A local account that an administrator lets the provider link, and then unlinks.

@@ -1,7 +1,7 @@
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
-use crate::account::UserStatus;
+use crate::account;
 use crate::actions::AfterUserStatusChanged;
 use crate::config;
 use crate::entity::{role, session, user, user_identity, user_role, user_token};
@@ -62,7 +62,7 @@ pub struct ExternalUserData {
     email: String,
     email_verified: bool,
     display_name: Option<String>,
-    status: UserStatus,
+    status: account::Status,
 }
 
 impl ExternalUserData {
@@ -73,7 +73,7 @@ impl ExternalUserData {
             email: email.into(),
             email_verified: false,
             display_name: None,
-            status: UserStatus::Active,
+            status: account::Status::Active,
         }
     }
 
@@ -90,8 +90,9 @@ impl ExternalUserData {
         self
     }
 
-    /// Estado inicial: [`UserStatus::Active`] (por defecto) o [`UserStatus::AwaitingApproval`].
-    pub fn with_status(mut self, status: UserStatus) -> Self {
+    /// Estado inicial: [`Active`](account::Status::Active), por defecto, o
+    /// [`AwaitingApproval`](account::Status::AwaitingApproval).
+    pub fn with_status(mut self, status: account::Status) -> Self {
         self.status = status;
         self
     }
@@ -199,7 +200,7 @@ pub struct UpdateReport {
 /// No tiene constructor público ni implementa `Clone`, `Default` ni `Deserialize`:
 ///
 /// ```rust,compile_fail
-/// use pagetop_user::provider::ProviderHandle;
+/// use pagetop_user::provider::*;
 ///
 /// let handle = ProviderHandle { provider: "mine" };
 /// ```
@@ -319,9 +320,9 @@ impl ProviderHandle {
     /// debe cumplir la política de identidad, y ni él (ni uno que se confunda con él) ni el email
     /// pueden estar en uso. El nombre visible se guarda como en los formularios, sin espacios en
     /// los extremos (en blanco, la cuenta queda sin él), y uno más largo de lo que admiten falla
-    /// con [`AuthError::DisplayNameTooLong`]. El estado sólo puede ser [`UserStatus::Active`] o
-    /// [`UserStatus::AwaitingApproval`]. La cuenta y su identidad sólo existen si se confirma la
-    /// transacción, y la auditoría la recibe como un alta hecha por el sistema.
+    /// con [`AuthError::DisplayNameTooLong`]. El estado sólo puede ser [`account::Status::Active`]
+    /// o [`account::Status::AwaitingApproval`]. La cuenta y su identidad sólo existen si se
+    /// confirma la transacción, y la auditoría la recibe como un alta hecha por el sistema.
     ///
     /// Falla con [`AuthError::IdentityTaken`] si otra cuenta ya está vinculada a esa identidad
     /// (p. ej. dos inicios de sesión simultáneos de la misma persona): basta con buscarla de nuevo.
@@ -333,7 +334,7 @@ impl ProviderHandle {
     ) -> Result<AccountTransaction, AuthError> {
         if !matches!(
             data.status,
-            UserStatus::Active | UserStatus::AwaitingApproval
+            account::Status::Active | account::Status::AwaitingApproval
         ) {
             return Err(AuthError::InvalidStatus);
         }
@@ -391,7 +392,7 @@ impl ProviderHandle {
                 return Err(taken_on_conflict(dbconn(), err, Some(&username), &email, None).await);
             }
         };
-        let status = if data.status == UserStatus::Active {
+        let status = if data.status == account::Status::Active {
             "active"
         } else {
             "awaiting approval"
@@ -524,8 +525,9 @@ async fn insert_account(
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
 /// # use pagetop_seaorm::db::*;
-/// # use pagetop_user::error::AuthError;
-/// # use pagetop_user::provider::ProviderHandle;
+/// use pagetop_user::prelude::*;
+/// use pagetop_user::provider::*;
+///
 /// # async fn delete_own_row(txn: &DatabaseTransaction, user_id: i32) -> Result<(), DbErr> {
 /// #     Ok(())
 /// # }
@@ -869,18 +871,18 @@ impl AccountTransaction {
     ///
     /// Si deja de estar activa, se cierran sus sesiones. Nunca bloquea una cuenta de administrador
     /// ([`AuthError::ProtectedAccount`]).
-    pub async fn set_status(&mut self, status: UserStatus) -> Result<(), AuthError> {
+    pub async fn set_status(&mut self, status: account::Status) -> Result<(), AuthError> {
         self.ensure_linked()?;
         let user_id = self.user_id;
         let current = find_user(&self.txn, user_id).await?;
-        if current.is_admin && status != UserStatus::Active {
+        if current.is_admin && status != account::Status::Active {
             return Err(AuthError::ProtectedAccount);
         }
-        let before = UserStatus::from_i16(current.status);
+        let before = account::Status::from_i16(current.status);
         if before == status {
             return Ok(());
         }
-        let closes_sessions = status != UserStatus::Active;
+        let closes_sessions = status != account::Status::Active;
         self.txn
             .transaction::<_, _, AuthError>(|txn| {
                 Box::pin(async move {

@@ -1,4 +1,10 @@
 //! La cuenta del usuario durante una petición y las consultas de las cuentas.
+//!
+//! El módulo llega con el preludio de la extensión (`use pagetop_user::prelude::*;`) y sus
+//! elementos se escriben con el prefijo (`account::Status`, `account::Column`,
+//! `account::accounts_subquery()`), porque un `Status` o un `Column` a secas no dicen de qué son.
+//! Sólo la cuenta de la petición, [`Account`], llega también sin él. Por eso un módulo propio de la
+//! aplicación no debe llamarse `account`: donde se vean los dos, taparía a éste sin aviso.
 
 use std::collections::HashSet;
 
@@ -11,13 +17,13 @@ use serde_json::{Map, Value};
 use crate::entity::{role, user, user_role};
 use crate::{ANONYMOUS_ROLE_ID, AUTHENTICATED_ROLE_ID};
 
-// **< UserStatus >*********************************************************************************
+// **< Status >*************************************************************************************
 
-/// Estado de la cuenta de usuario.
+/// Estado de una cuenta.
 ///
 /// Sólo una cuenta [`Active`](Self::Active) puede iniciar sesión.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum UserStatus {
+pub enum Status {
     /// Puede iniciar sesión.
     Active,
     /// Bloqueada por un administrador (o por el proveedor que la gestiona).
@@ -29,25 +35,25 @@ pub enum UserStatus {
     AwaitingApproval,
 }
 
-impl UserStatus {
+impl Status {
     /// Estado a partir del valor guardado en la base de datos. Un valor desconocido se trata como
     /// bloqueada.
     pub fn from_i16(v: i16) -> Self {
         match v {
-            1 => UserStatus::Active,
-            2 => UserStatus::Pending,
-            3 => UserStatus::AwaitingApproval,
-            _ => UserStatus::Blocked,
+            1 => Status::Active,
+            2 => Status::Pending,
+            3 => Status::AwaitingApproval,
+            _ => Status::Blocked,
         }
     }
 
     // Estado con el nombre `name` de la auditoría de la cuenta, si es uno de ellos.
     pub(crate) fn parse(name: &str) -> Option<Self> {
         [
-            UserStatus::Active,
-            UserStatus::Blocked,
-            UserStatus::Pending,
-            UserStatus::AwaitingApproval,
+            Status::Active,
+            Status::Blocked,
+            Status::Pending,
+            Status::AwaitingApproval,
         ]
         .into_iter()
         .find(|status| status.as_str() == name)
@@ -56,20 +62,20 @@ impl UserStatus {
     // Nombre del estado en la auditoría de la cuenta (ver `trail.rs`).
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
-            UserStatus::Active => "active",
-            UserStatus::Blocked => "blocked",
-            UserStatus::Pending => "pending",
-            UserStatus::AwaitingApproval => "awaiting_approval",
+            Status::Active => "active",
+            Status::Blocked => "blocked",
+            Status::Pending => "pending",
+            Status::AwaitingApproval => "awaiting_approval",
         }
     }
 
     /// Valor que se guarda en la base de datos.
     pub fn as_i16(self) -> i16 {
         match self {
-            UserStatus::Blocked => 0,
-            UserStatus::Active => 1,
-            UserStatus::Pending => 2,
-            UserStatus::AwaitingApproval => 3,
+            Status::Blocked => 0,
+            Status::Active => 1,
+            Status::Pending => 2,
+            Status::AwaitingApproval => 3,
         }
     }
 }
@@ -112,7 +118,7 @@ pub struct Account {
     display_name: String,
     /// Estado de la cuenta.
     #[getters(copy)]
-    status: UserStatus,
+    status: Status,
     // Unión de permisos de sus roles y del rol implícito «authenticated». Vacío si es
     // administrador: no se cargan porque `has_permission()` ya concede todos. Sin getter para que
     // la única consulta posible sea `has_permission()`.
@@ -140,7 +146,7 @@ impl Account {
             username: user.username,
             email: user.email,
             display_name: user.display_name.unwrap_or_default(),
-            status: UserStatus::from_i16(user.status),
+            status: Status::from_i16(user.status),
             permissions,
             is_admin: user.is_admin,
             session_data,
@@ -163,7 +169,7 @@ impl Account {
     ///
     /// ```rust,no_run
     /// # use pagetop::prelude::*;
-    /// use pagetop_user::Account;
+    /// use pagetop_user::prelude::*;
     ///
     /// fn active_site(request: &HttpRequest) -> Option<i32> {
     ///     request.extension::<Account>()?.session_value("myapp.site")
@@ -185,38 +191,39 @@ impl Account {
 
 // **< Datos públicos de las cuentas >**************************************************************
 
-/// Columnas de [`accounts_query()`].
+/// Columnas de [`accounts_subquery()`].
 ///
 /// Con ellas, la aplicación nombra las columnas de la subconsulta sin escribirlas como texto. Se
 /// llaman `id`, `name` y `status`, que es como se leen en cada fila del resultado si la consulta no
-/// les da otro alias.
+/// les da otro alias. No son las de una entidad: no tienen `eq()` ni `is_in()`, y se usan dentro de
+/// una expresión, como `query::Expr::col((alias, account::Column::Name))`.
 #[derive(Clone, Copy, Debug, DeriveIden)]
-pub enum AccountColumn {
+pub enum Column {
     /// Identificador de la cuenta, al que apuntan las claves ajenas de otras tablas.
     Id,
     /// Nombre que se muestra: el visible o, si no tiene, el nombre de usuario; el mismo que
     /// [`Account::display()`].
     Name,
-    /// Estado de la cuenta, con el valor de [`UserStatus::as_i16()`], que se lee con
-    /// [`UserStatus::from_i16()`].
+    /// Estado de la cuenta, con el valor de [`Status::as_i16()`], que se lee con
+    /// [`Status::from_i16()`].
     Status,
 }
 
 /// Subconsulta con los datos públicos de todas las cuentas.
 ///
-/// Una fila por cuenta, con las columnas de [`AccountColumn`]: su identificador, el nombre que se
-/// muestra y su estado. Están todas, también las bloqueadas y las pendientes, porque un historial
-/// nombra también a quien ya no entra: quien la usa filtra por el estado si lo necesita. Ni el
-/// email ni ningún otro dato de la cuenta.
+/// Una fila por cuenta, con las columnas de [`Column`]: su identificador, el nombre que se muestra
+/// y su estado. Están todas, también las bloqueadas y las pendientes, porque un historial nombra
+/// también a quien ya no entra: quien la usa filtra por el estado si lo necesita. Ni el email ni
+/// ningún otro dato de la cuenta.
 ///
 /// Sirve para que la aplicación lea en una sola consulta sus propias tablas junto con el nombre o
 /// el estado de las cuentas a las que apuntan, sin escribir el nombre de la tabla de cuentas ni los
 /// de sus columnas, que son de la extensión y pueden cambiar. Se usa como una tabla más, con un
 /// alias propio: en el `FROM` (`from_subquery()`), en un `JOIN` (`join_subquery()`, una vez por
 /// cada cuenta que se quiera nombrar en la fila, cada una con su alias) o, para un `IN`, en el
-/// `FROM` de otra subconsulta que elija sólo [`AccountColumn::Id`]. Las condiciones y el orden van
-/// en la consulta que la usa, con las columnas de [`AccountColumn`]; la subconsulta se enlaza tal
-/// cual, porque dentro de ella las columnas son las de la tabla.
+/// `FROM` de otra subconsulta que elija sólo [`Column::Id`]. Las condiciones y el orden van en la
+/// consulta que la usa, con las columnas de [`Column`]; la subconsulta se enlaza tal cual, porque
+/// dentro de ella las columnas son las de la tabla.
 ///
 /// PostgreSQL y MySQL integran la subconsulta en la consulta que la usa, así que cuesta lo mismo
 /// que enlazar la tabla. SQLite también, salvo en dos casos. Con `DISTINCT`, si la subconsulta
@@ -234,8 +241,7 @@ pub enum AccountColumn {
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
 /// use pagetop_seaorm::db::*;
-/// use pagetop_user::UserStatus;
-/// use pagetop_user::account::{self, AccountColumn};
+/// use pagetop_user::prelude::*;
 ///
 /// // Cada comentario de la tabla `comments` de la aplicación, con el identificador y el nombre de
 /// // su autor, salvo los comentarios de las cuentas bloqueadas.
@@ -243,37 +249,35 @@ pub enum AccountColumn {
 /// let authors = query::Alias::new("authors");
 /// let select = query::Query::select()
 ///     .column((comments.clone(), query::Alias::new("body")))
-///     .column((authors.clone(), AccountColumn::Id))
-///     .column((authors.clone(), AccountColumn::Name))
+///     .column((authors.clone(), account::Column::Id))
+///     .column((authors.clone(), account::Column::Name))
 ///     .from(comments.clone())
 ///     .join_subquery(
 ///         query::JoinType::InnerJoin,
-///         account::accounts_query(),
+///         account::accounts_subquery(),
 ///         authors.clone(),
-///         query::Expr::col((authors.clone(), AccountColumn::Id))
+///         query::Expr::col((authors.clone(), account::Column::Id))
 ///             .equals((comments, query::Alias::new("user_id"))),
 ///     )
 ///     .and_where(
-///         query::Expr::col((authors, AccountColumn::Status)).ne(UserStatus::Blocked.as_i16()),
+///         query::Expr::col((authors, account::Column::Status))
+///             .ne(account::Status::Blocked.as_i16()),
 ///     )
 ///     .to_owned();
 /// ```
-pub fn accounts_query() -> query::SelectStatement {
+pub fn accounts_subquery() -> query::SelectStatement {
     // El nombre visible nunca se guarda en blanco (se guarda `NULL`), así que basta `COALESCE` para
     // seguir la regla de `Account::display()`.
     query::Query::select()
-        .expr_as(query::Expr::col(user::Column::Id), AccountColumn::Id)
+        .expr_as(query::Expr::col(user::Column::Id), Column::Id)
         .expr_as(
             query::Func::coalesce([
                 query::Expr::col(user::Column::DisplayName).into(),
                 query::Expr::col(user::Column::Username).into(),
             ]),
-            AccountColumn::Name,
+            Column::Name,
         )
-        .expr_as(
-            query::Expr::col(user::Column::Status),
-            AccountColumn::Status,
-        )
+        .expr_as(query::Expr::col(user::Column::Status), Column::Status)
         .from(user::Entity)
         .to_owned()
 }
@@ -295,6 +299,7 @@ pub fn accounts_query() -> query::SelectStatement {
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
 /// use pagetop_seaorm::db::*;
+/// use pagetop_user::prelude::*;
 ///
 /// // Niveles que la tabla `role_levels` de la aplicación da a los roles de la cuenta 7.
 /// let select = query::Query::select()
@@ -302,11 +307,11 @@ pub fn accounts_query() -> query::SelectStatement {
 ///     .from(query::Alias::new("role_levels"))
 ///     .and_where(
 ///         query::Expr::col(query::Alias::new("role_id"))
-///             .in_subquery(pagetop_user::account::role_ids_query(7)),
+///             .in_subquery(account::role_ids_subquery(7)),
 ///     )
 ///     .to_owned();
 /// ```
-pub fn role_ids_query(user_id: i32) -> query::SelectStatement {
+pub fn role_ids_subquery(user_id: i32) -> query::SelectStatement {
     query::Query::select()
         .column((role::Entity, role::Column::Id))
         .from(role::Entity)
@@ -317,7 +322,7 @@ pub fn role_ids_query(user_id: i32) -> query::SelectStatement {
 // Condición de que `column` sea uno de los roles de la cuenta `user_id`: los asignados en
 // `user_role` más «authenticated». «anonymous» se excluye aunque figure en `user_role` (p. ej.
 // insertado directamente en la base de datos): sus permisos nunca llegan a una cuenta. La usan la
-// consulta de permisos de la sesión y `role_ids_query()`, para que las dos sigan la misma regla.
+// consulta de permisos de la sesión y `role_ids_subquery()`, para que las dos sigan la misma regla.
 pub(crate) fn in_account_roles<C: ColumnTrait>(column: C, user_id: i32) -> query::Condition {
     query::Condition::any()
         .add(

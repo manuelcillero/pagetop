@@ -31,7 +31,7 @@ use pagetop_seaorm::db::*;
 
 use serde_json::{Map, Value as Json};
 
-use crate::account::UserStatus;
+use crate::account;
 use crate::actions::{RoleRecord, UserRecord};
 use crate::entity::{
     bundle_permission, permission_bundle, role, role_bundle, role_permission, user, user_identity,
@@ -174,8 +174,8 @@ impl UserState {
     }
 
     /// Estado de la cuenta.
-    pub(crate) fn status(&self) -> UserStatus {
-        UserStatus::from_i16(self.model.status)
+    pub(crate) fn status(&self) -> account::Status {
+        account::Status::from_i16(self.model.status)
     }
 
     /// Si la cuenta es de administrador.
@@ -258,7 +258,7 @@ pub(crate) fn user_change(before: Option<&UserState>, after: &UserState) -> Opti
             optional(after),
         );
     }
-    let status = |m: &user::Model| text(UserStatus::from_i16(m.status).as_str());
+    let status = |m: &user::Model| text(account::Status::from_i16(m.status).as_str());
     push(
         &mut fields,
         "status",
@@ -316,11 +316,11 @@ pub(crate) fn user_change(before: Option<&UserState>, after: &UserState) -> Opti
     if before.is_some() && fields.is_empty() {
         return None;
     }
-    let action = match old.map(|m| UserStatus::from_i16(m.status)) {
+    let action = match old.map(|m| account::Status::from_i16(m.status)) {
         None => audit::AuditAction::Create,
-        Some(before) => match (before, UserStatus::from_i16(new.status)) {
-            (UserStatus::Blocked, UserStatus::Active) => audit::AuditAction::Reactivate,
-            (before, UserStatus::Blocked) if before != UserStatus::Blocked => {
+        Some(before) => match (before, account::Status::from_i16(new.status)) {
+            (account::Status::Blocked, account::Status::Active) => audit::AuditAction::Reactivate,
+            (before, account::Status::Blocked) if before != account::Status::Blocked => {
                 audit::AuditAction::Deactivate
             }
             _ => audit::AuditAction::Update,

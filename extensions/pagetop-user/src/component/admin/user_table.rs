@@ -6,7 +6,7 @@ use pagetop_htmx::hx_table::sort_link;
 
 use crate::ADMIN_USERS_PATH;
 use crate::LOCALES_USER;
-use crate::account::{Account, UserStatus};
+use crate::account::{self, Account};
 use crate::provider;
 use crate::service::user_admin::{UserListItem, UserSortField};
 use crate::user_path;
@@ -232,11 +232,11 @@ async fn roles_cell(user: &UserListItem, cx: &mut Context) -> Html {
     })
 }
 
-pub(crate) fn status_key(status: UserStatus) -> &'static str {
+pub(crate) fn status_key(status: account::Status) -> &'static str {
     match status {
-        UserStatus::Active => "status-active",
-        UserStatus::Blocked => "status-blocked",
-        UserStatus::Pending => "status-pending",
-        UserStatus::AwaitingApproval => "status-awaiting-approval",
+        account::Status::Active => "status-active",
+        account::Status::Blocked => "status-blocked",
+        account::Status::Pending => "status-pending",
+        account::Status::AwaitingApproval => "status-awaiting-approval",
     }
 }

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
-use crate::account::UserStatus;
+use crate::account;
 use crate::actions::UserRecord;
 use crate::config;
 use crate::entity::{role, user, user_role};
@@ -50,7 +50,7 @@ pub(crate) struct UserListItem {
     pub username: String,
     pub email: String,
     pub display_name: Option<String>,
-    pub status: UserStatus,
+    pub status: account::Status,
     pub roles: Vec<String>,
     pub is_admin: bool,
 }
@@ -150,7 +150,7 @@ async fn user_items(users: Vec<user::Model>) -> Result<Vec<UserListItem>, AuthEr
             username: u.username,
             email: u.email,
             display_name: u.display_name,
-            status: UserStatus::from_i16(u.status),
+            status: account::Status::from_i16(u.status),
             roles: roles_by_user.remove(&u.id).unwrap_or_default(),
             is_admin: u.is_admin,
         })
@@ -257,7 +257,7 @@ pub(crate) async fn create_user(
         id: ActiveValue::NotSet,
         email_verified_at: Set(Some(now)),
         password_hash: Set(hash),
-        status: Set(UserStatus::Active.as_i16()),
+        status: Set(account::Status::Active.as_i16()),
         language: Set(language.map(str::to_owned)),
         timezone: Set(timezone.map(str::to_owned)),
         theme: Set(theme.map(str::to_owned)),
@@ -526,17 +526,17 @@ async fn insert_user_roles(
 /// ([`AuthError::AdministratorAccount`]).
 pub(crate) async fn set_user_status(
     user_id: i32,
-    new_status: UserStatus,
+    new_status: account::Status,
     acting_user_id: i32,
 ) -> Result<(), AuthError> {
     find_user(user_id).await?;
 
-    if new_status == UserStatus::Blocked && user_id == acting_user_id {
+    if new_status == account::Status::Blocked && user_id == acting_user_id {
         return Err(AuthError::CannotBlockSelf);
     }
 
     let now = Utc::now();
-    let blocking = new_status == UserStatus::Blocked;
+    let blocking = new_status == account::Status::Blocked;
     let before = transaction_write::<_, _, AuthError>(|txn| {
         Box::pin(async move {
             if blocking {
@@ -812,7 +812,7 @@ async fn ensure_not_last_administrator(
         .select_only()
         .column(user::Column::Id)
         .filter(user::Column::IsAdmin.eq(true))
-        .filter(user::Column::Status.eq(UserStatus::Active.as_i16()))
+        .filter(user::Column::Status.eq(account::Status::Active.as_i16()))
         .order_by(user::Column::Id, query::Order::Asc)
         .lock(trail::modify_lock(txn.get_database_backend()))
         .into_tuple()

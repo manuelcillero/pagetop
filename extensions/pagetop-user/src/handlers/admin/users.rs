@@ -8,7 +8,7 @@ use pagetop_htmx::prelude::*;
 
 use crate::ADMIN_USERS_PATH;
 use crate::LOCALES_USER;
-use crate::account::{Account, UserStatus};
+use crate::account::{self, Account};
 use crate::actions::UserRecord;
 use crate::component::admin::{
     AdminPasswordForm, USER_ADMIN_FORM_ID, UserForm, UserFormMode, UserTable,
@@ -333,7 +333,7 @@ async fn render_user_edit(request: HttpRequest, id: i32, error: Option<Lc>) -> R
         Err(err) => return fields_error(request, err).into_response(),
     };
     let policy = provider::account_policy(&user).await;
-    let status = UserStatus::from_i16(user.status);
+    let status = account::Status::from_i16(user.status);
     let is_admin = user.is_admin;
     let username = user.username.clone();
     let form = UserForm::new()
@@ -360,7 +360,7 @@ async fn render_edit_page(
     request: HttpRequest,
     id: i32,
     username: &str,
-    status: UserStatus,
+    status: account::Status,
     is_admin: bool,
     form: UserForm,
 ) -> Response {
@@ -435,7 +435,7 @@ async fn linking_options(user_id: i32, is_admin: bool) -> Vec<(&'static str, Lc,
 // Estado de la cuenta que decide qué botones lleva la edición.
 struct EditActions {
     username: String,
-    status: UserStatus,
+    status: account::Status,
     target_is_admin: bool,
     can_toggle_admin: bool,
     can_change_status: bool,
@@ -463,9 +463,9 @@ fn edit_actions(user_id: i32, state: EditActions, cx: &mut Context) -> Flex {
     // Una cuenta pendiente de verificar su email también se puede activar directamente, p. ej. si
     // el correo de verificación no llegó; una pendiente de aprobación se aprueba.
     let (next_status, label_key) = match state.status {
-        UserStatus::Active => ("blocked", "btn-block"),
-        UserStatus::Blocked | UserStatus::Pending => ("active", "btn-activate"),
-        UserStatus::AwaitingApproval => ("active", "btn-approve"),
+        account::Status::Active => ("blocked", "btn-block"),
+        account::Status::Blocked | account::Status::Pending => ("active", "btn-activate"),
+        account::Status::AwaitingApproval => ("active", "btn-approve"),
     };
     let (next_is_admin, admin_label_key, admin_title_key, admin_confirm_key) =
         if state.target_is_admin {
@@ -668,7 +668,7 @@ pub(crate) async fn edit_post(
         }
         Err(errors) => {
             let roles = available_roles(&role_ids).await.unwrap_or_default();
-            let status = UserStatus::from_i16(user.status);
+            let status = account::Status::from_i16(user.status);
             let form = UserForm::new()
                 .with_policy(policy)
                 .with_username(username)
@@ -861,7 +861,7 @@ fn history_column_label(column: &str) -> Lc {
 // consulta; `None` para mostrarlo como el de cualquier otra columna.
 fn history_value(column: &str, value: &Json, cx: &Context) -> Option<Lc> {
     match (column, value) {
-        ("status", Json::String(name)) => UserStatus::parse(name)
+        ("status", Json::String(name)) => account::Status::parse(name)
             .map(|status| Lc::t(crate::component::admin::status_key(status), &LOCALES_USER)),
         ("email_verified_at", Json::String(at)) => {
             DateTime::parse_from_rfc3339(at).ok().map(|at| {
@@ -919,8 +919,8 @@ pub(crate) async fn status_post(
     };
 
     let new_status = match form.status.as_str() {
-        "blocked" => UserStatus::Blocked,
-        _ => UserStatus::Active,
+        "blocked" => account::Status::Blocked,
+        _ => account::Status::Active,
     };
     let result = user_admin::set_user_status(id, new_status, account.id()).await;
     Ok(reload_edit_page(request, id, result).await)

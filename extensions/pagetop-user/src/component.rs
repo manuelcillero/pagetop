@@ -28,7 +28,7 @@ pub use user_name::UserName;
 
 use pagetop::prelude::*;
 
-use crate::account::UserStatus;
+use crate::account;
 use crate::component::admin::status_key;
 use crate::entity::user;
 use crate::{LOCALES_USER, PROFILE_PATH};
@@ -125,7 +125,7 @@ pub(crate) async fn user_details(
     extra: Vec<(Lc, Lc)>,
     cx: &mut Context,
 ) -> Block {
-    let status = UserStatus::from_i16(user.status);
+    let status = account::Status::from_i16(user.status);
     let mut table = Table::new()
         .with_prop(PropsOp::add_classes("user-details-table"))
         .with_row(
