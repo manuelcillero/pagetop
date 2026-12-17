@@ -233,8 +233,8 @@ pub enum Column {
 /// segundos; basta con escribirlo al revés, con la subconsulta a la izquierda de un `LEFT JOIN` o
 /// de un `FULL JOIN`.
 ///
-/// El identificador y el nombre son lo que pide [`UserName`](crate::component::UserName) para
-/// mostrarlo enlazado a su perfil.
+/// Las tres columnas son lo que pide [`UserName`](crate::component::UserName) para mostrar el
+/// nombre, enlazado a su perfil si quien mira puede verlo.
 ///
 /// # Ejemplo
 ///
@@ -243,24 +243,25 @@ pub enum Column {
 /// use pagetop_seaorm::db::*;
 /// use pagetop_user::prelude::*;
 ///
-/// // Cada comentario de la tabla `comments` de la aplicación, con el identificador y el nombre de
-/// // su autor, salvo los comentarios de las cuentas bloqueadas.
-/// let comments = query::Alias::new("comments");
-/// let authors = query::Alias::new("authors");
+/// const COMMENTS: &str = "comments";
+/// const AUTHORS: &str = "authors";
+///
+/// // Cada comentario de la tabla `comments` de la aplicación, con los datos de su autor, salvo los
+/// // comentarios de las cuentas bloqueadas.
 /// let select = query::Query::select()
-///     .column((comments.clone(), query::Alias::new("body")))
-///     .column((authors.clone(), account::Column::Id))
-///     .column((authors.clone(), account::Column::Name))
-///     .from(comments.clone())
+///     .column((COMMENTS, "body"))
+///     .column((AUTHORS, account::Column::Id))
+///     .column((AUTHORS, account::Column::Name))
+///     .column((AUTHORS, account::Column::Status))
+///     .from(COMMENTS)
 ///     .join_subquery(
 ///         query::JoinType::InnerJoin,
 ///         account::accounts_subquery(),
-///         authors.clone(),
-///         query::Expr::col((authors.clone(), account::Column::Id))
-///             .equals((comments, query::Alias::new("user_id"))),
+///         AUTHORS,
+///         query::Expr::col((AUTHORS, account::Column::Id)).equals((COMMENTS, "user_id")),
 ///     )
 ///     .and_where(
-///         query::Expr::col((authors, account::Column::Status))
+///         query::Expr::col((AUTHORS, account::Column::Status))
 ///             .ne(account::Status::Blocked.as_i16()),
 ///     )
 ///     .to_owned();
@@ -303,12 +304,9 @@ pub fn accounts_subquery() -> query::SelectStatement {
 ///
 /// // Niveles que la tabla `role_levels` de la aplicación da a los roles de la cuenta 7.
 /// let select = query::Query::select()
-///     .column(query::Alias::new("level"))
-///     .from(query::Alias::new("role_levels"))
-///     .and_where(
-///         query::Expr::col(query::Alias::new("role_id"))
-///             .in_subquery(account::role_ids_subquery(7)),
-///     )
+///     .column("level")
+///     .from("role_levels")
+///     .and_where(query::Expr::col("role_id").in_subquery(account::role_ids_subquery(7)))
 ///     .to_owned();
 /// ```
 pub fn role_ids_subquery(user_id: i32) -> query::SelectStatement {

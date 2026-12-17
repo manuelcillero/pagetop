@@ -1,5 +1,6 @@
 // Values that other extensions keep in the session, and the queries on the accounts that they join
-// with their own tables: the roles of an account and the public data of every account.
+// with their own tables: the roles of an account and the public data of every account, which
+// `UserName` shows linked only to the profiles that can be seen.
 // `config/common.toml` gives these tests an in-memory SQLite database with a single connection;
 // every scenario shares it, so they run one after another in a single test.
 
@@ -26,6 +27,7 @@ impl Extension for TestApp {
             .public_route("/test/value", web::get(read_value).post(write_value))
             .public_route("/test/write", web::get(write_from_get))
             .public_route("/test/area", web::get(async || "area"))
+            .public_route("/test/name/{id}", web::get(user_name))
     }
 }
 
@@ -67,6 +69,26 @@ async fn write_value(request: HttpRequest, web::Form(entry): web::Form<Entry>) -
 async fn write_from_get(request: HttpRequest, web::Query(query): web::Query<Key>) -> String {
     let result = pagetop_user::session::set_value(&request, &query.key, 9).await;
     result.map_or_else(|err| err.to_string(), |()| "ok".to_owned())
+}
+
+// The name of an account as `UserName` shows it, with the data of `account::accounts_subquery()`.
+async fn user_name(request: HttpRequest, web::Path(id): web::Path<i32>) -> String {
+    let select = query::Query::select()
+        .columns([
+            account::Column::Id,
+            account::Column::Name,
+            account::Column::Status,
+        ])
+        .from_subquery(account::accounts_subquery(), "accounts")
+        .and_where(query::Expr::col(account::Column::Id).eq(id))
+        .to_owned();
+    let row = fetch_one(&select).await.unwrap().unwrap();
+    let mut name = UserName::of(
+        row.try_get("", "id").unwrap(),
+        row.try_get::<String>("", "name").unwrap(),
+        account::Status::from_i16(row.try_get("", "status").unwrap()),
+    );
+    name.render(&mut Context::new(request)).await.into_string()
 }
 
 // Takes whoever has not chosen a site to choose one, but only in "/test/area", so that the other
@@ -164,6 +186,7 @@ async fn session_data_and_account_queries() {
     unreadable_data_does_not_break_the_session(&client).await;
     account_roles_follow_the_session_rule(&client).await;
     public_account_data_reads_as_a_table().await;
+    names_link_only_to_profiles_that_can_be_seen(&client).await;
 }
 
 async fn values_live_in_their_session(client: &Client) {
@@ -295,14 +318,11 @@ async fn account_roles_follow_the_session_rule(_client: &Client) {
     )
     .await;
     let select = query::Query::select()
-        .column(query::Alias::new("permission_key"))
-        .from(query::Alias::new("role_permissions"))
-        .and_where(query::Expr::col(query::Alias::new("permission_key")).like("test:%"))
-        .and_where(
-            query::Expr::col(query::Alias::new("role_id"))
-                .in_subquery(account::role_ids_subquery(20)),
-        )
-        .order_by(query::Alias::new("permission_key"), query::Order::Asc)
+        .column("permission_key")
+        .from("role_permissions")
+        .and_where(query::Expr::col("permission_key").like("test:%"))
+        .and_where(query::Expr::col("role_id").in_subquery(account::role_ids_subquery(20)))
+        .order_by("permission_key", query::Order::Asc)
         .to_owned();
     let statement = dbconn().get_database_backend().build(&select);
     let rows = dbconn().query_all(statement).await.unwrap();
@@ -332,7 +352,6 @@ async fn public_account_data_reads_as_a_table() {
     ] {
         execute(sql).await;
     }
-    let col = |name: &str| query::Alias::new(name);
 
     // In the FROM, with the conditions and the order outside: the visible name or, without it, the
     // username, and every status, blocked included.
@@ -342,7 +361,7 @@ async fn public_account_data_reads_as_a_table() {
             account::Column::Name,
             account::Column::Status,
         ])
-        .from_subquery(account::accounts_subquery(), col("accounts"))
+        .from_subquery(account::accounts_subquery(), "accounts")
         .and_where(query::Expr::col(account::Column::Id).between(30, 32))
         .order_by(account::Column::Name, query::Order::Asc)
         .to_owned();
@@ -373,33 +392,30 @@ async fn public_account_data_reads_as_a_table() {
 
     // Joined twice in the same query, each time with its own alias, as the author and the editor of
     // each comment; without an account, no name.
-    let account_of = |alias: &str, column: &str| {
-        query::Expr::col((col(alias), account::Column::Id)).equals((col("comments"), col(column)))
+    const COMMENTS: &str = "comments";
+    const AUTHORS: &str = "authors";
+    const EDITORS: &str = "editors";
+    let account_of = |alias: &'static str, column: &'static str| {
+        query::Expr::col((alias, account::Column::Id)).equals((COMMENTS, column))
     };
     let select = query::Query::select()
-        .column((col("comments"), col("body")))
-        .expr_as(
-            query::Expr::col((col("authors"), account::Column::Name)),
-            col("author"),
-        )
-        .expr_as(
-            query::Expr::col((col("editors"), account::Column::Name)),
-            col("editor"),
-        )
-        .from(col("comments"))
+        .column((COMMENTS, "body"))
+        .expr_as(query::Expr::col((AUTHORS, account::Column::Name)), "author")
+        .expr_as(query::Expr::col((EDITORS, account::Column::Name)), "editor")
+        .from(COMMENTS)
         .join_subquery(
             query::JoinType::LeftJoin,
             account::accounts_subquery(),
-            col("authors"),
-            account_of("authors", "user_id"),
+            AUTHORS,
+            account_of(AUTHORS, "user_id"),
         )
         .join_subquery(
             query::JoinType::LeftJoin,
             account::accounts_subquery(),
-            col("editors"),
-            account_of("editors", "editor_id"),
+            EDITORS,
+            account_of(EDITORS, "editor_id"),
         )
-        .order_by((col("comments"), col("id")), query::Order::Asc)
+        .order_by((COMMENTS, "id"), query::Order::Asc)
         .to_owned();
     let comments: Vec<(String, Option<String>, Option<String>)> = fetch_all(&select)
         .await
@@ -427,14 +443,14 @@ async fn public_account_data_reads_as_a_table() {
     // Inside an IN: the comments of the accounts that are not blocked.
     let not_blocked = query::Query::select()
         .column(account::Column::Id)
-        .from_subquery(account::accounts_subquery(), col("accounts"))
+        .from_subquery(account::accounts_subquery(), "accounts")
         .and_where(query::Expr::col(account::Column::Status).ne(account::Status::Blocked.as_i16()))
         .to_owned();
     let select = query::Query::select()
-        .column(col("body"))
-        .from(col("comments"))
-        .and_where(query::Expr::col(col("user_id")).in_subquery(not_blocked))
-        .order_by(col("id"), query::Order::Asc)
+        .column("body")
+        .from(COMMENTS)
+        .and_where(query::Expr::col("user_id").in_subquery(not_blocked))
+        .order_by("id", query::Order::Asc)
         .to_owned();
     let bodies: Vec<String> = fetch_all(&select)
         .await
@@ -443,4 +459,54 @@ async fn public_account_data_reads_as_a_table() {
         .map(|row| row.try_get("", "body").unwrap())
         .collect();
     assert_eq!(bodies, ["first", "second"]);
+}
+
+// `UserName` links an account to its profile only for whoever can open it, so a link never leads to
+// an error page: the profile of an account that is not active needs `user:admin_users` as well.
+// With the accounts of the previous scenario: Ana (30) is active and Luis (32) is blocked.
+async fn names_link_only_to_profiles_that_can_be_seen(client: &Client) {
+    let hash = pagetop_user::password::hash_password("Test-Pass-1!").unwrap();
+    for sql in [
+        "INSERT INTO roles (id, machine_name, label) \
+         VALUES (20, 'viewers', 'Viewers'), (21, 'managers', 'Managers'), (22, 'clerks', 'Clerks')"
+            .to_owned(),
+        "INSERT INTO role_effective_permissions (role_id, permission_key) \
+         VALUES (20, 'user:view_profiles'), (21, 'user:view_profiles'), \
+                (21, 'user:admin_users'), (22, 'user:admin_users')"
+            .to_owned(),
+        format!(
+            "INSERT INTO users \
+             (id, username, username_key, username_skeleton, email, email_key, password_hash, \
+              email_verified_at) \
+             VALUES (40, 'vera', 'vera', 'vera', 'vera@example.com', 'vera@example.com', '{hash}', \
+                     CURRENT_TIMESTAMP), \
+                    (41, 'max', 'max', 'max', 'max@example.com', 'max@example.com', '{hash}', \
+                     CURRENT_TIMESTAMP), \
+                    (42, 'cleo', 'cleo', 'cleo', 'cleo@example.com', 'cleo@example.com', \
+                     '{hash}', CURRENT_TIMESTAMP)"
+        ),
+        "INSERT INTO user_roles (user_id, role_id) VALUES (40, 20), (41, 21), (42, 22)".to_owned(),
+    ] {
+        execute(&sql).await;
+    }
+    // Whether the name links to the profile, and how the profile answers.
+    let seen = async |id: i32, session: &str| {
+        let name = client.get(&format!("/test/name/{id}"), Some(session)).await;
+        assert_eq!(name.status, Status::OK, "{}", name.body);
+        let profile = client.get(&format!("/user/{id}"), Some(session)).await;
+        (name.body.starts_with("<a "), profile.status)
+    };
+
+    // With `user:view_profiles`, only the profiles of the active accounts.
+    let viewer = client.login("vera", "Test-Pass-1!").await;
+    assert_eq!(seen(30, &viewer).await, (true, Status::OK));
+    assert_eq!(seen(32, &viewer).await, (false, Status::NOT_FOUND));
+    // With `user:admin_users` as well, every profile.
+    let manager = client.login("max", "Test-Pass-1!").await;
+    assert_eq!(seen(30, &manager).await, (true, Status::OK));
+    assert_eq!(seen(32, &manager).await, (true, Status::OK));
+    // `user:admin_users` alone does not open any profile.
+    let clerk = client.login("cleo", "Test-Pass-1!").await;
+    assert_eq!(seen(30, &clerk).await, (false, Status::FORBIDDEN));
+    assert_eq!(seen(32, &clerk).await, (false, Status::FORBIDDEN));
 }

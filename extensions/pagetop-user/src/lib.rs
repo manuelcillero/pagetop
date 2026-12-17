@@ -270,30 +270,32 @@ use pagetop_seaorm::db::*;
 use pagetop_user::prelude::*;
 
 fn comments_query() -> query::SelectStatement {
-    let comments = query::Alias::new("comments");
-    let authors = query::Alias::new("authors");
+    const COMMENTS: &str = "comments";
+    const AUTHORS: &str = "authors";
+
     query::Query::select()
-        .column((comments.clone(), query::Alias::new("body")))
-        .column((authors.clone(), account::Column::Id))
-        .column((authors.clone(), account::Column::Name))
-        .from(comments.clone())
+        .column((COMMENTS, "body"))
+        .column((AUTHORS, account::Column::Id))
+        .column((AUTHORS, account::Column::Name))
+        .column((AUTHORS, account::Column::Status))
+        .from(COMMENTS)
         .join_subquery(
             query::JoinType::InnerJoin,
             account::accounts_subquery(),
-            authors.clone(),
-            query::Expr::col((authors.clone(), account::Column::Id))
-                .equals((comments, query::Alias::new("user_id"))),
+            AUTHORS,
+            query::Expr::col((AUTHORS, account::Column::Id)).equals((COMMENTS, "user_id")),
         )
         .and_where(
-            query::Expr::col((authors, account::Column::Status))
+            query::Expr::col((AUTHORS, account::Column::Status))
                 .ne(account::Status::Blocked.as_i16()),
         )
         .to_owned()
 }
 ```
 
-Con las cuentas de la tabla anterior, la columna `name` trae `Ana Pérez` o `zoe`, junto al `id` que
-pide [`UserName`](component::UserName) para mostrar el nombre enlazado a su perfil.
+Con las cuentas de la tabla anterior, la columna `name` trae `Ana Pérez` o `zoe`, junto al `id` y al
+`status` que pide [`UserName`](component::UserName) para mostrar el nombre, enlazado a su perfil si
+quien mira puede verlo.
 
 PostgreSQL y MySQL integran la subconsulta en la consulta de la aplicación, así que cuesta lo mismo
 que enlazar la tabla. SQLite también, salvo en dos casos. Con `DISTINCT`, si la subconsulta puede
@@ -321,12 +323,9 @@ use pagetop_user::prelude::*;
 // El mayor importe que pueden aprobar los roles de la cuenta `user_id`.
 fn max_amount_query(user_id: i32) -> query::SelectStatement {
     query::Query::select()
-        .expr(query::Expr::col(query::Alias::new("max_amount")).max())
-        .from(query::Alias::new("approval_limits"))
-        .and_where(
-            query::Expr::col(query::Alias::new("role_id"))
-                .in_subquery(account::role_ids_subquery(user_id)),
-        )
+        .expr(query::Expr::col("max_amount").max())
+        .from("approval_limits")
+        .and_where(query::Expr::col("role_id").in_subquery(account::role_ids_subquery(user_id)))
         .to_owned()
 }
 ```
