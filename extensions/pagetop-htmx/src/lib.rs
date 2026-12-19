@@ -125,6 +125,7 @@ use pagetop::prelude::*;
 include_locales!(LOCALES_HTMX);
 
 pub mod hx;
+pub mod hx_autocomplete;
 pub mod hx_confirm;
 pub mod hx_filter;
 pub mod hx_pager;
@@ -136,6 +137,7 @@ pub mod response;
 /// *Prelude* de la extensión.
 pub mod prelude {
     pub use crate::hx;
+    pub use crate::hx_autocomplete;
     pub use crate::hx_confirm;
     pub use crate::hx_filter;
     pub use crate::hx_pager;

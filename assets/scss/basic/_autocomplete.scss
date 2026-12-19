@@ -1,0 +1,58 @@
+// Text field with suggestions (`form::select::Autocomplete`). The field is the positioning box of
+// its list, which takes the static position right below the text input (no `top`), so it covers the
+// help text instead of pushing it down.
+.form-field-autocomplete {
+    position: relative;
+}
+
+// The list looks like a dropdown menu (`_dropdown.scss`), as wide as the field.
+.autocomplete-popup {
+    position: absolute;
+    z-index: 1000;
+    left: 0;
+    right: 0;
+    margin-top: 0.25rem;
+    padding: 0.5rem 0;
+    background-color: var(--val-color--bg);
+    border: 1px solid color-mix(in srgb, var(--val-color--border) 15%, var(--val-color--bg));
+    border-radius: 0.375rem;
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+}
+.autocomplete-popup[hidden] {
+    display: none;
+}
+
+// Long lists scroll inside the box, about ten options high.
+.autocomplete-list {
+    max-height: 20rem;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.autocomplete-option {
+    padding: 0.375rem 1rem;
+    color: var(--val-color--text);
+    cursor: pointer;
+}
+// The option reached with the arrow keys or the mouse.
+.autocomplete-option[aria-selected="true"] {
+    color: #fff;
+    background-color: var(--val-color--primary);
+}
+.autocomplete-option[aria-disabled="true"] {
+    color: var(--val-color--text--muted);
+    cursor: default;
+}
+
+// "No matches" or "keep typing", below the options.
+.autocomplete-message {
+    padding: 0.375rem 1rem;
+    font-size: 0.90625rem;
+    font-style: italic;
+    color: var(--val-color--text--muted);
+}
+.autocomplete-message[hidden] {
+    display: none;
+}

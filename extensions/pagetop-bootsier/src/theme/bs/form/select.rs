@@ -2,7 +2,7 @@
 
 use pagetop::prelude::*;
 
-pub use pagetop::base::component::form::select::{Entry, Field, Group, Item};
+pub use pagetop::base::component::form::select::{Autocomplete, Entry, Field, Group, Item, Match};
 
 const EXTRA_FLOATING_LABEL: &str = "bootsier.form.select.floating_label";
 

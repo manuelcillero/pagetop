@@ -366,6 +366,34 @@ fn form_lists() -> Form {
                         .with_rows(Some(4))
                         .with_help(Lc::t("help_technologies", &LOC)),
                 ),
+        )
+        // Campo con sugerencias (form::select::Autocomplete). Sin texto libre ni alta, que es lo
+        // predeterminado, sólo admite una opción de la lista. Son nombres propios, que no se
+        // traducen.
+        .with_child(
+            form::Fieldset::new()
+                .with_legend(Lc::t("fieldset_autocomplete", &LOC))
+                .with_child(
+                    form::select::Autocomplete::new()
+                        .with_name("brand")
+                        .with_label(Lc::t("label_brand", &LOC))
+                        .with_placeholder(Lc::t("placeholder_brand", &LOC))
+                        .with_help(Lc::t("help_brand", &LOC))
+                        .with_list([
+                            ("alfa-romeo", Lc::n("Alfa Romeo")),
+                            ("audi", Lc::n("Audi")),
+                            ("bmw", Lc::n("BMW")),
+                            ("citroen", Lc::n("Citroën")),
+                            ("ford", Lc::n("Ford")),
+                            ("hyundai", Lc::n("Hyundai")),
+                            ("mercedes-benz", Lc::n("Mercedes-Benz")),
+                            ("renault", Lc::n("Renault")),
+                            ("seat", Lc::n("SEAT")),
+                            ("skoda", Lc::n("Škoda")),
+                            ("toyota", Lc::n("Toyota")),
+                            ("volvo", Lc::n("Volvo")),
+                        ]),
+                ),
         );
 
     // Etiquetas flotantes: solo disponibles con el tema Bootsier.

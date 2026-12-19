@@ -495,6 +495,14 @@ body {
             animation-timeline: view();
             animation-range: entry 0 entry 10rem;
         }
+        // The animation never ends, so each piece stays a stacking context of its own, and a list
+        // it displays (a dropdown, the options of a field) would stay under the following pieces.
+        // The piece in use goes over them.
+        .intro-text-body > :not(.block):focus-within,
+        .intro-text-body .block-body > :focus-within {
+            position: relative;
+            z-index: 1;
+        }
     }
 }
 @keyframes intro-reveal {

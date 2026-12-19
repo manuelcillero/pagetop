@@ -39,6 +39,9 @@ fn main() -> std::io::Result<()> {
     // CSS: disposición del componente `Mosaic`.
     compile_scss("assets/scss/mosaic.scss", "static/css/mosaic.min.css")?;
 
+    // JS: lista de sugerencias de `form::select::Autocomplete`.
+    minify_js("assets/js/autocomplete.js", "static/js/autocomplete.min.js")?;
+
     // JS: marcas de cambios sin aplicar de `ListFilter`.
     minify_js("assets/js/list-filter.js", "static/js/list-filter.min.js")?;
 

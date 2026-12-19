@@ -2,6 +2,9 @@
 
 use crate::trace;
 
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
+
 use std::borrow::Cow;
 use std::env;
 use std::io;
@@ -256,6 +259,67 @@ pub fn normalize_property(property: impl AsRef<str>) -> Option<String> {
 #[inline]
 pub fn normalize_token(s: impl AsRef<str>) -> Option<String> {
     non_blank(s.as_ref()).map(|s| s.to_lowercase().replace(char::is_whitespace, "_"))
+}
+
+/// Escribe un texto como se compara en una búsqueda.
+///
+/// En minúsculas, sin tildes ni otras marcas y con un espacio entre sus palabras, que separa todo
+/// lo que no es una letra o una cifra. Las marcas se quitan de la descomposición de cada letra, en
+/// cualquier alfabeto: también las vocales que se escriben como marcas, como en devanagari, donde
+/// `कमल` y `कोमल` dan lo mismo. Algunas letras latinas que no se descomponen se escriben con las
+/// que se teclean en su lugar (`ß` es `ss`, `ł` es `l` y `ħ` es `h`).
+///
+/// Así compara [`form::select::Autocomplete`](crate::base::component::form::select::Autocomplete)
+/// lo escrito con sus opciones: una búsqueda en el servidor que compare con esta función encuentra
+/// lo mismo que el campo. También sirve para guardar en una columna el texto de búsqueda de un
+/// nombre: no deja nada que `LIKE` lea como comodín. Lo guardado hay que calcularlo de nuevo si la
+/// función cambia en otra versión, por ejemplo al tratar más letras.
+///
+/// ```rust
+/// # use pagetop::prelude::*;
+/// assert_eq!(util::search_key("ÁVILA"), "avila");
+/// assert_eq!(util::search_key("Łódź"), "lodz");
+/// assert_eq!(util::search_key("Gießen"), "giessen");
+/// assert_eq!(util::search_key(" L'Hospitalet de Llobregat"), "l hospitalet de llobregat");
+/// assert_eq!(util::search_key("Escaldes-Engordany"), "escaldes engordany");
+/// ```
+pub fn search_key(text: impl AsRef<str>) -> String {
+    let text = text.as_ref();
+    let mut key = String::with_capacity(text.len());
+    let mut space = false;
+    // Minúsculas tras la descomposición, y sin las marcas después: «İ» es «i» y una marca.
+    let letters = text
+        .nfkd()
+        .flat_map(char::to_lowercase)
+        .filter(|&c| !is_combining_mark(c));
+    for c in letters {
+        if !c.is_alphanumeric() {
+            space = !key.is_empty();
+            continue;
+        }
+        if space {
+            key.push(' ');
+            space = false;
+        }
+        // Las mismas letras que `fold()` de `assets/js/autocomplete.js`.
+        match c {
+            'ß' => key.push_str("ss"),
+            'æ' => key.push_str("ae"),
+            'œ' => key.push_str("oe"),
+            'þ' => key.push_str("th"),
+            'ø' => key.push('o'),
+            'ł' => key.push('l'),
+            'đ' | 'ð' => key.push('d'),
+            'ı' => key.push('i'),
+            'ħ' => key.push('h'),
+            'ŧ' => key.push('t'),
+            'ŋ' => key.push_str("ng"),
+            // La sigma final de una palabra.
+            'ς' => key.push('σ'),
+            c => key.push(c),
+        }
+    }
+    key
 }
 
 /// Indica si una URL **parece** externa por su prefijo.

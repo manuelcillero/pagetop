@@ -44,6 +44,11 @@ select_spain = Spain
 select_france = France
 select_portugal = Portugal
 
+fieldset_autocomplete = Field with suggestions
+label_brand = Car brand
+placeholder_brand = Type to search...
+help_brand = Only a brand from the list is accepted. The search ignores case and accents: try "skoda" or "citroen".
+
 fieldset_checkbox = Checkboxes and switches
 help_fieldset_checkbox = This group shows standard checkboxes, inline checkboxes, reverse-aligned options, and toggle switches for binary choices.
 label_terms = I accept the terms and conditions

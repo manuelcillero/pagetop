@@ -22,4 +22,14 @@
             if (autofocus) { autofocus.focus(); }
         });
     });
+
+    // Closes the dialog the `dialog:close` event comes from, which any element inside it can
+    // dispatch, such as the response of a form saved without reloading the page. It is the theme
+    // independent way to close a `Dialog`, as `data-dialog-dismiss` is to close it with a button.
+    document.addEventListener('dialog:close', function (event) {
+        var modal = event.target instanceof Element && event.target.closest('.modal.dialog');
+        if (modal && typeof bootstrap !== 'undefined' && bootstrap.Modal) {
+            bootstrap.Modal.getOrCreateInstance(modal).hide();
+        }
+    });
 }());

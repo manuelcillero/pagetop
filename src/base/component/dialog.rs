@@ -21,6 +21,11 @@ use crate::prelude::*;
 /// final que el tema en cuestión espera, perdiendo así la portabilidad entre temas que sí tiene un
 /// `Button`.
 ///
+/// Para cerrarlo sin un botón, cualquier elemento de su interior puede lanzar el evento JavaScript
+/// `dialog:close` con `bubbles: true`, que cada tema atiende con su propio mecanismo. Es lo que
+/// hace, por ejemplo, la respuesta de un formulario del diálogo que se guarda sin recargar la
+/// página (con HTMX, en la cabecera `HX-Trigger`), para cerrarlo sólo si se guardó.
+///
 /// # Ejemplo
 ///
 /// ```rust,no_run

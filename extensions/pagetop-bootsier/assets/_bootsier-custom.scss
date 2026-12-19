@@ -220,6 +220,61 @@ fieldset fieldset {
   font-weight: $font-weight-light;
 }
 
+// Text field with suggestions (`form::select::Autocomplete`). The field is the positioning box of
+// its list, which takes the static position right below the text input (no `top`), so it covers the
+// help text instead of pushing it down.
+.form-field-autocomplete {
+  position: relative;
+}
+
+// The list looks like a dropdown menu, as wide as the field, with the same variables, but with the
+// rounded corners of the field (menus have none).
+.autocomplete-popup {
+  position: absolute;
+  z-index: $zindex-dropdown;
+  left: 0;
+  right: 0;
+  margin-top: $dropdown-spacer;
+  padding: $dropdown-padding-y $dropdown-padding-x;
+  font-size: $dropdown-font-size;
+  color: $dropdown-color;
+  background-color: $dropdown-bg;
+  border: $dropdown-border-width solid $dropdown-border-color;
+  @include border-radius($input-border-radius);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .10), 0 4px 8px -2px rgba(0, 0, 0, .22);
+}
+
+// Long lists scroll inside the box, about ten options high.
+.autocomplete-list {
+  max-height: 20rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.autocomplete-option {
+  padding: $dropdown-item-padding-y $dropdown-item-padding-x;
+  color: $dropdown-link-color;
+  cursor: pointer;
+}
+// The option reached with the arrow keys or the mouse, as the active item of a dropdown menu.
+.autocomplete-option[aria-selected="true"] {
+  color: $dropdown-link-active-color;
+  background-color: $dropdown-link-active-bg;
+}
+.autocomplete-option[aria-disabled="true"] {
+  color: $dropdown-link-disabled-color;
+  cursor: default;
+}
+
+// "No matches" or "keep typing", below the options, as the plain text of a dropdown menu.
+.autocomplete-message {
+  padding: $dropdown-item-padding-y $dropdown-item-padding-x;
+  font-style: italic;
+  color: $dropdown-header-color;
+}
+
 // Navbars have no inner container, so they line up with the rest of the page. Fixed bars span the
 // whole viewport, so they take back the side padding of a container off its edges.
 .navbar.fixed-top,

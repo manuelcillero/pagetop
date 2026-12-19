@@ -1,3 +1,9 @@
+# Autocomplete component (form::select::Autocomplete).
+autocomplete_no_match = No matches
+autocomplete_more = There are more options: keep typing
+autocomplete_invalid = Choose an option from the list
+autocomplete_unavailable = The options could not be searched: try again
+
 # Breadcrumb component.
 breadcrumb_label = Breadcrumb navigation
 

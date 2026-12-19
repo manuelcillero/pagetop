@@ -386,3 +386,45 @@ async fn secret_str_is_hidden_in_deserialized_settings() {
     let shown = format!("{settings:?}");
     assert!(!shown.contains("s3cr3t"), "secret printed: {shown}");
 }
+
+// **< Testing search_key() >***********************************************************************
+
+#[pagetop::test]
+async fn search_key_folds_case_marks_and_separators() {
+    assert_eq!(util::search_key("Alcalá de Henares"), "alcala de henares");
+    assert_eq!(util::search_key("ÁVILA"), util::search_key("avila"));
+    assert_eq!(
+        util::search_key("  L'Hospitalet de Llobregat "),
+        "l hospitalet de llobregat"
+    );
+    assert_eq!(util::search_key("Alicante/Alacant"), "alicante alacant");
+    assert_eq!(util::search_key("Castilla-La Mancha"), "castilla la mancha");
+    assert_eq!(util::search_key("A Coruña"), "a coruna");
+    // Compatibility forms are decomposed too.
+    assert_eq!(util::search_key("ﬁgueres"), "figueres");
+    assert_eq!(util::search_key("Ａｂｃ"), "abc");
+}
+
+#[pagetop::test]
+async fn search_key_works_in_any_alphabet() {
+    // Letters that do not decompose are written with the ones typed instead.
+    assert_eq!(util::search_key("Łódź"), "lodz");
+    assert_eq!(util::search_key("Gießen"), "giessen");
+    assert_eq!(util::search_key("GIEẞEN"), "giessen");
+    assert_eq!(util::search_key("Tromsø"), "tromso");
+    assert_eq!(util::search_key("Ærøskøbing"), "aeroskobing");
+    assert_eq!(util::search_key("İstanbul"), "istanbul");
+    assert_eq!(util::search_key("Ħamrun"), "hamrun");
+    assert_eq!(util::search_key("Ŧ Ŋ"), "t ng");
+    assert_eq!(util::search_key("Αθήνα"), "αθηνα");
+    assert_eq!(util::search_key("Москва"), "москва");
+    // The final sigma is compared as any other sigma.
+    assert_eq!(util::search_key("ΚΩΣ"), util::search_key("Κως"));
+}
+
+#[pagetop::test]
+async fn search_key_leaves_no_like_wildcards() {
+    assert_eq!(util::search_key("100% _a_ \\"), "100 a");
+    assert_eq!(util::search_key(" - "), "");
+    assert_eq!(util::search_key(""), "");
+}

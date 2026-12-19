@@ -83,6 +83,27 @@ async fn select_group_takes_tuples_and_lists() {
 }
 
 #[pagetop::test]
+async fn autocomplete_takes_tuples_and_lists() {
+    let base = || form::select::Autocomplete::new().with_name("fruit");
+    let by_new = base()
+        .with_item(form::select::Item::new("apple", Lc::n("Apple")))
+        .with_item(form::select::Item::new("banana", Lc::n("Banana")));
+    let by_tuple = base()
+        .with_item(("apple", Lc::n("Apple")))
+        .with_item(("banana", Lc::n("Banana")));
+    let by_list = base()
+        .with_item(("apple", Lc::n("Apple")))
+        .with_list([("banana", Lc::n("Banana"))]);
+    let expected = render(by_new).await;
+    assert!(
+        expected.contains(r#"<option value="Banana" data-value="banana">"#),
+        "{expected}"
+    );
+    assert_eq!(render(by_tuple).await, expected);
+    assert_eq!(render(by_list).await, expected);
+}
+
+#[pagetop::test]
 async fn check_field_takes_tuples_and_lists() {
     let base = || form::check::Field::new().with_name("interests");
     let by_new = base()

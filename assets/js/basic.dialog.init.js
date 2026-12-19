@@ -34,6 +34,15 @@ document.addEventListener("click", function (event) {
     }
 });
 
+// Cierra el `<dialog>` del que sale el evento `dialog:close`, que puede lanzar cualquier elemento
+// de su interior, como la respuesta de un formulario que se guarda sin recargar la página.
+document.addEventListener("dialog:close", function (event) {
+    var dialog = event.target instanceof Element && event.target.closest("dialog");
+    if (dialog) {
+        dialog.close();
+    }
+});
+
 // Cierra el diálogo al pulsar sobre el fondo (`::backdrop`): un clic ahí llega con el propio
 // `<dialog>` como `event.target`, porque el fondo no forma parte de su caja de contenido.
 document.querySelectorAll("dialog.dialog").forEach(function (dialog) {

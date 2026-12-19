@@ -1,3 +1,9 @@
+# Autocomplete component (form::select::Autocomplete).
+autocomplete_no_match = No hay coincidencias
+autocomplete_more = Hay más opciones: sigue escribiendo
+autocomplete_invalid = Elige una opción de la lista
+autocomplete_unavailable = No se han podido buscar las opciones: vuelve a intentarlo
+
 # Breadcrumb component.
 breadcrumb_label = Ruta de navegación
 

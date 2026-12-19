@@ -44,6 +44,11 @@ select_spain = España
 select_france = Francia
 select_portugal = Portugal
 
+fieldset_autocomplete = Campo con sugerencias
+label_brand = Marca del coche
+placeholder_brand = Escribe para buscar...
+help_brand = Sólo se admite una marca de la lista. Se busca sin distinguir mayúsculas, tildes ni otras marcas: prueba con «skoda» o «citroen».
+
 fieldset_checkbox = Casillas e interruptores
 help_fieldset_checkbox = Este grupo muestra casillas de verificación estándar, casillas en línea, opciones alineadas a la derecha e interruptores para elecciones binarias.
 label_terms = Acepto los términos y condiciones

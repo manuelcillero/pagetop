@@ -1,20 +1,26 @@
-//! Definiciones para crear listas de selección.
+//! Definiciones para crear listas de selección y campos de texto con sugerencias.
 
 use crate::prelude::*;
 
+use std::fmt;
+
+mod autocomplete;
+pub use autocomplete::Autocomplete;
+
 // **< Item >***************************************************************************************
 
-/// Elemento individual de [`form::select::Field`] o de [`form::select::Group`].
+/// Opción de [`form::select::Field`], [`form::select::Group`] o [`form::select::Autocomplete`].
 ///
-/// Representa un elemento dentro de una lista de selección o de un grupo de elementos de la lista.
-/// Cada elemento tiene un valor que se envía al servidor y una etiqueta localizada visible para el
-/// usuario.
+/// Representa un elemento dentro de una lista de selección o de un grupo de elementos de la lista,
+/// y cada opción de un [`form::select::Autocomplete`]. Cada elemento tiene un valor que se envía al
+/// servidor y una etiqueta localizada visible para el usuario.
 ///
 /// El elemento elegido no se marca en el propio elemento: lo indica el valor del campo
-/// ([`form::select::Field::with_value()`]). Puede deshabilitarse de forma independiente al resto
-/// usando [`with_disabled()`](Self::with_disabled). Si no va deshabilitado, se puede escribir
-/// también como una tupla `(valor, etiqueta)` para añadirlo con `with_item()` o `with_list()`:
-/// `("es", Lc::n("Spanish"))` es lo mismo que `Item::new("es", Lc::n("Spanish"))`.
+/// ([`form::select::Field::with_value()`] o [`form::select::Autocomplete::with_value()`]). Puede
+/// deshabilitarse de forma independiente al resto usando [`with_disabled()`](Self::with_disabled).
+/// Si no va deshabilitado, se puede escribir también como una tupla `(valor, etiqueta)` para
+/// añadirlo con `with_item()` o `with_list()`: `("es", Lc::n("Spanish"))` es lo mismo que
+/// `Item::new("es", Lc::n("Spanish"))`.
 ///
 /// # Ejemplo
 ///
@@ -508,5 +514,42 @@ impl Field {
     fn container_id(&self) -> Option<String> {
         self.id()
             .or_else(|| self.name().as_deref().map(|n| util::join!("edit-", n)))
+    }
+}
+
+// **< Match >**************************************************************************************
+
+/// Dónde busca un [`form::select::Autocomplete`] lo escrito en el texto de sus opciones.
+///
+/// Siempre sin distinguir mayúsculas ni tildes (ver [`util::search_key()`]). Con las opciones
+/// «Alcalá de Henares», «Arganda» y «Torrejón de Ardoz», al escribir `ar` se despliegan:
+///
+/// | Variante     | Lo que se despliega                                 |
+/// |--------------|-----------------------------------------------------|
+/// | `Prefix`     | «Arganda»                                           |
+/// | `WordPrefix` | «Arganda», «Torrejón de Ardoz»                      |
+/// | `Contains`   | «Arganda», «Alcalá de Henares», «Torrejón de Ardoz» |
+///
+/// Primero, las que empiezan por lo escrito; luego, las demás; cada grupo por orden alfabético.
+///
+/// Se establece con [`form::select::Autocomplete::with_match()`].
+#[derive(AutoDefault, Clone, Copy, Debug, PartialEq)]
+pub enum Match {
+    /// Desde el principio del texto. Es la opción por defecto.
+    #[default]
+    Prefix,
+    /// Desde el principio de cualquiera de sus palabras.
+    WordPrefix,
+    /// En cualquier parte del texto.
+    Contains,
+}
+
+impl fmt::Display for Match {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Match::Prefix => "prefix",
+            Match::WordPrefix => "word-prefix",
+            Match::Contains => "contains",
+        })
     }
 }
