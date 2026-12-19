@@ -10,6 +10,10 @@ use crate::prelude::*;
 /// envía al servidor), una etiqueta localizada visible y puede marcarse como seleccionada o
 /// inicialmente deshabilitada de forma independiente.
 ///
+/// Si no va marcada ni deshabilitada, se puede escribir también como una tupla `(valor, etiqueta)`
+/// para añadirla con [`Field::with_item()`] o [`Field::with_list()`]: `("daily", Lc::n("Daily"))`
+/// es lo mismo que `Item::new("daily", Lc::n("Daily"))`.
+///
 /// # Ejemplo
 ///
 /// ```rust,no_run
@@ -59,13 +63,19 @@ impl Item {
     }
 }
 
+impl<V: AsRef<str>> From<(V, Lc)> for Item {
+    fn from((value, label): (V, Lc)) -> Self {
+        Item::new(value, label)
+    }
+}
+
 // **< Field >**************************************************************************************
 
 /// Componente para crear un **grupo de botones de opción**.
 ///
 /// Renderiza un grupo de botones de opción [`form::radio::Item`] que comparten el mismo atributo
 /// `name`, por lo que sólo puede seleccionarse uno a la vez. Las opciones se añaden con
-/// [`with_item()`](Field::with_item).
+/// [`with_item()`](Field::with_item), o varias a la vez con [`with_list()`](Field::with_list).
 ///
 /// Si se activa el modo en línea [`with_inline()`](Field::with_inline), los botones se disponen
 /// horizontalmente. El atributo `required` se propaga a todos los botones del grupo para cumplir
@@ -79,7 +89,7 @@ impl Item {
 /// let plan = form::radio::Field::new()
 ///     .with_name("plan")
 ///     .with_label(Lc::n("Subscription plan"))
-///     .with_item(form::radio::Item::new("monthly", Lc::n("Monthly")))
+///     .with_item(("monthly", Lc::n("Monthly")))
 ///     .with_item(form::radio::Item::new("annual", Lc::n("Annual")).with_checked(true))
 ///     .with_required(true);
 /// ```
@@ -231,9 +241,29 @@ impl Field {
         self
     }
 
-    /// Añade una opción al grupo. Las opciones se muestran en el orden en que se añaden.
-    pub fn with_item(mut self, item: Item) -> Self {
-        self.items.push(item);
+    /// Añade una opción al grupo.
+    ///
+    /// Las opciones se muestran en el orden en que se añaden. La opción puede ser también una
+    /// tupla `(valor, etiqueta)`.
+    pub fn with_item(mut self, item: impl Into<Item>) -> Self {
+        self.items.push(item.into());
+        self
+    }
+
+    /// Añade varias opciones al grupo, en el orden dado.
+    ///
+    /// Recibe tuplas `(valor, etiqueta)` u opciones [`Item`], pero una lista no mezcla las dos
+    /// formas. Una opción marcada o deshabilitada tiene que ser un [`Item`]: va en una lista de
+    /// [`Item`] o, si la lista es de tuplas, aparte, con [`with_item()`](Self::with_item).
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// let field = form::radio::Field::new()
+    ///     .with_name("frequency")
+    ///     .with_list([("daily", Lc::n("Daily")), ("weekly", Lc::n("Weekly"))]);
+    /// ```
+    pub fn with_list(mut self, list: impl IntoIterator<Item = impl Into<Item>>) -> Self {
+        self.items.extend(list.into_iter().map(Into::into));
         self
     }
 

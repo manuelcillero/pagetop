@@ -12,6 +12,9 @@ use crate::prelude::*;
 ///
 /// Puede marcarse como seleccionado por defecto con [`with_selected()`](Self::with_selected) o
 /// deshabilitado de forma independiente al resto usando [`with_disabled()`](Self::with_disabled).
+/// Si no va seleccionado ni deshabilitado, se puede escribir también como una tupla
+/// `(valor, etiqueta)` para añadirlo con `with_item()` o `with_list()`: `("es", Lc::n("Spanish"))`
+/// es lo mismo que `Item::new("es", Lc::n("Spanish"))`.
 ///
 /// # Ejemplo
 ///
@@ -63,6 +66,12 @@ impl Item {
     }
 }
 
+impl<V: AsRef<str>> From<(V, Lc)> for Item {
+    fn from((value, label): (V, Lc)) -> Self {
+        Item::new(value, label)
+    }
+}
+
 // **< Group >**************************************************************************************
 
 /// Grupo de elementos dentro de [`form::select::Field`].
@@ -76,8 +85,7 @@ impl Item {
 /// use pagetop::prelude::*;
 ///
 /// let group = form::select::Group::new(Lc::n("Europe"))
-///     .with_item(form::select::Item::new("es", Lc::n("Spanish")))
-///     .with_item(form::select::Item::new("fr", Lc::n("French")));
+///     .with_list([("es", Lc::n("Spanish")), ("fr", Lc::n("French"))]);
 /// ```
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub struct Group {
@@ -101,9 +109,20 @@ impl Group {
 
     // **< Group BUILDER >**************************************************************************
 
-    /// Añade un elemento al grupo. Los elementos se muestran en el orden en que se añaden.
-    pub fn with_item(mut self, item: Item) -> Self {
-        self.items.push(item);
+    /// Añade un elemento al grupo.
+    ///
+    /// Los elementos se muestran en el orden en que se añaden. El elemento puede ser también una
+    /// tupla `(valor, etiqueta)`.
+    pub fn with_item(mut self, item: impl Into<Item>) -> Self {
+        self.items.push(item.into());
+        self
+    }
+
+    /// Añade varios elementos al grupo, en el orden dado.
+    ///
+    /// Como [`form::select::Field::with_list()`], pero dentro del grupo.
+    pub fn with_list(mut self, list: impl IntoIterator<Item = impl Into<Item>>) -> Self {
+        self.items.extend(list.into_iter().map(Into::into));
         self
     }
 
@@ -118,9 +137,10 @@ impl Group {
 
 /// Entrada de [`form::select::Field`] con un elemento o un grupo de elementos.
 ///
-/// Cada entrada se crea implícitamente cuando se usa [`form::select::Field::with_item()`] para
-/// añadir un elemento individual o [`form::select::Field::with_group()`] para añadir un grupo de
-/// elementos a una lista de selección.
+/// Cada entrada se crea implícitamente cuando se usa [`form::select::Field::with_item()`] o
+/// [`form::select::Field::with_list()`] para añadir elementos individuales, o
+/// [`form::select::Field::with_group()`] para añadir un grupo de elementos a una lista de
+/// selección.
 ///
 /// Con [`form::select::Field::entries()`] se pueden recuperar todas las entradas para su
 /// renderizado.
@@ -140,9 +160,9 @@ pub enum Entry {
 /// uno, o más de uno si se activa la selección múltiple con
 /// [`with_multiple()`](Self::with_multiple).
 ///
-/// Los elementos individuales se añaden con [`with_item()`](Self::with_item); los grupos de
-/// elementos con un encabezado común se añaden con [`with_group()`](Self::with_group). Ambos
-/// métodos pueden combinarse libremente.
+/// Los elementos individuales se añaden con [`with_item()`](Self::with_item), o varios a la vez con
+/// [`with_list()`](Self::with_list); los grupos de elementos con un encabezado común se añaden con
+/// [`with_group()`](Self::with_group). Todos pueden combinarse libremente.
 ///
 /// # Ejemplo
 ///
@@ -155,13 +175,11 @@ pub enum Entry {
 ///     .with_item(form::select::Item::new("", Lc::n("— Choose —")).with_selected(true))
 ///     .with_group(
 ///         form::select::Group::new(Lc::n("Europe"))
-///             .with_item(form::select::Item::new("es", Lc::n("Spanish")))
-///             .with_item(form::select::Item::new("fr", Lc::n("French"))),
+///             .with_list([("es", Lc::n("Spanish")), ("fr", Lc::n("French"))]),
 ///     )
 ///     .with_group(
 ///         form::select::Group::new(Lc::n("Americas"))
-///             .with_item(form::select::Item::new("en", Lc::n("English")))
-///             .with_item(form::select::Item::new("pt", Lc::n("Portuguese"))),
+///             .with_list([("en", Lc::n("English")), ("pt", Lc::n("Portuguese"))]),
 ///     )
 ///     .with_required(true);
 /// ```
@@ -330,9 +348,30 @@ impl Field {
 
     /// Añade un elemento individual a la lista de selección.
     ///
-    /// Los elementos y grupos se muestran en el orden en que se añaden.
-    pub fn with_item(mut self, item: Item) -> Self {
-        self.entries.push(Entry::Item(item));
+    /// Los elementos y grupos se muestran en el orden en que se añaden. El elemento puede ser
+    /// también una tupla `(valor, etiqueta)`: `.with_item(("es", Lc::n("Spanish")))`.
+    pub fn with_item(mut self, item: impl Into<Item>) -> Self {
+        self.entries.push(Entry::Item(item.into()));
+        self
+    }
+
+    /// Añade varios elementos individuales a la lista de selección, en el orden dado.
+    ///
+    /// Recibe tuplas `(valor, etiqueta)` o elementos [`Item`], pero una lista no mezcla las dos
+    /// formas. Un elemento seleccionado o deshabilitado tiene que ser un [`Item`]: va en una lista
+    /// de [`Item`] o, si la lista es de tuplas, aparte, con [`with_item()`](Self::with_item).
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// let size = form::select::Field::new()
+    ///     .with_name("size")
+    ///     .with_label(Lc::n("Size"))
+    ///     .with_item(form::select::Item::new("", Lc::n("— Choose —")).with_selected(true))
+    ///     .with_list([("s", Lc::n("S")), ("m", Lc::n("M")), ("l", Lc::n("L"))]);
+    /// ```
+    pub fn with_list(mut self, list: impl IntoIterator<Item = impl Into<Item>>) -> Self {
+        self.entries
+            .extend(list.into_iter().map(|item| Entry::Item(item.into())));
         self
     }
 

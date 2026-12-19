@@ -33,13 +33,15 @@
 //!     let country = form::select::Field::new()
 //!         .with_name("country")
 //!         .with_label(Lc::n("Country"))
-//!         .with_item(form::select::Item::new("", Lc::n("-")))
-//!         .with_item(form::select::Item::new("es", Lc::n("Spain")))
-//!         .with_item(form::select::Item::new("pt", Lc::n("Portugal")));
+//!         .with_list([
+//!             ("", Lc::n("-")),
+//!             ("es", Lc::n("Spain")),
+//!             ("pt", Lc::n("Portugal")),
+//!         ]);
 //!     let province = form::select::Field::new()
 //!         .with_name("province")
 //!         .with_label(Lc::n("Province"))
-//!         .with_item(form::select::Item::new("", Lc::n("Choose a country first")));
+//!         .with_item(("", Lc::n("Choose a country first")));
 //!     hx_select::cascade([country, province], "/regions")
 //! }
 //!
@@ -54,10 +56,10 @@
 //!         _ => &[],
 //!     };
 //!     let items = if provinces.is_empty() {
-//!         vec![form::select::Item::new("", Lc::n("Choose a country first"))]
+//!         vec![("", Lc::n("Choose a country first"))]
 //!     } else {
-//!         std::iter::once(form::select::Item::new("", Lc::n("-")))
-//!             .chain(provinces.iter().map(|p| form::select::Item::new(*p, Lc::n(*p))))
+//!         std::iter::once(("", Lc::n("-")))
+//!             .chain(provinces.iter().map(|p| (*p, Lc::n(*p))))
 //!             .collect()
 //!     };
 //!     let cx = Context::new(request);
@@ -92,8 +94,8 @@ const CHAIN_PARAM: &str = "hx_cascade";
 /// [`Options`], sustituye las opciones de los desplegables siguientes. El último no pide nada.
 ///
 /// `url` es la ruta ya resuelta que sirve las opciones (p. ej. `cx.route(...).to_string()`), y
-/// puede llevar sus propios parámetros. Cada desplegable debe tener nombre, que es el que identifica
-/// su `<select>` en la respuesta, y no debe tener un identificador propio (ver
+/// puede llevar sus propios parámetros. Cada desplegable debe tener nombre, que es el que
+/// identifica su `<select>` en la respuesta, y no debe tener un identificador propio (ver
 /// [`form::select::Field::select_id()`]). Por la misma razón, una página no puede tener dos
 /// desplegables con el mismo nombre.
 ///
@@ -142,8 +144,8 @@ pub fn cascade(
                 .with_prop(PropsOp::set(hx::VALS, chain))
                 // Las opciones llegan fuera de banda (`Options`), cada una a su desplegable.
                 .with_prop(PropsOp::set(hx::SWAP, hx::swap::NONE))
-                // Un `ListFilter` pasa a sus campos atributos que cambiarían la dirección, atenuarían
-                // el listado o cancelarían sus peticiones.
+                // Un `ListFilter` pasa a sus campos atributos que cambiarían la dirección,
+                // atenuarían el listado o cancelarían sus peticiones.
                 .with_prop(PropsOp::set(hx::PUSH_URL, "false"))
                 .with_prop(PropsOp::set(hx::SYNC, "this:replace"));
             if let Some(next) = &selects[i + 1] {
@@ -173,8 +175,8 @@ fn invalid_chain(fields: &[form::select::Field], names: &[String]) -> Option<Str
     None
 }
 
-// Selector CSS del identificador `id`. Un nombre puede llevar caracteres como `.`, `[` o `:`, que en
-// un selector sin escapar apuntarían a otro elemento o lo harían inválido.
+// Selector CSS del identificador `id`. Un nombre puede llevar caracteres como `.`, `[` o `:`, que
+// en un selector sin escapar apuntarían a otro elemento o lo harían inválido.
 fn id_selector(id: &str) -> String {
     let mut selector = String::with_capacity(id.len() + 1);
     selector.push('#');
@@ -189,8 +191,9 @@ fn id_selector(id: &str) -> String {
 
 /// Lo que envía un desplegable de una cadena preparada con [`cascade()`] al cambiar.
 ///
-/// Se recibe con `web::Query<hx_select::Cascade>`. Da el nombre del desplegable que cambió, su valor y los nombres de los que
-/// van detrás, en orden. Los demás parámetros de la ruta se leen con [`param()`](Self::param).
+/// Se recibe con `web::Query<hx_select::Cascade>`. Da el nombre del desplegable que cambió, su
+/// valor y los nombres de los que van detrás, en orden. Los demás parámetros de la ruta se leen con
+/// [`param()`](Self::param).
 ///
 /// Los valores llegan del navegador: hay que comprobarlos como cualquier otro dato del usuario.
 #[derive(AutoDefault, Clone, Debug, Deserialize)]
@@ -252,13 +255,18 @@ impl Options {
     }
 
     /// Añade las opciones que sustituirán a las del desplegable `name`.
+    ///
+    /// Recibe tuplas `(valor, etiqueta)` o elementos [`form::select::Item`], pero una lista no
+    /// mezcla las dos formas.
     pub fn with_options(
         mut self,
         name: impl AsRef<str>,
-        items: impl IntoIterator<Item = form::select::Item>,
+        items: impl IntoIterator<Item = impl Into<form::select::Item>>,
     ) -> Self {
-        self.updates
-            .push((name.as_ref().to_owned(), items.into_iter().collect()));
+        self.updates.push((
+            name.as_ref().to_owned(),
+            items.into_iter().map(Into::into).collect(),
+        ));
         self
     }
 

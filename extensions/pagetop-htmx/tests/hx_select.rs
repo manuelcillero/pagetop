@@ -172,3 +172,26 @@ async fn the_response_replaces_the_options_of_each_dropdown() {
         "{body}"
     );
 }
+
+// The options of a response also take `(value, label)` tuples, as the dropdowns do.
+#[pagetop::test]
+async fn the_response_takes_tuples_as_options() {
+    async fn body(options: hx_select::Options) -> String {
+        web::test::read_body_text(options.response(&Context::default()).into_response()).await
+    }
+    let by_new = hx_select::Options::new().with_options(
+        "town",
+        [
+            form::select::Item::new("", Lc::n("-")),
+            form::select::Item::new("gr", Lc::n("Granada")),
+        ],
+    );
+    let by_tuple = hx_select::Options::new()
+        .with_options("town", [("", Lc::n("-")), ("gr", Lc::n("Granada"))]);
+    let expected = body(by_new).await;
+    assert!(
+        expected.contains(r#"<option value="gr">Granada</option>"#),
+        "{expected}"
+    );
+    assert_eq!(body(by_tuple).await, expected);
+}

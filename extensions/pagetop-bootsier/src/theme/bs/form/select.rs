@@ -21,8 +21,7 @@ const EXTRA_FLOATING_LABEL: &str = "bootsier.form.select.floating_label";
 ///     .with_label(Lc::n("Language"))
 ///     .with_floating_label(true)
 ///     .with_item(bs::form::select::Item::new("", Lc::n("— Choose —")).with_selected(true))
-///     .with_item(bs::form::select::Item::new("es", Lc::n("Spanish")))
-///     .with_item(bs::form::select::Item::new("en", Lc::n("English")));
+///     .with_list([("es", Lc::n("Spanish")), ("en", Lc::n("English"))]);
 /// ```
 #[builder_impl]
 pub trait SelectBsExt {

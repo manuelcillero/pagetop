@@ -85,14 +85,10 @@ async fn showcase_forms(request: HttpRequest) -> Result<Markup, ErrorPage> {
                                                     )
                                                     .with_checked(true),
                                                 )
-                                                .with_item(form::check::Item::new(
-                                                    "web",
-                                                    Lc::t("check_web", &LOC),
-                                                ))
-                                                .with_item(form::check::Item::new(
-                                                    "ai",
-                                                    Lc::t("check_ai", &LOC),
-                                                ))
+                                                .with_list([
+                                                    ("web", Lc::t("check_web", &LOC)),
+                                                    ("ai", Lc::t("check_ai", &LOC)),
+                                                ])
                                                 .with_item(
                                                     form::check::Item::new(
                                                         "games",
@@ -110,10 +106,7 @@ async fn showcase_forms(request: HttpRequest) -> Result<Markup, ErrorPage> {
                                             form::radio::Field::new()
                                                 .with_name("frequency")
                                                 .with_label(Lc::t("label_frequency", &LOC))
-                                                .with_item(form::radio::Item::new(
-                                                    "daily",
-                                                    Lc::t("radio_daily", &LOC),
-                                                ))
+                                                .with_item(("daily", Lc::t("radio_daily", &LOC)))
                                                 .with_item(
                                                     form::radio::Item::new(
                                                         "weekly",
@@ -121,7 +114,7 @@ async fn showcase_forms(request: HttpRequest) -> Result<Markup, ErrorPage> {
                                                     )
                                                     .with_checked(true),
                                                 )
-                                                .with_item(form::radio::Item::new(
+                                                .with_item((
                                                     "monthly",
                                                     Lc::t("radio_monthly", &LOC),
                                                 ))
@@ -355,25 +348,15 @@ fn form_lists() -> Form {
                         )
                         .with_group(
                             form::select::Group::new(Lc::t("select_group_europe", &LOC))
-                                .with_item(form::select::Item::new(
-                                    "es",
-                                    Lc::t("select_spanish", &LOC),
-                                ))
-                                .with_item(form::select::Item::new(
-                                    "fr",
-                                    Lc::t("select_french", &LOC),
-                                )),
+                                .with_item(("es", Lc::t("select_spanish", &LOC)))
+                                .with_item(("fr", Lc::t("select_french", &LOC))),
                         )
                         .with_group(
                             form::select::Group::new(Lc::t("select_group_americas", &LOC))
-                                .with_item(form::select::Item::new(
-                                    "en",
-                                    Lc::t("select_english", &LOC),
-                                ))
-                                .with_item(form::select::Item::new(
-                                    "pt",
-                                    Lc::t("select_portuguese", &LOC),
-                                )),
+                                .with_list([
+                                    ("en", Lc::t("select_english", &LOC)),
+                                    ("pt", Lc::t("select_portuguese", &LOC)),
+                                ]),
                         )
                         .with_item(
                             form::select::Item::new("xx", Lc::t("select_disabled", &LOC))
@@ -391,9 +374,11 @@ fn form_lists() -> Form {
                         .with_item(
                             form::select::Item::new("python", Lc::n("Python")).with_selected(true),
                         )
-                        .with_item(form::select::Item::new("javascript", Lc::n("JavaScript")))
-                        .with_item(form::select::Item::new("go", Lc::n("Go")))
-                        .with_item(form::select::Item::new("typescript", Lc::n("TypeScript")))
+                        .with_list([
+                            ("javascript", Lc::n("JavaScript")),
+                            ("go", Lc::n("Go")),
+                            ("typescript", Lc::n("TypeScript")),
+                        ])
                         .with_multiple(true)
                         .with_rows(Some(4))
                         .with_help(Lc::t("help_technologies", &LOC)),
@@ -428,13 +413,12 @@ fn form_lists() -> Form {
                             form::select::Item::new("", Lc::t("select_choose", &LOC))
                                 .with_selected(true),
                         )
-                        .with_item(form::select::Item::new("de", Lc::t("select_germany", &LOC)))
-                        .with_item(form::select::Item::new("es", Lc::t("select_spain", &LOC)))
-                        .with_item(form::select::Item::new("fr", Lc::t("select_france", &LOC)))
-                        .with_item(form::select::Item::new(
-                            "pt",
-                            Lc::t("select_portugal", &LOC),
-                        ))
+                        .with_list([
+                            ("de", Lc::t("select_germany", &LOC)),
+                            ("es", Lc::t("select_spain", &LOC)),
+                            ("fr", Lc::t("select_france", &LOC)),
+                            ("pt", Lc::t("select_portugal", &LOC)),
+                        ])
                         .with_floating_label(true)
                         .with_required(true),
                 ),

@@ -157,12 +157,11 @@ fn fields_block() -> Block {
             form::select::Field::new()
                 .with_name("font")
                 .with_label(Lc::t("showcase_font", &LOC))
-                .with_item(form::select::Item::new(
-                    "playfair",
-                    Lc::n("Playfair Display"),
-                ))
-                .with_item(form::select::Item::new("source", Lc::n("Source Sans 3")))
-                .with_item(form::select::Item::new("roboto", Lc::n("Roboto"))),
+                .with_list([
+                    ("playfair", Lc::n("Playfair Display")),
+                    ("source", Lc::n("Source Sans 3")),
+                    ("roboto", Lc::n("Roboto")),
+                ]),
         )
         .with_child(
             form::input::Field::text()
@@ -182,10 +181,7 @@ fn fields_block() -> Block {
             form::select::Field::new()
                 .with_name("disabled_font")
                 .with_label(Lc::t("showcase_disabled_select", &LOC))
-                .with_item(form::select::Item::new(
-                    "playfair",
-                    Lc::n("Playfair Display"),
-                ))
+                .with_item(("playfair", Lc::n("Playfair Display")))
                 .with_disabled(true),
         )
         .with_child(
@@ -266,10 +262,7 @@ fn checks_block() -> Block {
                         .with_child(
                             form::radio::Field::new()
                                 .with_name("size")
-                                .with_item(form::radio::Item::new(
-                                    "small",
-                                    Lc::t("showcase_option_small", &LOC),
-                                ))
+                                .with_item(("small", Lc::t("showcase_option_small", &LOC)))
                                 .with_item(
                                     form::radio::Item::new(
                                         "medium",
@@ -372,18 +365,11 @@ fn tables_block() -> Block {
                     form::select::Field::new()
                         .with_name("status")
                         .with_label(Lc::t("showcase_status", &LOC))
-                        .with_item(form::select::Item::new(
-                            "",
-                            Lc::t("showcase_status_any", &LOC),
-                        ))
-                        .with_item(form::select::Item::new(
-                            "active",
-                            Lc::t("showcase_status_active", &LOC),
-                        ))
-                        .with_item(form::select::Item::new(
-                            "blocked",
-                            Lc::t("showcase_status_blocked", &LOC),
-                        )),
+                        .with_list([
+                            ("", Lc::t("showcase_status_any", &LOC)),
+                            ("active", Lc::t("showcase_status_active", &LOC)),
+                            ("blocked", Lc::t("showcase_status_blocked", &LOC)),
+                        ]),
                 )
                 .with_field(
                     form::Checkbox::new()

@@ -9,6 +9,10 @@ use crate::prelude::*;
 /// Representa cada casilla de un grupo de casillas de verificación, con una etiqueta localizada
 /// visible. Puede marcarse como seleccionada o deshabilitada de forma independiente al resto.
 ///
+/// Si no va marcada ni deshabilitada, se puede escribir también como una tupla `(valor, etiqueta)`
+/// para añadirla con [`Field::with_item()`] o [`Field::with_list()`]: `("web", Lc::n("Web"))` es lo
+/// mismo que `Item::new("web", Lc::n("Web"))`.
+///
 /// # Ejemplo
 ///
 /// ```rust,no_run
@@ -55,14 +59,21 @@ impl Item {
     }
 }
 
+impl<V: AsRef<str>> From<(V, Lc)> for Item {
+    fn from((value, label): (V, Lc)) -> Self {
+        Item::new(value, label)
+    }
+}
+
 // **< Field >**************************************************************************************
 
 /// Componente para crear un **grupo de casillas de verificación**.
 ///
 /// Renderiza una lista de opciones de la que el usuario puede marcar cero, una o varias. Todas las
 /// casillas comparten el mismo `name` (el del grupo); cada una envía como valor el de su
-/// [`form::check::Item`] cuando está marcada. Las opciones se añaden con [`with_item()`]. Si se
-/// activa el modo en línea con [`with_inline()`], las casillas se disponen horizontalmente.
+/// [`form::check::Item`] cuando está marcada. Las opciones se añaden con [`with_item()`], o varias
+/// a la vez con [`with_list()`]. Si se activa el modo en línea con [`with_inline()`], las casillas
+/// se disponen horizontalmente.
 ///
 /// # Ejemplo
 ///
@@ -72,8 +83,7 @@ impl Item {
 /// let interests = form::check::Field::new()
 ///     .with_name("interests")
 ///     .with_label(Lc::n("Areas of interest"))
-///     .with_item(form::check::Item::new("art", Lc::n("Art")))
-///     .with_item(form::check::Item::new("tech", Lc::n("Technology")))
+///     .with_list([("art", Lc::n("Art")), ("tech", Lc::n("Technology"))])
 ///     .with_item(form::check::Item::new("science", Lc::n("Science")).with_checked(true));
 /// ```
 ///
@@ -93,6 +103,7 @@ impl Item {
 /// ```
 ///
 /// [`with_item()`]: Field::with_item
+/// [`with_list()`]: Field::with_list
 /// [`with_inline()`]: Field::with_inline
 /// [`serde_qs`]: https://docs.rs/serde_qs
 #[derive(AutoDefault, Clone, Debug, Getters)]
@@ -220,9 +231,29 @@ impl Field {
         self
     }
 
-    /// Añade una casilla al grupo. Las casillas se muestran en el orden en que se añaden.
-    pub fn with_item(mut self, item: Item) -> Self {
-        self.items.push(item);
+    /// Añade una casilla al grupo.
+    ///
+    /// Las casillas se muestran en el orden en que se añaden. La casilla puede ser también una
+    /// tupla `(valor, etiqueta)`.
+    pub fn with_item(mut self, item: impl Into<Item>) -> Self {
+        self.items.push(item.into());
+        self
+    }
+
+    /// Añade varias casillas al grupo, en el orden dado.
+    ///
+    /// Recibe tuplas `(valor, etiqueta)` o casillas [`Item`], pero una lista no mezcla las dos
+    /// formas. Una casilla marcada o deshabilitada tiene que ser un [`Item`]: va en una lista de
+    /// [`Item`] o, si la lista es de tuplas, aparte, con [`with_item()`](Self::with_item).
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// let field = form::check::Field::new()
+    ///     .with_name("interests")
+    ///     .with_list([("rust", Lc::n("Rust")), ("web", Lc::n("Web")), ("ai", Lc::n("AI"))]);
+    /// ```
+    pub fn with_list(mut self, list: impl IntoIterator<Item = impl Into<Item>>) -> Self {
+        self.items.extend(list.into_iter().map(Into::into));
         self
     }
 
