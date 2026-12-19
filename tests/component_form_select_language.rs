@@ -4,7 +4,7 @@ use pagetop::prelude::*;
 async fn offers_every_supported_language_and_marks_the_selected_one() {
     let mut field = form::SelectLanguage::new()
         .with_name("language")
-        .with_selected("es-ES");
+        .with_value("es-ES");
     let html = field.render(&mut Context::default()).await.into_string();
 
     for (langid, _) in Locale::supported_languages() {
@@ -15,7 +15,7 @@ async fn offers_every_supported_language_and_marks_the_selected_one() {
 
 #[pagetop::test]
 async fn optional_field_offers_the_site_language_first() {
-    let mut field = form::SelectLanguage::new().with_selected("es-ES");
+    let mut field = form::SelectLanguage::new().with_value("es-ES");
     let html = field.render(&mut Context::default()).await.into_string();
 
     let site = html.find(r#"<option value="">Use the site language: "#);
@@ -45,7 +45,7 @@ async fn required_field_asks_to_choose_when_nothing_is_selected() {
 async fn required_field_has_no_empty_option_when_a_language_is_selected() {
     let mut field = form::SelectLanguage::new()
         .with_required(true)
-        .with_selected("es-ES");
+        .with_value("es-ES");
     let html = field.render(&mut Context::default()).await.into_string();
 
     assert!(!html.contains(r#"value="""#));
@@ -54,7 +54,7 @@ async fn required_field_has_no_empty_option_when_a_language_is_selected() {
 #[pagetop::test]
 async fn language_aliases_select_their_canonical_language() {
     for alias in ["es", "es-es", "ES-ES"] {
-        let mut field = form::SelectLanguage::new().with_selected(alias);
+        let mut field = form::SelectLanguage::new().with_value(alias);
         let html = field.render(&mut Context::default()).await.into_string();
 
         assert!(html.contains(r#"<option value="es-ES" selected>"#));
@@ -64,13 +64,13 @@ async fn language_aliases_select_their_canonical_language() {
 
 #[pagetop::test]
 async fn unknown_selected_value_falls_back_to_the_empty_option() {
-    let mut optional = form::SelectLanguage::new().with_selected("xx-XX");
+    let mut optional = form::SelectLanguage::new().with_value("xx-XX");
     let html = optional.render(&mut Context::default()).await.into_string();
     assert!(html.contains(r#"<option value="" selected>Use the site language: "#));
 
     let mut required = form::SelectLanguage::new()
         .with_required(true)
-        .with_selected("xx-XX");
+        .with_value("xx-XX");
     let html = required.render(&mut Context::default()).await.into_string();
     assert!(html.contains(r#"<option value="" selected>Choose a language...</option>"#));
 }

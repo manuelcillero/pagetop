@@ -38,7 +38,7 @@ async fn select_field_takes_tuples_and_lists() {
 async fn select_list_appends_after_the_entries_already_added() {
     let field = form::select::Field::new()
         .with_name("size")
-        .with_item(form::select::Item::new("m", Lc::n("M")).with_selected(true))
+        .with_item(form::select::Item::new("m", Lc::n("M")).with_disabled(true))
         .with_group(form::select::Group::new(Lc::n("Large")).with_list([("l", Lc::n("L"))]))
         .with_list(vec![
             form::select::Item::new("s", Lc::n("S")),
@@ -60,7 +60,7 @@ async fn select_list_appends_after_the_entries_already_added() {
     .collect();
     assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{html}");
     assert!(
-        html.contains(r#"<option value="m" selected>M</option>"#),
+        html.contains(r#"<option value="m" disabled>M</option>"#),
         "{html}"
     );
 }

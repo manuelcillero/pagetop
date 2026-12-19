@@ -10,18 +10,18 @@ use crate::prelude::*;
 /// Cada elemento tiene un valor que se envía al servidor y una etiqueta localizada visible para el
 /// usuario.
 ///
-/// Puede marcarse como seleccionado por defecto con [`with_selected()`](Self::with_selected) o
-/// deshabilitado de forma independiente al resto usando [`with_disabled()`](Self::with_disabled).
-/// Si no va seleccionado ni deshabilitado, se puede escribir también como una tupla
-/// `(valor, etiqueta)` para añadirlo con `with_item()` o `with_list()`: `("es", Lc::n("Spanish"))`
-/// es lo mismo que `Item::new("es", Lc::n("Spanish"))`.
+/// El elemento elegido no se marca en el propio elemento: lo indica el valor del campo
+/// ([`form::select::Field::with_value()`]). Puede deshabilitarse de forma independiente al resto
+/// usando [`with_disabled()`](Self::with_disabled). Si no va deshabilitado, se puede escribir
+/// también como una tupla `(valor, etiqueta)` para añadirlo con `with_item()` o `with_list()`:
+/// `("es", Lc::n("Spanish"))` es lo mismo que `Item::new("es", Lc::n("Spanish"))`.
 ///
 /// # Ejemplo
 ///
 /// ```rust,no_run
 /// use pagetop::prelude::*;
 ///
-/// let item = form::select::Item::new("es", Lc::n("Spanish")).with_selected(true);
+/// let item = form::select::Item::new("xx", Lc::n("Unavailable")).with_disabled(true);
 /// ```
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub struct Item {
@@ -29,8 +29,6 @@ pub struct Item {
     value: AttrValue,
     /// Devuelve la etiqueta visible del elemento.
     label: Lc,
-    /// Devuelve si el elemento debe aparecer seleccionado por defecto.
-    selected: bool,
     /// Devuelve si el elemento está deshabilitado.
     disabled: bool,
 }
@@ -42,22 +40,11 @@ impl Item {
         Self {
             value: AttrValue::new(value),
             label,
-            selected: false,
             disabled: false,
         }
     }
 
     // **< Item BUILDER >***************************************************************************
-
-    /// Establece si el elemento aparece seleccionado por defecto.
-    ///
-    /// En una lista de selección única, el navegador aplica la selección al último elemento marcado
-    /// si hay más de uno; mientras que en una lista múltiple se respetan todos los elementos
-    /// marcados.
-    pub fn with_selected(mut self, selected: bool) -> Self {
-        self.selected = selected;
-        self
-    }
 
     /// Establece si el elemento está deshabilitado.
     pub fn with_disabled(mut self, disabled: bool) -> Self {
@@ -164,6 +151,14 @@ pub enum Entry {
 /// [`with_list()`](Self::with_list); los grupos de elementos con un encabezado común se añaden con
 /// [`with_group()`](Self::with_group). Todos pueden combinarse libremente.
 ///
+/// El elemento que va elegido se indica con su valor, con [`with_value()`](Self::with_value),
+/// también si está dentro de un grupo: en el ejemplo, `"es"` elige «Spanish». Con selección
+/// múltiple, [`with_values()`](Self::with_values) elige todos los que tienen alguno de los valores
+/// indicados. Sirve para mostrar lo que hay guardado o, si el formulario se vuelve a mostrar con
+/// errores, lo que se envió. Sin valor, o si ningún elemento lo tiene, un desplegable elige el
+/// primero que no esté deshabilitado; una lista con varias filas visibles
+/// ([`with_rows()`](Self::with_rows)) o con selección múltiple, ninguno.
+///
 /// # Ejemplo
 ///
 /// ```rust,no_run
@@ -172,7 +167,7 @@ pub enum Entry {
 /// let idioma = form::select::Field::new()
 ///     .with_name("language")
 ///     .with_label(Lc::n("Language"))
-///     .with_item(form::select::Item::new("", Lc::n("— Choose —")).with_selected(true))
+///     .with_item(("", Lc::n("— Choose —")))
 ///     .with_group(
 ///         form::select::Group::new(Lc::n("Europe"))
 ///             .with_list([("es", Lc::n("Spanish")), ("fr", Lc::n("French"))]),
@@ -181,6 +176,7 @@ pub enum Entry {
 ///         form::select::Group::new(Lc::n("Americas"))
 ///             .with_list([("en", Lc::n("English")), ("pt", Lc::n("Portuguese"))]),
 ///     )
+///     .with_value("es")
 ///     .with_required(true);
 /// ```
 ///
@@ -218,6 +214,8 @@ pub struct Field {
     help: Lc,
     /// Devuelve las entradas de la lista (elementos individuales y grupos de elementos).
     entries: Vec<Entry>,
+    /// Devuelve los valores que eligen los elementos.
+    values: Vec<String>,
     /// Devuelve si la lista permite selección múltiple.
     multiple: bool,
     /// Devuelve el número de filas visibles de la lista de selección.
@@ -278,7 +276,7 @@ impl Component for Field {
                             Entry::Item(opt) => {
                                 option
                                     value=(opt.value().as_deref().unwrap_or(""))
-                                    selected[*opt.selected()]
+                                    selected[self.is_selected(opt)]
                                     disabled[*opt.disabled()]
                                 {
                                     (opt.label().using(cx))
@@ -292,7 +290,7 @@ impl Component for Field {
                                     @for opt in group.items() {
                                         option
                                             value=(opt.value().as_deref().unwrap_or(""))
-                                            selected[*opt.selected()]
+                                            selected[self.is_selected(opt)]
                                             disabled[*opt.disabled()]
                                         {
                                             (opt.label().using(cx))
@@ -358,15 +356,15 @@ impl Field {
     /// Añade varios elementos individuales a la lista de selección, en el orden dado.
     ///
     /// Recibe tuplas `(valor, etiqueta)` o elementos [`Item`], pero una lista no mezcla las dos
-    /// formas. Un elemento seleccionado o deshabilitado tiene que ser un [`Item`]: va en una lista
-    /// de [`Item`] o, si la lista es de tuplas, aparte, con [`with_item()`](Self::with_item).
+    /// formas. Un elemento deshabilitado tiene que ser un [`Item`]: va en una lista de [`Item`] o,
+    /// si la lista es de tuplas, aparte, con [`with_item()`](Self::with_item).
     ///
     /// ```rust,no_run
     /// # use pagetop::prelude::*;
     /// let size = form::select::Field::new()
     ///     .with_name("size")
     ///     .with_label(Lc::n("Size"))
-    ///     .with_item(form::select::Item::new("", Lc::n("— Choose —")).with_selected(true))
+    ///     .with_item(("", Lc::n("— Choose —")))
     ///     .with_list([("s", Lc::n("S")), ("m", Lc::n("M")), ("l", Lc::n("L"))]);
     /// ```
     pub fn with_list(mut self, list: impl IntoIterator<Item = impl Into<Item>>) -> Self {
@@ -380,6 +378,38 @@ impl Field {
     /// Los elementos y grupos se muestran en el orden en que se añaden.
     pub fn with_group(mut self, group: Group) -> Self {
         self.entries.push(Entry::Group(group));
+        self
+    }
+
+    /// Establece el valor del elemento elegido.
+    ///
+    /// Va elegido el elemento con ese valor, también dentro de un grupo; si varios lo tienen, sin
+    /// selección múltiple el navegador elige el último. Se compara sin los espacios de los extremos
+    /// y distinguiendo mayúsculas, igual que se guarda el valor de cada elemento; `""` elige el
+    /// elemento de valor vacío. Sustituye a los valores anteriores.
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// let status = form::select::Field::new()
+    ///     .with_name("status")
+    ///     .with_list([("active", Lc::n("Active")), ("retired", Lc::n("Retired"))])
+    ///     .with_value("retired");
+    /// ```
+    pub fn with_value(mut self, value: impl AsRef<str>) -> Self {
+        self.values = vec![value.as_ref().trim().to_owned()];
+        self
+    }
+
+    /// Establece los valores de los elementos elegidos, con selección múltiple.
+    ///
+    /// Como [`with_value()`](Self::with_value), pero con varios valores, para un campo con
+    /// selección múltiple ([`with_multiple()`](Self::with_multiple)): sin ella, el navegador elige
+    /// sólo el último elemento que tenga alguno. Sustituye a los valores anteriores.
+    pub fn with_values(mut self, values: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
+        self.values = values
+            .into_iter()
+            .map(|value| value.as_ref().trim().to_owned())
+            .collect();
         self
     }
 
@@ -462,6 +492,14 @@ impl Field {
     /// ```
     pub fn select_id(&self) -> Option<String> {
         self.container_id().map(|id| util::join!(id, "-select"))
+    }
+
+    /// Indica si `item` va elegido, porque tiene uno de los valores del campo.
+    ///
+    /// Sirve, por ejemplo, a los temas que pintan su propia lista de selección.
+    pub fn is_selected(&self, item: &Item) -> bool {
+        let value = item.value().as_deref().unwrap_or("");
+        self.values().iter().any(|v| v == value)
     }
 
     // **< Field PRIVATE >**************************************************************************

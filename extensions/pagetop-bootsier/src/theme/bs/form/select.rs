@@ -20,8 +20,11 @@ const EXTRA_FLOATING_LABEL: &str = "bootsier.form.select.floating_label";
 ///     .with_name("language")
 ///     .with_label(Lc::n("Language"))
 ///     .with_floating_label(true)
-///     .with_item(bs::form::select::Item::new("", Lc::n("— Choose —")).with_selected(true))
-///     .with_list([("es", Lc::n("Spanish")), ("en", Lc::n("English"))]);
+///     .with_list([
+///         ("", Lc::n("— Choose —")),
+///         ("es", Lc::n("Spanish")),
+///         ("en", Lc::n("English")),
+///     ]);
 /// ```
 #[builder_impl]
 pub trait SelectBsExt {
@@ -85,7 +88,7 @@ pub(crate) fn render(field: &Field, cx: &mut Context) -> Result<Markup, Componen
                         form::select::Entry::Item(opt) => {
                             option
                                 value=(opt.value().as_deref().unwrap_or(""))
-                                selected[*opt.selected()]
+                                selected[field.is_selected(opt)]
                                 disabled[*opt.disabled()]
                             {
                                 (opt.label().using(cx))
@@ -99,7 +102,7 @@ pub(crate) fn render(field: &Field, cx: &mut Context) -> Result<Markup, Componen
                                 @for opt in group.items() {
                                     option
                                         value=(opt.value().as_deref().unwrap_or(""))
-                                        selected[*opt.selected()]
+                                        selected[field.is_selected(opt)]
                                         disabled[*opt.disabled()]
                                     {
                                         (opt.label().using(cx))

@@ -247,9 +247,6 @@ async fn filter(
     params: &ListParams,
     cx: &Context,
 ) -> Result<ListFilter, CatalogError> {
-    let status = |value: StatusFilter, key| {
-        form::select::Item::new(value.as_str(), t(key)).with_selected(params.status == value)
-    };
     let mut filter = ListFilter::new()
         .with_id(FILTER_ID)
         .with_filter_action(path(catalog, ""))
@@ -290,27 +287,26 @@ async fn filter(
             ],
             _ => Vec::new(),
         };
-        let mut select = form::select::Field::new()
-            .with_name(filter_param(field.column()))
-            .with_label(field.label().clone())
-            .with_item(
-                form::select::Item::new("", t("filter-all")).with_selected(current.is_empty()),
-            );
-        for (value, label) in options {
-            let selected = value == current;
-            select =
-                select.with_item(form::select::Item::new(value, label).with_selected(selected));
-        }
-        filter = filter.with_field(select);
+        filter = filter.with_field(
+            form::select::Field::new()
+                .with_name(filter_param(field.column()))
+                .with_label(field.label().clone())
+                .with_item(("", t("filter-all")))
+                .with_list(options)
+                .with_value(current),
+        );
     }
     Ok(hx_filter::boost(
         filter.with_field(
             form::select::Field::new()
                 .with_name("status")
                 .with_label(t("filter-status"))
-                .with_item(status(StatusFilter::Active, "status-active"))
-                .with_item(status(StatusFilter::Inactive, "status-inactive"))
-                .with_item(status(StatusFilter::All, "status-all")),
+                .with_list([
+                    (StatusFilter::Active.as_str(), t("status-active")),
+                    (StatusFilter::Inactive.as_str(), t("status-inactive")),
+                    (StatusFilter::All.as_str(), t("status-all")),
+                ])
+                .with_value(params.status.as_str()),
         ),
         LIST_TARGET,
     ))
@@ -759,43 +755,31 @@ fn field_control(field: &Field, value: &FieldValue, options: &Options) -> ChildO
             .with_inputmode(form::input::Mode::Numeric)
             .with_required(required)
             .into(),
-        FieldKind::Choice(choices) => {
-            let current = value.to_form();
-            let mut select = form::select::Field::new()
-                .with_name(name)
-                .with_label(label)
-                .with_help(help)
-                .with_required(required)
-                .with_item(
-                    form::select::Item::new("", Lc::n("-")).with_selected(current.is_empty()),
-                );
-            for (value, label) in choices {
-                select = select.with_item(
-                    form::select::Item::new(*value, label.clone()).with_selected(*value == current),
-                );
-            }
-            select.into()
-        }
+        FieldKind::Choice(choices) => form::select::Field::new()
+            .with_name(name)
+            .with_label(label)
+            .with_help(help)
+            .with_required(required)
+            .with_item(("", Lc::n("-")))
+            .with_list(choices.iter().map(|(value, label)| (*value, label.clone())))
+            .with_value(value.to_form())
+            .into(),
         FieldKind::Reference(_) => {
-            let current = value.as_int();
+            let current = value.as_int().map(|id| id.to_string());
             let mut select = form::select::Field::new()
                 .with_name(name)
                 .with_label(label)
                 .with_help(help)
                 .with_required(required)
-                .with_item(
-                    form::select::Item::new("", Lc::n("-")).with_selected(current.is_none()),
-                );
+                .with_item(("", Lc::n("-")))
+                .with_value(current.unwrap_or_default());
             for (id, text, active) in options.get(name).into_iter().flatten() {
                 let text = if *active {
                     Lc::n(text.clone())
                 } else {
                     t("option-inactive").with_arg("name", text.clone())
                 };
-                select = select.with_item(
-                    form::select::Item::new(id.to_string(), text)
-                        .with_selected(current == Some(*id)),
-                );
+                select = select.with_item((id.to_string(), text));
             }
             select.into()
         }

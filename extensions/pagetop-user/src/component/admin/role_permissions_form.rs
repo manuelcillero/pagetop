@@ -40,12 +40,15 @@ impl Component for RolePermissionsForm {
         if !self.bundles().is_empty() {
             let mut field = form::check::Field::new()
                 .with_name("bundle_ids")
-                .with_help(Lc::t("help-role-bundles", &LOCALES_USER));
-            for (id, label, checked) in self.bundles() {
-                field = field.with_item(
-                    form::check::Item::new(id.to_string(), Lc::n(label.clone()))
-                        .with_checked(*checked),
+                .with_help(Lc::t("help-role-bundles", &LOCALES_USER))
+                .with_values(
+                    self.bundles()
+                        .iter()
+                        .filter(|(_, _, checked)| *checked)
+                        .map(|(id, _, _)| id.to_string()),
                 );
+            for (id, label, _) in self.bundles() {
+                field = field.with_item((id.to_string(), Lc::n(label.clone())));
             }
             form = form.with_child(
                 form::Fieldset::new()

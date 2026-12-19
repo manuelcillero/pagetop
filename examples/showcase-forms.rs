@@ -78,14 +78,8 @@ async fn showcase_forms(request: HttpRequest) -> Result<Markup, ErrorPage> {
                                                 .with_name("interests")
                                                 .with_label(Lc::t("label_interests", &LOC))
                                                 .with_help(Lc::t("help_interests", &LOC))
-                                                .with_item(
-                                                    form::check::Item::new(
-                                                        "rust",
-                                                        Lc::t("check_rust", &LOC),
-                                                    )
-                                                    .with_checked(true),
-                                                )
                                                 .with_list([
+                                                    ("rust", Lc::t("check_rust", &LOC)),
                                                     ("web", Lc::t("check_web", &LOC)),
                                                     ("ai", Lc::t("check_ai", &LOC)),
                                                 ])
@@ -95,7 +89,8 @@ async fn showcase_forms(request: HttpRequest) -> Result<Markup, ErrorPage> {
                                                         Lc::t("check_games", &LOC),
                                                     )
                                                     .with_disabled(true),
-                                                ),
+                                                )
+                                                .with_values(["rust"]),
                                         ),
                                 )
                                 // Botones de opción (form::radio::Field).
@@ -106,25 +101,19 @@ async fn showcase_forms(request: HttpRequest) -> Result<Markup, ErrorPage> {
                                             form::radio::Field::new()
                                                 .with_name("frequency")
                                                 .with_label(Lc::t("label_frequency", &LOC))
-                                                .with_item(("daily", Lc::t("radio_daily", &LOC)))
-                                                .with_item(
-                                                    form::radio::Item::new(
-                                                        "weekly",
-                                                        Lc::t("radio_weekly", &LOC),
-                                                    )
-                                                    .with_checked(true),
-                                                )
-                                                .with_item((
-                                                    "monthly",
-                                                    Lc::t("radio_monthly", &LOC),
-                                                ))
+                                                .with_list([
+                                                    ("daily", Lc::t("radio_daily", &LOC)),
+                                                    ("weekly", Lc::t("radio_weekly", &LOC)),
+                                                    ("monthly", Lc::t("radio_monthly", &LOC)),
+                                                ])
                                                 .with_item(
                                                     form::radio::Item::new(
                                                         "never",
                                                         Lc::t("radio_never", &LOC),
                                                     )
                                                     .with_disabled(true),
-                                                ),
+                                                )
+                                                .with_value("weekly"),
                                         ),
                                 )
                                 // Campo oculto (form::Hidden).
@@ -342,10 +331,7 @@ fn form_lists() -> Form {
                     form::select::Field::new()
                         .with_name("language")
                         .with_label(Lc::t("label_language", &LOC))
-                        .with_item(
-                            form::select::Item::new("", Lc::t("select_choose", &LOC))
-                                .with_selected(true),
-                        )
+                        .with_item(("", Lc::t("select_choose", &LOC)))
                         .with_group(
                             form::select::Group::new(Lc::t("select_group_europe", &LOC))
                                 .with_item(("es", Lc::t("select_spanish", &LOC)))
@@ -368,17 +354,14 @@ fn form_lists() -> Form {
                     form::select::Field::new()
                         .with_name("technologies")
                         .with_label(Lc::t("label_technologies", &LOC))
-                        .with_item(
-                            form::select::Item::new("rust", Lc::n("Rust")).with_selected(true),
-                        )
-                        .with_item(
-                            form::select::Item::new("python", Lc::n("Python")).with_selected(true),
-                        )
                         .with_list([
+                            ("rust", Lc::n("Rust")),
+                            ("python", Lc::n("Python")),
                             ("javascript", Lc::n("JavaScript")),
                             ("go", Lc::n("Go")),
                             ("typescript", Lc::n("TypeScript")),
                         ])
+                        .with_values(["rust", "python"])
                         .with_multiple(true)
                         .with_rows(Some(4))
                         .with_help(Lc::t("help_technologies", &LOC)),
@@ -409,10 +392,7 @@ fn form_lists() -> Form {
                     form::select::Field::new()
                         .with_name("fl_country")
                         .with_label(Lc::t("label_country", &LOC))
-                        .with_item(
-                            form::select::Item::new("", Lc::t("select_choose", &LOC))
-                                .with_selected(true),
-                        )
+                        .with_item(("", Lc::t("select_choose", &LOC)))
                         .with_list([
                             ("de", Lc::t("select_germany", &LOC)),
                             ("es", Lc::t("select_spain", &LOC)),

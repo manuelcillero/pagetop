@@ -7,10 +7,11 @@ use crate::prelude::*;
 /// Casilla de verificación individual de un [`Field`].
 ///
 /// Representa cada casilla de un grupo de casillas de verificación, con una etiqueta localizada
-/// visible. Puede marcarse como seleccionada o deshabilitada de forma independiente al resto.
+/// visible. Que vaya marcada no se indica en la propia casilla, sino con los valores del grupo
+/// ([`Field::with_values()`]). Puede deshabilitarse de forma independiente al resto.
 ///
-/// Si no va marcada ni deshabilitada, se puede escribir también como una tupla `(valor, etiqueta)`
-/// para añadirla con [`Field::with_item()`] o [`Field::with_list()`]: `("web", Lc::n("Web"))` es lo
+/// Si no va deshabilitada, se puede escribir también como una tupla `(valor, etiqueta)` para
+/// añadirla con [`Field::with_item()`] o [`Field::with_list()`]: `("web", Lc::n("Web"))` es lo
 /// mismo que `Item::new("web", Lc::n("Web"))`.
 ///
 /// # Ejemplo
@@ -18,7 +19,7 @@ use crate::prelude::*;
 /// ```rust,no_run
 /// use pagetop::prelude::*;
 ///
-/// let item = form::check::Item::new("apple", Lc::n("Apple")).with_checked(true);
+/// let item = form::check::Item::new("apple", Lc::n("Apple")).with_disabled(true);
 /// ```
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub struct Item {
@@ -26,8 +27,6 @@ pub struct Item {
     value: AttrValue,
     /// Devuelve la etiqueta de la casilla.
     label: Lc,
-    /// Devuelve si la casilla debe aparecer marcada por defecto.
-    checked: bool,
     /// Devuelve si la casilla está deshabilitada.
     disabled: bool,
 }
@@ -39,18 +38,11 @@ impl Item {
         Self {
             value: AttrValue::new(value),
             label,
-            checked: false,
             disabled: false,
         }
     }
 
     // **< Item BUILDER >***************************************************************************
-
-    /// Establece si la casilla debe aparecer marcada por defecto.
-    pub fn with_checked(mut self, checked: bool) -> Self {
-        self.checked = checked;
-        self
-    }
 
     /// Establece si la casilla está deshabilitada.
     pub fn with_disabled(mut self, disabled: bool) -> Self {
@@ -75,6 +67,10 @@ impl<V: AsRef<str>> From<(V, Lc)> for Item {
 /// a la vez con [`with_list()`]. Si se activa el modo en línea con [`with_inline()`], las casillas
 /// se disponen horizontalmente.
 ///
+/// Las casillas que van marcadas se indican con sus valores, con [`with_values()`]: en el ejemplo,
+/// `["science"]` marca «Science». Sirve para mostrar lo que hay guardado o, si el formulario se
+/// vuelve a mostrar con errores, lo que se envió.
+///
 /// # Ejemplo
 ///
 /// ```rust,no_run
@@ -83,8 +79,12 @@ impl<V: AsRef<str>> From<(V, Lc)> for Item {
 /// let interests = form::check::Field::new()
 ///     .with_name("interests")
 ///     .with_label(Lc::n("Areas of interest"))
-///     .with_list([("art", Lc::n("Art")), ("tech", Lc::n("Technology"))])
-///     .with_item(form::check::Item::new("science", Lc::n("Science")).with_checked(true));
+///     .with_list([
+///         ("art", Lc::n("Art")),
+///         ("tech", Lc::n("Technology")),
+///         ("science", Lc::n("Science")),
+///     ])
+///     .with_values(["science"]);
 /// ```
 ///
 /// El navegador envía una entrada por cada casilla marcada, todas bajo la misma clave (por ejemplo,
@@ -104,6 +104,7 @@ impl<V: AsRef<str>> From<(V, Lc)> for Item {
 ///
 /// [`with_item()`]: Field::with_item
 /// [`with_list()`]: Field::with_list
+/// [`with_values()`]: Field::with_values
 /// [`with_inline()`]: Field::with_inline
 /// [`serde_qs`]: https://docs.rs/serde_qs
 #[derive(AutoDefault, Clone, Debug, Getters)]
@@ -118,6 +119,8 @@ pub struct Field {
     help: Lc,
     /// Devuelve las casillas del grupo.
     items: Vec<Item>,
+    /// Devuelve los valores que marcan las casillas.
+    values: Vec<String>,
     /// Devuelve si todo el grupo está deshabilitado.
     disabled: bool,
     /// Devuelve si las casillas se muestran en línea horizontalmente.
@@ -180,7 +183,7 @@ impl Component for Field {
                             class="form-check-input"
                             name=(name)
                             value=[item.value().as_deref()]
-                            checked[*item.checked()]
+                            checked[self.is_checked(item)]
                             disabled[*item.disabled() || *self.disabled()];
                         label class="form-check-label" for=(&item_id) {
                             (item.label().using(cx))
@@ -243,8 +246,8 @@ impl Field {
     /// Añade varias casillas al grupo, en el orden dado.
     ///
     /// Recibe tuplas `(valor, etiqueta)` o casillas [`Item`], pero una lista no mezcla las dos
-    /// formas. Una casilla marcada o deshabilitada tiene que ser un [`Item`]: va en una lista de
-    /// [`Item`] o, si la lista es de tuplas, aparte, con [`with_item()`](Self::with_item).
+    /// formas. Una casilla deshabilitada tiene que ser un [`Item`]: va en una lista de [`Item`] o,
+    /// si la lista es de tuplas, aparte, con [`with_item()`](Self::with_item).
     ///
     /// ```rust,no_run
     /// # use pagetop::prelude::*;
@@ -254,6 +257,28 @@ impl Field {
     /// ```
     pub fn with_list(mut self, list: impl IntoIterator<Item = impl Into<Item>>) -> Self {
         self.items.extend(list.into_iter().map(Into::into));
+        self
+    }
+
+    /// Establece los valores de las casillas marcadas.
+    ///
+    /// Va marcada cada casilla que tiene uno de esos valores. Se comparan sin los espacios de los
+    /// extremos y distinguiendo mayúsculas, igual que se guarda el valor de cada casilla.
+    /// Sustituye a los valores anteriores.
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// let saved = vec!["rust".to_string(), "ai".to_string()];
+    /// let field = form::check::Field::new()
+    ///     .with_name("interests")
+    ///     .with_list([("rust", Lc::n("Rust")), ("web", Lc::n("Web")), ("ai", Lc::n("AI"))])
+    ///     .with_values(&saved);
+    /// ```
+    pub fn with_values(mut self, values: impl IntoIterator<Item = impl AsRef<str>>) -> Self {
+        self.values = values
+            .into_iter()
+            .map(|value| value.as_ref().trim().to_owned())
+            .collect();
         self
     }
 
@@ -271,5 +296,15 @@ impl Field {
     pub fn with_inline(mut self, inline: bool) -> Self {
         self.inline = inline;
         self
+    }
+
+    // **< Field GETTERS >**************************************************************************
+
+    /// Indica si `item` va marcada, porque tiene uno de los valores del grupo.
+    ///
+    /// Sirve, por ejemplo, a los temas que pintan su propio grupo de casillas.
+    pub fn is_checked(&self, item: &Item) -> bool {
+        let value = item.value().as_deref().unwrap_or("");
+        self.values().iter().any(|v| v == value)
     }
 }

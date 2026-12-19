@@ -6,18 +6,17 @@ use crate::prelude::*;
 /// `"Bootsier"`) y su nombre traducido como etiqueta, ordenados por ese nombre en el idioma de la
 /// página. Se renderiza como cualquier [`form::select::Field`].
 ///
-/// Si sólo hay un tema habilitado, la lista se muestra deshabilitada con ese tema seleccionado (un
+/// Si sólo hay un tema habilitado, la lista se muestra deshabilitada con ese tema elegido (un
 /// campo deshabilitado no se envía con el formulario). Si hay varios, la primera opción, con valor
 /// vacío, depende de si el campo es obligatorio:
 ///
 /// - Si no lo es (por defecto), siempre se incluye y propone usar el tema del sitio. Quedarse sin
-///   tema propio es válido y significa usar el predeterminado de la aplicación. Se selecciona
-///   cuando el valor elegido no corresponde a ningún tema de la lista (sin distinguir mayúsculas y
-///   minúsculas).
-/// - Si lo es ([`with_required(true)`](Self::with_required)), sólo se incluye cuando el valor
-///   seleccionado no corresponde a ningún tema de la lista, y pide elegir uno; así el navegador no
-///   deja enviar el formulario sin elegir un tema. El valor recibido debe validarse igualmente en
-///   el servidor.
+///   tema propio es válido y significa usar el predeterminado de la aplicación. Va elegida cuando
+///   el valor ([`with_value()`](Self::with_value)) no corresponde a ningún tema de la lista (sin
+///   distinguir mayúsculas y minúsculas).
+/// - Si lo es ([`with_required(true)`](Self::with_required)), sólo se incluye cuando el valor no
+///   corresponde a ningún tema de la lista, y pide elegir uno; así el navegador no deja enviar el
+///   formulario sin elegir un tema. El valor recibido debe validarse igualmente en el servidor.
 ///
 /// Si [`global::SETTINGS.app.theme_per_user`] es *false*, el tema propio del usuario no se aplica y
 /// no conviene mostrar este campo.
@@ -29,7 +28,7 @@ use crate::prelude::*;
 /// let theme = form::SelectTheme::new()
 ///     .with_name("theme")
 ///     .with_label(Lc::n("Theme"))
-///     .with_selected("Basic");
+///     .with_value("Basic");
 /// ```
 ///
 /// [`global::SETTINGS.app.theme_per_user`]: crate::global::AppSettings::theme_per_user
@@ -38,8 +37,8 @@ pub struct SelectTheme {
     /// Devuelve la lista de selección interna con la configuración común (nombre, etiqueta, ayuda,
     /// propiedades...), todavía sin opciones; éstas se añaden al renderizar.
     field: form::select::Field,
-    /// Devuelve el nombre corto del tema seleccionado.
-    selected: String,
+    /// Devuelve el nombre corto del tema elegido.
+    value: String,
 }
 
 #[async_trait]
@@ -58,17 +57,20 @@ impl Component for SelectTheme {
 
         if let [theme] = themes[..] {
             field.alter_disabled(true);
-            field.alter_item(
-                form::select::Item::new(theme.short_name(), theme.name()).with_selected(true),
-            );
+            field.alter_item((theme.short_name(), theme.name()));
+            field.alter_value(theme.short_name());
             return Ok(field.render(cx).await);
         }
 
         themes.sort_by_cached_key(|theme| theme.name().collation_key(&*cx));
-        let is_selected =
-            |theme: ThemeRef| theme.short_name().eq_ignore_ascii_case(self.selected());
-
-        let known = themes.iter().any(|theme| is_selected(*theme));
+        // El tema, no su referencia: en un `&ThemeRef`, `short_name()` sería el de `AnyInfo`, el
+        // nombre del tipo de la referencia.
+        let selected = themes
+            .iter()
+            .find(|&&theme| theme.short_name().eq_ignore_ascii_case(self.value()))
+            .copied();
+        let known = selected.is_some();
+        field.alter_value(selected.map_or("", |theme| theme.short_name()));
         if !field.required() {
             let default_theme = default_theme();
             let default_name = default_theme
@@ -76,15 +78,13 @@ impl Component for SelectTheme {
                 .lookup(cx)
                 .unwrap_or_else(|| default_theme.short_name().to_owned());
             let label = Lc::l("select_theme_site_default").with_arg("theme", default_name);
-            field.alter_item(form::select::Item::new("", label).with_selected(!known));
+            field.alter_item(("", label));
         } else if !known {
-            let label = Lc::l("select_theme_placeholder");
-            field.alter_item(form::select::Item::new("", label).with_selected(true));
+            field.alter_item(("", Lc::l("select_theme_placeholder")));
         }
 
         for theme in themes {
-            let item = form::select::Item::new(theme.short_name(), theme.name());
-            field.alter_item(item.with_selected(is_selected(theme)));
+            field.alter_item((theme.short_name(), theme.name()));
         }
         Ok(field.render(cx).await)
     }
@@ -136,10 +136,11 @@ impl SelectTheme {
         self
     }
 
-    /// Establece el nombre corto del tema seleccionado (p. ej. `"Bootsier"`). Vacío, o uno que no
-    /// esté habilitado, selecciona la primera opción (ver [`SelectTheme`]).
-    pub fn with_selected(mut self, selected: impl Into<String>) -> Self {
-        self.selected = selected.into();
+    /// Establece el nombre corto del tema elegido (p. ej. `"Bootsier"`).
+    ///
+    /// Vacío, o uno que no esté habilitado, elige la primera opción (ver [`SelectTheme`]).
+    pub fn with_value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
         self
     }
 }

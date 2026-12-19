@@ -143,7 +143,7 @@ impl Component for UserForm {
                     .with_name("language")
                     .with_label(Lc::t("field-language", &LOCALES_USER))
                     .with_disabled(managed(UserField::Language))
-                    .with_selected(self.language()),
+                    .with_value(self.language()),
             ));
         }
         if config::user_timezone_applies() {
@@ -153,7 +153,7 @@ impl Component for UserForm {
                     .with_label(Lc::t("field-timezone", &LOCALES_USER))
                     .with_utc_offset(true)
                     .with_disabled(managed(UserField::Timezone))
-                    .with_selected(self.timezone()),
+                    .with_value(self.timezone()),
             ));
         }
         if config::user_theme_applies() {
@@ -162,7 +162,7 @@ impl Component for UserForm {
                     .with_name("theme")
                     .with_label(Lc::t("field-theme", &LOCALES_USER))
                     .with_disabled(managed(UserField::Theme))
-                    .with_selected(self.theme()),
+                    .with_value(self.theme()),
             ));
         }
 

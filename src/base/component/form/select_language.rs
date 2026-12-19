@@ -11,12 +11,13 @@ use crate::prelude::*;
 /// La primera opción, con valor vacío, depende de si el campo es obligatorio:
 ///
 /// - Si no lo es (por defecto), siempre se incluye y propone usar el idioma del sitio. Quedarse sin
-///   idioma propio es válido y significa usar el predeterminado de la aplicación. Se selecciona
-///   cuando el valor elegido no corresponde a ningún idioma de la lista.
-/// - Si lo es ([`with_required(true)`](Self::with_required)), sólo se incluye cuando el valor
-///   seleccionado no corresponde a ningún idioma de la lista, y pide elegir uno; así el navegador
-///   no deja enviar el formulario sin elegir un idioma. El valor recibido debe validarse
-///   igualmente en el servidor.
+///   idioma propio es válido y significa usar el predeterminado de la aplicación. Va elegida
+///   cuando el valor ([`with_value()`](Self::with_value)) no corresponde a ningún idioma de la
+///   lista.
+/// - Si lo es ([`with_required(true)`](Self::with_required)), sólo se incluye cuando el valor no
+///   corresponde a ningún idioma de la lista, y pide elegir uno; así el navegador no deja enviar
+///   el formulario sin elegir un idioma. El valor recibido debe validarse igualmente en el
+///   servidor.
 ///
 /// # Ejemplo
 ///
@@ -25,15 +26,15 @@ use crate::prelude::*;
 /// let language = form::SelectLanguage::new()
 ///     .with_name("language")
 ///     .with_label(Lc::n("Language"))
-///     .with_selected("es-ES");
+///     .with_value("es-ES");
 /// ```
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub struct SelectLanguage {
     /// Devuelve la lista de selección interna con la configuración común (nombre, etiqueta, ayuda,
     /// propiedades...), todavía sin opciones; éstas se añaden al renderizar.
     field: form::select::Field,
-    /// Devuelve el identificador del idioma seleccionado.
-    selected: String,
+    /// Devuelve el identificador del idioma elegido.
+    value: String,
 }
 
 #[async_trait]
@@ -59,8 +60,9 @@ impl Component for SelectLanguage {
             .collect();
         languages.sort_by_cached_key(|(_, name)| Lc::n(name.clone()).collation_key(&*cx));
 
-        let selected = Locale::resolve(self.selected()).as_option();
+        let selected = Locale::resolve(self.value()).as_option();
         let known = selected.is_some();
+        field.alter_value(selected.map_or_else(String::new, ToString::to_string));
         if !field.required() {
             let default_langid = Locale::default_langid();
             let default_name = languages
@@ -68,15 +70,13 @@ impl Component for SelectLanguage {
                 .find(|(langid, _)| *langid == default_langid)
                 .map_or_else(|| default_langid.to_string(), |(_, name)| name.clone());
             let label = Lc::l("select_language_site_default").with_arg("language", default_name);
-            field.alter_item(form::select::Item::new("", label).with_selected(!known));
+            field.alter_item(("", label));
         } else if !known {
-            let label = Lc::l("select_language_placeholder");
-            field.alter_item(form::select::Item::new("", label).with_selected(true));
+            field.alter_item(("", Lc::l("select_language_placeholder")));
         }
 
         for (langid, name) in languages {
-            let item = form::select::Item::new(langid.to_string(), Lc::n(name));
-            field.alter_item(item.with_selected(selected == Some(langid)));
+            field.alter_item((langid.to_string(), Lc::n(name)));
         }
         Ok(field.render(cx).await)
     }
@@ -129,11 +129,12 @@ impl SelectLanguage {
         self
     }
 
-    /// Establece el identificador del idioma seleccionado (p. ej. `"es-ES"`). Se resuelve con
-    /// [`Locale::resolve()`], así que también acepta alias o variantes (`"es"`, `"es-es"`...) del
-    /// mismo idioma.
-    pub fn with_selected(mut self, selected: impl Into<String>) -> Self {
-        self.selected = selected.into();
+    /// Establece el identificador del idioma elegido (p. ej. `"es-ES"`).
+    ///
+    /// Se resuelve con [`Locale::resolve()`], así que también acepta alias o variantes (`"es"`,
+    /// `"es-es"`...) del mismo idioma.
+    pub fn with_value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
         self
     }
 }

@@ -22,16 +22,15 @@ use chrono::Offset;
 /// La primera opción, con valor vacío, depende de si el campo es obligatorio:
 ///
 /// - Si no lo es (por defecto), siempre se incluye y propone usar la zona horaria del sitio.
-///   Quedarse sin zona propia es válido y significa usar la predeterminada de la aplicación. Se
-///   selecciona cuando el valor elegido no es ninguna zona horaria válida.
-/// - Si lo es ([`with_required(true)`]), sólo se incluye cuando el valor seleccionado no es ninguna
-///   zona horaria válida, y pide elegir una; así el navegador no deja enviar el formulario sin
-///   elegir una zona horaria.
+///   Quedarse sin zona propia es válido y significa usar la predeterminada de la aplicación. Va
+///   elegida cuando el valor ([`with_value()`]) no es ninguna zona horaria válida.
+/// - Si lo es ([`with_required(true)`]), sólo se incluye cuando el valor no es ninguna zona horaria
+///   válida, y pide elegir una; así el navegador no deja enviar el formulario sin elegir una zona
+///   horaria.
 ///
-/// Si el valor seleccionado es una zona horaria válida que no se ofrece (p. ej. de una región que
-/// se ha dejado de ofrecer después de elegirla), se muestra igualmente, seleccionada, en un grupo
-/// «Zona horaria actual» antes de las regiones; así volver a guardar el formulario sin tocarla no
-/// la descarta.
+/// Si el valor es una zona horaria válida que no se ofrece (p. ej. de una región que se ha dejado
+/// de ofrecer después de elegirla), se muestra igualmente, elegida, en un grupo «Zona horaria
+/// actual» antes de las regiones; así volver a guardar el formulario sin tocarla no la descarta.
 ///
 /// El valor recibido debe validarse igualmente en el servidor: con
 /// [`Timezone::supported_by_region()`] si se usan las regiones de la configuración, o con
@@ -48,12 +47,13 @@ use chrono::Offset;
 /// let timezone = form::SelectTimezone::new()
 ///     .with_name("timezone")
 ///     .with_label(Lc::n("Time zone"))
-///     .with_selected("Europe/Madrid");
+///     .with_value("Europe/Madrid");
 /// ```
 ///
 /// [`TimezoneOrder::Alphabetical`]: crate::global::TimezoneOrder::Alphabetical
 /// [`TimezoneOrder::Listed`]: crate::global::TimezoneOrder::Listed
 /// [`global::SETTINGS.app.timezone_per_user`]: crate::global::AppSettings::timezone_per_user
+/// [`with_value()`]: Self::with_value
 /// [`with_utc_offset(true)`]: Self::with_utc_offset
 /// [`with_required(true)`]: Self::with_required
 /// [`with_regions()`]: Self::with_regions
@@ -63,8 +63,8 @@ pub struct SelectTimezone {
     /// Devuelve la lista de selección interna con la configuración común (nombre, etiqueta, ayuda,
     /// propiedades...), todavía sin opciones; éstas se añaden al renderizar.
     field: form::select::Field,
-    /// Devuelve el nombre IANA de la zona horaria seleccionada.
-    selected: String,
+    /// Devuelve el nombre IANA de la zona horaria elegida.
+    value: String,
     /// Devuelve si las etiquetas muestran el desfase actual respecto a UTC.
     utc_offset: bool,
     /// Devuelve las regiones que se ofrecen, junto a `Etc`, que se ofrece siempre; por defecto, las
@@ -92,13 +92,18 @@ impl Component for SelectTimezone {
         let regions = Timezone::regions_with(*self.order(), self.regions());
         let offered = regions
             .iter()
-            .any(|(_, names)| names.contains(&self.selected()));
+            .any(|(_, names)| names.contains(&self.value()));
         // Una zona válida que no se ofrece (p. ej. de una región retirada después) se muestra igual
         // para que guardar el formulario sin tocarla no la descarte.
         let current = (!offered)
-            .then(|| self.selected().parse::<Tz>().ok())
+            .then(|| self.value().parse::<Tz>().ok())
             .flatten();
         let known = offered || current.is_some();
+        field.alter_value(match current {
+            Some(tz) => tz.name(),
+            None if offered => self.value(),
+            None => "",
+        });
         // El desfase se calcula en cada renderizado porque cambia con el horario de verano.
         let now = Utc::now();
         let offset = |name: &str| {
@@ -111,18 +116,14 @@ impl Component for SelectTimezone {
             let site = Timezone::default_tz().name();
             let label = Lc::l("select_timezone_site_default")
                 .with_arg("timezone", zone_label(zone_name(site), offset(site)));
-            field.alter_item(form::select::Item::new("", label).with_selected(!known));
+            field.alter_item(("", label));
         } else if !known {
-            let label = Lc::l("select_timezone_placeholder");
-            field.alter_item(form::select::Item::new("", label).with_selected(true));
+            field.alter_item(("", Lc::l("select_timezone_placeholder")));
         }
         if let Some(tz) = current {
             let name = tz.name();
             let mut group = form::select::Group::new(Lc::l("select_timezone_current"));
-            group.alter_item(
-                form::select::Item::new(name, Lc::n(zone_label(zone_name(name), offset(name))))
-                    .with_selected(true),
-            );
+            group.alter_item((name, Lc::n(zone_label(zone_name(name), offset(name)))));
             field.alter_group(group);
         }
         let mut groups: Vec<_> = regions
@@ -140,11 +141,7 @@ impl Component for SelectTimezone {
                 zones.sort_by_key(|(offset, _)| *offset);
             }
             for (offset, name) in zones {
-                let selected = name == self.selected();
-                group.alter_item(
-                    form::select::Item::new(name, Lc::n(zone_label(zone_name(name), offset)))
-                        .with_selected(selected),
-                );
+                group.alter_item((name, Lc::n(zone_label(zone_name(name), offset))));
             }
             field.alter_group(group);
         }
@@ -252,11 +249,12 @@ impl SelectTimezone {
         self
     }
 
-    /// Establece el nombre IANA de la zona horaria seleccionada (p. ej. `"Europe/Madrid"`). Vacía,
-    /// o un nombre que no sea una zona horaria válida, selecciona la primera opción (ver
+    /// Establece el nombre IANA de la zona horaria elegida (p. ej. `"Europe/Madrid"`).
+    ///
+    /// Vacía, o un nombre que no sea una zona horaria válida, elige la primera opción (ver
     /// [`SelectTimezone`]).
-    pub fn with_selected(mut self, selected: impl Into<String>) -> Self {
-        self.selected = selected.into();
+    pub fn with_value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
         self
     }
 }

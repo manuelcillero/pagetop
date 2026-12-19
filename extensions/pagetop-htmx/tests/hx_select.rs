@@ -145,10 +145,11 @@ async fn the_response_replaces_the_options_of_each_dropdown() {
             "province",
             [
                 form::select::Item::new("", Lc::n("-")),
-                form::select::Item::new("gr", Lc::n("Granada")).with_selected(true),
+                form::select::Item::new("gr", Lc::n("Granada")),
                 form::select::Item::new("al", Lc::n("Almería")).with_disabled(true),
             ],
         )
+        .with_value("province", "gr")
         .with_options(
             "town",
             [form::select::Item::new(
@@ -194,4 +195,53 @@ async fn the_response_takes_tuples_as_options() {
         "{expected}"
     );
     assert_eq!(body(by_tuple).await, expected);
+}
+
+// The value goes to the dropdown with that name, compared as the name of the field, and chooses
+// none of the options of the other ones.
+#[pagetop::test]
+async fn the_value_chooses_an_option_of_its_dropdown() {
+    let response = hx_select::Options::new()
+        .with_options("province", [("", Lc::n("-")), ("gr", Lc::n("Granada"))])
+        .with_options("town", [("", Lc::n("-")), ("gr", Lc::n("Guadix"))])
+        .with_value(" Town ", " gr ")
+        .response(&Context::default());
+    let body = web::test::read_body_text(response.into_response()).await;
+
+    assert!(
+        body.contains(r#"<option value="gr">Granada</option>"#),
+        "{body}"
+    );
+    assert!(
+        body.contains(r#"<option value="gr" selected>Guadix</option>"#),
+        "{body}"
+    );
+}
+
+// With two lists of options for the same dropdown, the value goes to the one added last.
+#[pagetop::test]
+async fn the_value_goes_to_the_last_options_of_its_dropdown() {
+    let response = hx_select::Options::new()
+        .with_options("town", [("gr", Lc::n("Granada"))])
+        .with_options("town", [("gr", Lc::n("Guadix"))])
+        .with_value("town", "gr")
+        .response(&Context::default());
+    let body = web::test::read_body_text(response.into_response()).await;
+
+    assert!(
+        body.contains(r#"<option value="gr">Granada</option>"#),
+        "{body}"
+    );
+    assert!(
+        body.contains(r#"<option value="gr" selected>Guadix</option>"#),
+        "{body}"
+    );
+}
+
+#[pagetop::test]
+#[should_panic(expected = "got a dropdown without options")]
+async fn a_value_needs_the_options_of_its_dropdown() {
+    let _ = hx_select::Options::new()
+        .with_options("province", [("gr", Lc::n("Granada"))])
+        .with_value("town", "gr");
 }

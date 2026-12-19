@@ -26,7 +26,7 @@ async fn themes_are_sorted_by_name_and_the_selected_one_is_marked() {
     setup().await;
     let mut field = form::SelectTheme::new()
         .with_name("theme")
-        .with_selected("Basic");
+        .with_value("Basic");
     let html = field.render(&mut Context::default()).await.into_string();
 
     let aurora = html.find(r#"<option value="Aurora""#).expect("Aurora");
@@ -35,6 +35,22 @@ async fn themes_are_sorted_by_name_and_the_selected_one_is_marked() {
         .expect("Basic");
     assert!(aurora < basic);
     assert!(!html.contains("disabled"));
+}
+
+// The value is compared with the short name of each theme without case, and the option chosen is
+// that of the theme.
+#[pagetop::test]
+async fn the_value_chooses_its_theme_without_case() {
+    setup().await;
+    let mut field = form::SelectTheme::new()
+        .with_name("theme")
+        .with_value("basic");
+    let html = field.render(&mut Context::default()).await.into_string();
+    assert!(
+        html.contains(r#"<option value="Basic" selected>"#),
+        "{html}"
+    );
+    assert!(!html.contains(r#"<option value="" selected>"#), "{html}");
 }
 
 #[pagetop::test]
@@ -58,7 +74,7 @@ async fn required_field_asks_to_choose_only_when_nothing_valid_is_selected() {
 
     let mut chosen = form::SelectTheme::new()
         .with_required(true)
-        .with_selected("Aurora");
+        .with_value("Aurora");
     let html = chosen.render(&mut Context::default()).await.into_string();
     assert!(!html.contains(r#"value="""#));
 }

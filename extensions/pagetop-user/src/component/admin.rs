@@ -65,8 +65,13 @@ pub(crate) fn roles_fieldset(
     managed: &[i32],
     provider: &str,
 ) -> form::Fieldset {
-    let mut field = form::check::Field::new().with_name("role_ids");
-    for (role_id, label, checked) in roles {
+    let mut field = form::check::Field::new().with_name("role_ids").with_values(
+        roles
+            .iter()
+            .filter(|(_, _, checked)| *checked)
+            .map(|(role_id, _, _)| role_id.to_string()),
+    );
+    for (role_id, label, _) in roles {
         let is_managed = managed.contains(role_id);
         let label = if is_managed {
             Lc::t("value-role-managed", &LOCALES_USER)
@@ -76,9 +81,7 @@ pub(crate) fn roles_fieldset(
             Lc::n(label.clone())
         };
         field = field.with_item(
-            form::check::Item::new(role_id.to_string(), label)
-                .with_checked(*checked)
-                .with_disabled(is_managed),
+            form::check::Item::new(role_id.to_string(), label).with_disabled(is_managed),
         );
     }
     form::Fieldset::new()
@@ -95,7 +98,13 @@ pub(crate) fn permission_fieldsets(groups: &PermissionGroups, cx: &Context) -> V
         .map(|(idx, (group_label, permissions))| {
             let mut field = form::check::Field::new()
                 .with_id(util::join!("permission-group-", idx.to_string()))
-                .with_name("permission_keys");
+                .with_name("permission_keys")
+                .with_values(
+                    permissions
+                        .iter()
+                        .filter(|permission| permission.granted)
+                        .map(|permission| permission.key.as_ref()),
+                );
             for permission in permissions {
                 let text = permission.label.lookup(cx).unwrap_or_default();
                 let text = util::join!(text, " (", permission.key.as_ref(), ")");
@@ -106,10 +115,7 @@ pub(crate) fn permission_fieldsets(groups: &PermissionGroups, cx: &Context) -> V
                         .with_arg("permission", text)
                         .with_arg("bundles", permission.bundles.join(", "))
                 };
-                field = field.with_item(
-                    form::check::Item::new(permission.key.as_ref(), label)
-                        .with_checked(permission.granted),
-                );
+                field = field.with_item((permission.key.as_ref(), label));
             }
             form::Fieldset::new()
                 .with_legend(group_label.clone())

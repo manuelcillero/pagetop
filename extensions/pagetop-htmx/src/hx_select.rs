@@ -241,11 +241,19 @@ impl Cascade {
 ///
 /// Cada llamada a [`with_options()`](Self::with_options) sustituye todas las opciones de un
 /// desplegable, identificado por su nombre: las del siguiente al que cambió y, normalmente, el
-/// estado inicial de los que van detrás. Marca con [`form::select::Item::with_selected()`] la que
-/// deba quedar elegida; sin ninguna, el navegador elige la primera.
+/// estado inicial de los que van detrás. La opción que deba quedar elegida en un desplegable se
+/// indica con [`with_value()`](Self::with_value); sin ella, o si ninguna opción tiene ese valor, el
+/// navegador elige la primera que no esté deshabilitada.
 #[derive(AutoDefault)]
 pub struct Options {
-    updates: Vec<(String, Vec<form::select::Item>)>,
+    updates: Vec<Update>,
+}
+
+// Las opciones nuevas de un desplegable y el valor de la que queda elegida.
+struct Update {
+    name: AttrName,
+    items: Vec<form::select::Item>,
+    value: Option<String>,
 }
 
 impl Options {
@@ -263,26 +271,53 @@ impl Options {
         name: impl AsRef<str>,
         items: impl IntoIterator<Item = impl Into<form::select::Item>>,
     ) -> Self {
-        self.updates.push((
-            name.as_ref().to_owned(),
-            items.into_iter().map(Into::into).collect(),
-        ));
+        self.updates.push(Update {
+            name: AttrName::new(name),
+            items: items.into_iter().map(Into::into).collect(),
+            value: None,
+        });
+        self
+    }
+
+    /// Establece el valor de la opción que queda elegida en el desplegable `name`.
+    ///
+    /// Se aplica a las opciones añadidas antes para ese desplegable con
+    /// [`with_options()`](Self::with_options), y se compara como el valor de
+    /// [`form::select::Field::with_value()`]. Sin opciones para ese desplegable, falla en
+    /// desarrollo y en pruebas, y en producción no hace nada.
+    pub fn with_value(mut self, name: impl AsRef<str>, value: impl AsRef<str>) -> Self {
+        let name = AttrName::new(name);
+        let update = self
+            .updates
+            .iter_mut()
+            .rev()
+            .find(|update| update.name.as_deref() == name.as_deref());
+        debug_assert!(
+            update.is_some(),
+            "hx_select::Options::with_value() got a dropdown without options"
+        );
+        if let Some(update) = update {
+            update.value = Some(value.as_ref().trim().to_owned());
+        }
         self
     }
 
     /// Construye la respuesta HTMX, con los textos traducidos al idioma de `cx`.
     pub fn response(&self, cx: &Context) -> HtmxResponse {
         HtmxResponse::new(html! {
-            @for (name, items) in &self.updates {
-                @if let Some(id) = form::select::Field::new().with_name(name).select_id() {
+            @for update in &self.updates {
+                @if let Some(id) = update.name.as_deref().and_then(|name| {
+                    form::select::Field::new().with_name(name).select_id()
+                }) {
                     // Las opciones se mueven una a una al desplegable de la página. Un `<select>`
                     // de selección única marcaría como elegida la siguiente cada vez que sale una,
                     // y la última llegaría elegida; uno múltiple las deja como están.
                     select id=(id) multiple hx-swap-oob="innerHTML" {
-                        @for item in items {
+                        @for item in &update.items {
+                            @let value = item.value().as_deref().unwrap_or("");
                             option
-                                value=(item.value().as_deref().unwrap_or(""))
-                                selected[*item.selected()]
+                                value=(value)
+                                selected[update.value.as_deref() == Some(value)]
                                 disabled[*item.disabled()]
                             {
                                 (item.label().using(cx))

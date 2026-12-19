@@ -262,14 +262,10 @@ fn checks_block() -> Block {
                         .with_child(
                             form::radio::Field::new()
                                 .with_name("size")
-                                .with_item(("small", Lc::t("showcase_option_small", &LOC)))
-                                .with_item(
-                                    form::radio::Item::new(
-                                        "medium",
-                                        Lc::t("showcase_option_medium", &LOC),
-                                    )
-                                    .with_checked(true),
-                                )
+                                .with_list([
+                                    ("small", Lc::t("showcase_option_small", &LOC)),
+                                    ("medium", Lc::t("showcase_option_medium", &LOC)),
+                                ])
                                 .with_item(
                                     form::radio::Item::new(
                                         "large",
@@ -277,6 +273,7 @@ fn checks_block() -> Block {
                                     )
                                     .with_disabled(true),
                                 )
+                                .with_value("medium")
                                 .with_help(Lc::t("showcase_options_help", &LOC)),
                         ),
                 ),

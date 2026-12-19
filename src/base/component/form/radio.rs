@@ -7,28 +7,27 @@ use crate::prelude::*;
 /// Botón de opción individual de un [`Field`].
 ///
 /// Representa cada opción de un grupo de opciones exclusivas entre sí, con un valor (el que se
-/// envía al servidor), una etiqueta localizada visible y puede marcarse como seleccionada o
-/// inicialmente deshabilitada de forma independiente.
+/// envía al servidor) y una etiqueta localizada visible. La opción marcada no se indica en la
+/// propia opción, sino con el valor del grupo ([`Field::with_value()`]). Puede deshabilitarse de
+/// forma independiente al resto.
 ///
-/// Si no va marcada ni deshabilitada, se puede escribir también como una tupla `(valor, etiqueta)`
-/// para añadirla con [`Field::with_item()`] o [`Field::with_list()`]: `("daily", Lc::n("Daily"))`
-/// es lo mismo que `Item::new("daily", Lc::n("Daily"))`.
+/// Si no va deshabilitada, se puede escribir también como una tupla `(valor, etiqueta)` para
+/// añadirla con [`Field::with_item()`] o [`Field::with_list()`]: `("daily", Lc::n("Daily"))` es lo
+/// mismo que `Item::new("daily", Lc::n("Daily"))`.
 ///
 /// # Ejemplo
 ///
 /// ```rust,no_run
 /// use pagetop::prelude::*;
 ///
-/// let item = form::radio::Item::new("monthly", Lc::n("Monthly")).with_checked(true);
+/// let item = form::radio::Item::new("weekly", Lc::n("Weekly")).with_disabled(true);
 /// ```
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub struct Item {
-    /// Devuelve el valor enviado al servidor cuando la opción está seleccionada.
+    /// Devuelve el valor enviado al servidor cuando la opción está marcada.
     value: AttrValue,
     /// Devuelve la etiqueta de la opción.
     label: Lc,
-    /// Devuelve si la opción debe aparecer seleccionada por defecto.
-    checked: bool,
     /// Devuelve si la opción está deshabilitada.
     disabled: bool,
 }
@@ -40,21 +39,11 @@ impl Item {
         Self {
             value: AttrValue::new(value),
             label,
-            checked: false,
             disabled: false,
         }
     }
 
     // **< Item BUILDER >***************************************************************************
-
-    /// Establece si la opción aparece seleccionada por defecto.
-    ///
-    /// Si varias opciones del grupo tienen `checked` activo, sólo la primera se renderizará como
-    /// seleccionada; las demás se ignorarán.
-    pub fn with_checked(mut self, checked: bool) -> Self {
-        self.checked = checked;
-        self
-    }
 
     /// Establece si la opción está inicialmente deshabilitada.
     pub fn with_disabled(mut self, disabled: bool) -> Self {
@@ -81,6 +70,11 @@ impl<V: AsRef<str>> From<(V, Lc)> for Item {
 /// horizontalmente. El atributo `required` se propaga a todos los botones del grupo para cumplir
 /// con la especificación HTML.
 ///
+/// La opción que va marcada se indica con su valor, con [`with_value()`](Field::with_value): en el
+/// ejemplo, `"annual"` marca «Annual». Sirve para mostrar lo que hay guardado o, si el formulario
+/// se vuelve a mostrar con errores, lo que se envió. Sin valor, o si ninguna opción lo tiene, no va
+/// marcada ninguna.
+///
 /// # Ejemplo
 ///
 /// ```rust,no_run
@@ -89,8 +83,8 @@ impl<V: AsRef<str>> From<(V, Lc)> for Item {
 /// let plan = form::radio::Field::new()
 ///     .with_name("plan")
 ///     .with_label(Lc::n("Subscription plan"))
-///     .with_item(("monthly", Lc::n("Monthly")))
-///     .with_item(form::radio::Item::new("annual", Lc::n("Annual")).with_checked(true))
+///     .with_list([("monthly", Lc::n("Monthly")), ("annual", Lc::n("Annual"))])
+///     .with_value("annual")
 ///     .with_required(true);
 /// ```
 ///
@@ -115,6 +109,8 @@ pub struct Field {
     help: Lc,
     /// Devuelve las opciones del grupo.
     items: Vec<Item>,
+    /// Devuelve el valor que marca la opción.
+    value: Option<String>,
     /// Devuelve si la selección de alguna opción del grupo es obligatoria.
     required: bool,
     /// Devuelve si todo el grupo está deshabilitado.
@@ -170,14 +166,9 @@ impl Component for Field {
                 } else {
                     "form-check"
                 };
-                @let mut do_check = true;
-                @for (item, i) in self.items().iter().zip(1..) {
-                    @let checked = {
-                        let c = *item.checked() && do_check;
-                        if c { do_check = false; }
-                        c
-                    };
-                    @let i = i.to_string();
+                @let checked_at = self.checked_index();
+                @for (index, item) in self.items().iter().enumerate() {
+                    @let i = (index + 1).to_string();
                     @let item_id = util::join!(&container_id, "-radio-", &i);
                     div class=(item_classes) {
                         input
@@ -186,7 +177,7 @@ impl Component for Field {
                             class="form-check-input"
                             name=(name)
                             value=[item.value().as_deref()]
-                            checked[checked]
+                            checked[checked_at == Some(index)]
                             required[*self.required()]
                             disabled[*item.disabled() || *self.disabled()];
                         label class="form-check-label" for=(&item_id) {
@@ -253,8 +244,8 @@ impl Field {
     /// Añade varias opciones al grupo, en el orden dado.
     ///
     /// Recibe tuplas `(valor, etiqueta)` u opciones [`Item`], pero una lista no mezcla las dos
-    /// formas. Una opción marcada o deshabilitada tiene que ser un [`Item`]: va en una lista de
-    /// [`Item`] o, si la lista es de tuplas, aparte, con [`with_item()`](Self::with_item).
+    /// formas. Una opción deshabilitada tiene que ser un [`Item`]: va en una lista de [`Item`] o,
+    /// si la lista es de tuplas, aparte, con [`with_item()`](Self::with_item).
     ///
     /// ```rust,no_run
     /// # use pagetop::prelude::*;
@@ -264,6 +255,16 @@ impl Field {
     /// ```
     pub fn with_list(mut self, list: impl IntoIterator<Item = impl Into<Item>>) -> Self {
         self.items.extend(list.into_iter().map(Into::into));
+        self
+    }
+
+    /// Establece el valor de la opción marcada.
+    ///
+    /// Va marcada la opción con ese valor. Se compara sin los espacios de los extremos y
+    /// distinguiendo mayúsculas, igual que se guarda el valor de cada opción. Si varias opciones
+    /// tienen ese valor, sólo se marca la primera.
+    pub fn with_value(mut self, value: impl AsRef<str>) -> Self {
+        self.value = Some(value.as_ref().trim().to_owned());
         self
     }
 
@@ -290,5 +291,18 @@ impl Field {
     pub fn with_inline(mut self, inline: bool) -> Self {
         self.inline = inline;
         self
+    }
+
+    // **< Field GETTERS >**************************************************************************
+
+    /// Devuelve la posición de la opción marcada: la primera con el valor del grupo.
+    ///
+    /// Es `None` sin valor o si ninguna opción lo tiene. Sirve, por ejemplo, a los temas que pintan
+    /// su propio grupo de botones de opción.
+    pub fn checked_index(&self) -> Option<usize> {
+        let value = self.value()?;
+        self.items()
+            .iter()
+            .position(|item| item.value().as_deref().unwrap_or("") == value)
     }
 }
