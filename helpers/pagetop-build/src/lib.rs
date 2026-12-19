@@ -376,6 +376,10 @@ where
 ///
 /// Crea el directorio padre del destino si no existe.
 ///
+/// `minify-js` provoca `panic!` (y falla la compilación) con un `if` con `else` en el que todas las
+/// ramas sólo tienen expresiones o declaraciones, como `if (a) { f(); } else { g(); }`, también con
+/// `else if`. Se evita con una salida temprana (`if (a) { f(); return; } g();`) o con `?:`.
+///
 /// # Ejemplo
 ///
 /// ```rust,no_run
