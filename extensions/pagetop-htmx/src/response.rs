@@ -2,6 +2,8 @@
 
 use pagetop::prelude::*;
 
+use std::fmt::Write;
+
 use crate::hx;
 
 // **< HtmxResponse >*******************************************************************************
@@ -167,7 +169,9 @@ impl HtmxResponse {
     ///
     /// Si `json` no es sintácticamente válido, la cabecera se descarta y se registra un aviso; el
     /// resto de la respuesta no se ve afectado. Esta comprobación sólo valida la sintaxis JSON, no
-    /// que las claves sean las que espera HTMX.
+    /// que las claves sean las que espera HTMX. Los caracteres que no son ASCII (`"Ávila"`) se
+    /// envían escapados (`"\u00c1vila"`), porque una cabecera sólo admite ASCII; HTMX los lee
+    /// igual.
     ///
     /// ```rust,no_run
     /// use pagetop::prelude::*;
@@ -205,7 +209,7 @@ impl HtmxResponse {
             );
             return self;
         }
-        self.set_header(hx::response::LOCATION.as_bytes(), json)
+        self.set_header(hx::response::LOCATION.as_bytes(), escape_non_ascii(json))
     }
 
     /// Empuja la URL indicada al historial del navegador.
@@ -309,7 +313,9 @@ impl HtmxResponse {
     ///
     /// Si el dato del evento se calcula en tiempo de ejecución, constrúyelo con
     /// [`serde_json::json!`] en lugar de interpolarlo a mano con `format!()`, para evitar comillas
-    /// u otros caracteres sin escapar que romperían la estructura del JSON:
+    /// u otros caracteres sin escapar que romperían la estructura del JSON. Los caracteres que no
+    /// son ASCII (`"Ávila"`) se envían escapados (`"\u00c1vila"`), porque una cabecera sólo admite
+    /// ASCII; HTMX los lee igual:
     ///
     /// ```rust,no_run
     /// use pagetop::prelude::*;
@@ -322,7 +328,10 @@ impl HtmxResponse {
     /// HtmxResponse::empty().trigger(json);
     /// ```
     pub fn trigger(self, event: impl Into<String>) -> Self {
-        self.set_header(hx::response::TRIGGER.as_bytes(), event)
+        self.set_header(
+            hx::response::TRIGGER.as_bytes(),
+            trigger_value(event.into()),
+        )
     }
 
     /// Dispara eventos JavaScript después de que HTMX haya aplicado la respuesta al DOM y haya
@@ -330,7 +339,10 @@ impl HtmxResponse {
     ///
     /// Acepta los mismos formatos que [`trigger()`](Self::trigger).
     pub fn trigger_after_settle(self, event: impl Into<String>) -> Self {
-        self.set_header(hx::response::TRIGGER_AFTER_SETTLE.as_bytes(), event)
+        self.set_header(
+            hx::response::TRIGGER_AFTER_SETTLE.as_bytes(),
+            trigger_value(event.into()),
+        )
     }
 
     /// Dispara eventos JavaScript después de que HTMX haya aplicado la respuesta al DOM, pero antes
@@ -338,7 +350,10 @@ impl HtmxResponse {
     ///
     /// Acepta los mismos formatos que [`trigger()`](Self::trigger).
     pub fn trigger_after_swap(self, event: impl Into<String>) -> Self {
-        self.set_header(hx::response::TRIGGER_AFTER_SWAP.as_bytes(), event)
+        self.set_header(
+            hx::response::TRIGGER_AFTER_SWAP.as_bytes(),
+            trigger_value(event.into()),
+        )
     }
 
     // Inserta o reemplaza una cabecera. `HeaderName::from_bytes()` normaliza mayúsculas por su
@@ -356,6 +371,38 @@ impl HtmxResponse {
         }
         self
     }
+}
+
+// HTMX lee como JSON el valor de `HX-Trigger` y compañía si empieza por `{` (el navegador quita los
+// espacios de delante), y si no, como nombres de eventos, que se envían tal cual: escapados serían
+// otro nombre (y uno que no es ASCII descarta la cabecera, con su aviso).
+fn trigger_value(event: String) -> String {
+    if event.trim_start_matches([' ', '\t']).starts_with('{') {
+        escape_non_ascii(event)
+    } else {
+        event
+    }
+}
+
+// Un valor de cabecera sólo admite ASCII visible, y una cabecera que no lo es se descarta. Fuera de
+// sus cadenas, un JSON sólo lleva ASCII: en ellas, cada carácter que no lo es se escapa (`\uXXXX`,
+// con dos unidades UTF-16 fuera del plano básico), y `JSON.parse()` devuelve el mismo texto.
+fn escape_non_ascii(value: String) -> String {
+    if value.is_ascii() && !value.contains('\u{7f}') {
+        return value;
+    }
+    let mut escaped = String::with_capacity(value.len() + 16);
+    for c in value.chars() {
+        if c < '\u{7f}' {
+            escaped.push(c);
+        } else {
+            let mut units = [0u16; 2];
+            for unit in c.encode_utf16(&mut units) {
+                let _ = write!(escaped, "\\u{unit:04x}");
+            }
+        }
+    }
+    escaped
 }
 
 impl web::IntoResponse for HtmxResponse {

@@ -226,6 +226,67 @@ async fn trigger_accepts_a_json_payload_with_event_data() {
     assert_eq!(header(&response, "hx-trigger"), Some(json));
 }
 
+// A header only takes visible ASCII and would be dropped: the other characters of the JSON go
+// escaped, which `JSON.parse()` reads back as they were (also those outside the basic plane).
+#[pagetop::test]
+async fn trigger_escapes_the_characters_that_are_not_ascii() {
+    let response = HtmxResponse::empty()
+        .trigger(r#"{"saved": {"name": "Ávila 🌱"}}"#)
+        .trigger_after_settle(r#"{"settled": "ñ"}"#)
+        .trigger_after_swap(r#"{"swapped": "ü"}"#)
+        .into_response();
+
+    assert_eq!(
+        header(&response, "hx-trigger"),
+        Some(r#"{"saved": {"name": "\u00c1vila \ud83c\udf31"}}"#)
+    );
+    assert_eq!(
+        header(&response, "hx-trigger-after-settle"),
+        Some(r#"{"settled": "\u00f1"}"#)
+    );
+    assert_eq!(
+        header(&response, "hx-trigger-after-swap"),
+        Some(r#"{"swapped": "\u00fc"}"#)
+    );
+}
+
+// The browser drops the spaces before the value, so HTMX also reads it as JSON with them.
+#[pagetop::test]
+async fn trigger_escapes_a_json_value_after_spaces() {
+    let response = HtmxResponse::empty()
+        .trigger(r#" {"saved": "Ávila"}"#)
+        .into_response();
+
+    assert_eq!(
+        header(&response, "hx-trigger"),
+        Some(r#" {"saved": "\u00c1vila"}"#)
+    );
+}
+
+// Only a JSON value is escaped: escaped, an event name would be another one.
+#[pagetop::test]
+async fn trigger_does_not_escape_event_names() {
+    let response = HtmxResponse::empty()
+        .trigger("saved, ready")
+        .trigger_after_settle("évent")
+        .into_response();
+
+    assert_eq!(header(&response, "hx-trigger"), Some("saved, ready"));
+    assert_eq!(header(&response, "hx-trigger-after-settle"), None);
+}
+
+#[pagetop::test]
+async fn location_json_escapes_the_characters_that_are_not_ascii() {
+    let response = HtmxResponse::empty()
+        .location_json(r#"{"path": "/items", "values": {"name": "Ávila"}}"#)
+        .into_response();
+
+    assert_eq!(
+        header(&response, "hx-location"),
+        Some(r#"{"path": "/items", "values": {"name": "\u00c1vila"}}"#)
+    );
+}
+
 #[pagetop::test]
 async fn trigger_after_settle_and_trigger_after_swap_use_their_own_headers() {
     let response = HtmxResponse::empty()
