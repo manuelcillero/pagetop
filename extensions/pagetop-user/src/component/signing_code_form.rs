@@ -31,7 +31,7 @@ impl Component for SigningCodeForm {
                 form::input::Field::password()
                     .with_name("current_password")
                     .with_label(Lc::t("field-current-password", &LOCALES_USER))
-                    .with_autocomplete(Some(form::Autocomplete::current_password()))
+                    .with_autocomplete(form::Autocomplete::current_password())
                     .with_required(true),
             )
             .with_child(

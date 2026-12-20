@@ -78,7 +78,7 @@ pub(crate) fn render(field: &Field, cx: &mut Context) -> Result<Markup, Componen
                 name=[field.name().as_deref()]
                 multiple[*field.multiple()]
                 size=[field.rows()]
-                autocomplete=[field.autocomplete()]
+                autocomplete=(field.autocomplete())
                 autofocus[*field.autofocus()]
                 required[*field.required()]
                 disabled[*field.disabled()]

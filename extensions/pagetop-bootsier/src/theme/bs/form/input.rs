@@ -64,7 +64,7 @@ pub(crate) fn render(field: &Field, cx: &mut Context) -> Result<Markup, Componen
     let strict = field.kind().is_strict();
     let masked = *field.kind() == Kind::StrictPassword;
     let autocomplete = if strict {
-        Some(&form::Autocomplete::Off)
+        &form::Autocomplete::Off
     } else {
         field.autocomplete()
     };
@@ -94,7 +94,7 @@ pub(crate) fn render(field: &Field, cx: &mut Context) -> Result<Markup, Componen
                 maxlength=[field.maxlength()]
                 placeholder=[placeholder]
                 inputmode=[field.inputmode()]
-                autocomplete=[autocomplete]
+                autocomplete=(autocomplete)
                 spellcheck=[strict.then_some("false")]
                 autocorrect=[strict.then_some("off")]
                 style=[masked.then_some("-webkit-text-security: disc; text-security: disc;")]

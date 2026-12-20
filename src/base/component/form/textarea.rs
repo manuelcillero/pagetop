@@ -54,8 +54,8 @@ pub struct Textarea {
     maxlength: Option<u16>,
     /// Devuelve el texto indicativo del área de texto.
     placeholder: Lc,
-    /// Devuelve la configuración de autocompletado del campo.
-    autocomplete: Option<form::Autocomplete>,
+    /// Devuelve la configuración de autocompletado del campo (`off` por defecto).
+    autocomplete: form::Autocomplete,
     /// Devuelve si el campo recibe el foco automáticamente al cargar la página.
     autofocus: bool,
     /// Devuelve si el campo es de sólo lectura.
@@ -109,7 +109,7 @@ impl Component for Textarea {
                     minlength=[self.minlength()]
                     maxlength=[self.maxlength()]
                     placeholder=[self.placeholder().lookup(cx)]
-                    autocomplete=[self.autocomplete()]
+                    autocomplete=(self.autocomplete())
                     autofocus[*self.autofocus()]
                     readonly[*self.readonly()]
                     required[*self.required()]
@@ -200,16 +200,12 @@ impl Textarea {
 
     /// Establece la configuración de autocompletado del campo.
     ///
-    /// Permite al navegador sugerir o rellenar automáticamente el contenido del área de texto
-    /// con valores guardados. Es especialmente útil en áreas con contenido semántico predefinido.
-    ///
-    /// Usa los métodos de [`form::Autocomplete`] para los valores más habituales. Pasa `None` para
-    /// omitir el atributo.
-    pub fn with_autocomplete(
-        mut self,
-        autocomplete: impl Into<Option<form::Autocomplete>>,
-    ) -> Self {
-        self.autocomplete = autocomplete.into();
+    /// Por defecto es `autocomplete="off"`, que pide al navegador no sugerir ni rellenar el
+    /// contenido del área de texto con valores guardados. Para activarlo, se indica el dato que
+    /// recoge con los métodos de [`form::Autocomplete`] (p. ej. una dirección postal:
+    /// `form::Autocomplete::token(form::AutofillField::StreetAddress)`).
+    pub fn with_autocomplete(mut self, autocomplete: form::Autocomplete) -> Self {
+        self.autocomplete = autocomplete;
         self
     }
 

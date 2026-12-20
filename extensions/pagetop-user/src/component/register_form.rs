@@ -40,7 +40,7 @@ impl Component for RegisterForm {
                     .with_help(username_help(config::SETTINGS.identity_policy))
                     .with_minlength(USERNAME_MIN_CHARS)
                     .with_maxlength(username_max_chars(config::SETTINGS.identity_policy))
-                    .with_autocomplete(Some(form::Autocomplete::username()))
+                    .with_autocomplete(form::Autocomplete::username())
                     .with_autofocus(true)
                     .with_required(true),
             )
@@ -50,7 +50,7 @@ impl Component for RegisterForm {
                     .with_value(&self.email)
                     .with_label(Lc::t("field-email", &LOCALES_USER))
                     .with_maxlength(EMAIL_MAX_CHARS)
-                    .with_autocomplete(Some(form::Autocomplete::email()))
+                    .with_autocomplete(form::Autocomplete::email())
                     .with_required(true),
             )
             .with_child(PasswordConfirm::new())

@@ -59,7 +59,7 @@ impl Component for LoginForm {
         let username = if strict {
             form::input::Field::strict_text()
         } else {
-            form::input::Field::text().with_autocomplete(Some(form::Autocomplete::username()))
+            form::input::Field::text().with_autocomplete(form::Autocomplete::username())
         }
         .with_name(if strict { "ident" } else { "username" })
         .with_value(self.username())
@@ -70,8 +70,7 @@ impl Component for LoginForm {
         let password = if strict {
             form::input::Field::strict_password()
         } else {
-            form::input::Field::password()
-                .with_autocomplete(Some(form::Autocomplete::current_password()))
+            form::input::Field::password().with_autocomplete(form::Autocomplete::current_password())
         }
         .with_name(if strict { "token" } else { "password" })
         .with_label(Lc::t("field-password", &LOCALES_USER))

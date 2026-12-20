@@ -227,8 +227,8 @@ pub struct Field {
     /// Devuelve el número de filas visibles de la lista de selección.
     #[getters(copy)]
     rows: Option<u16>,
-    /// Devuelve la configuración de autocompletado del campo.
-    autocomplete: Option<form::Autocomplete>,
+    /// Devuelve la configuración de autocompletado del campo (`off` por defecto).
+    autocomplete: form::Autocomplete,
     /// Devuelve si la lista recibe el foco automáticamente al cargar la página.
     autofocus: bool,
     /// Devuelve si la selección de un elemento es obligatoria.
@@ -272,7 +272,7 @@ impl Component for Field {
                     name=[self.name().as_deref()]
                     multiple[*self.multiple()]
                     size=[self.rows()]
-                    autocomplete=[self.autocomplete()]
+                    autocomplete=(self.autocomplete())
                     autofocus[*self.autofocus()]
                     required[*self.required()]
                     disabled[*self.disabled()]
@@ -448,18 +448,15 @@ impl Field {
 
     /// Establece la configuración de autocompletado del campo.
     ///
-    /// Permite al navegador rellenar automáticamente el elemento seleccionado en listas de países
-    /// (`"country"`), idiomas (`"language"`), sexo (`"sex"`) u otros campos con valores
-    /// predefinidos. En listas de selección múltiples no es útil en la práctica, ya que los
-    /// navegadores no gestionan selecciones múltiples con autocompletado.
+    /// Por defecto es `autocomplete="off"`. Activarlo permite al navegador rellenar
+    /// automáticamente el elemento seleccionado en listas de países (`"country"`), idiomas
+    /// (`"language"`), sexo (`"sex"`) u otros campos con valores predefinidos. En listas de
+    /// selección múltiples no es útil en la práctica, ya que los navegadores no gestionan
+    /// selecciones múltiples con autocompletado.
     ///
-    /// Usa los métodos de [`form::Autocomplete`] para los valores más habituales. Pasa `None` para
-    /// omitir el atributo.
-    pub fn with_autocomplete(
-        mut self,
-        autocomplete: impl Into<Option<form::Autocomplete>>,
-    ) -> Self {
-        self.autocomplete = autocomplete.into();
+    /// Usa los métodos de [`form::Autocomplete`] para los valores más habituales.
+    pub fn with_autocomplete(mut self, autocomplete: form::Autocomplete) -> Self {
+        self.autocomplete = autocomplete;
         self
     }
 

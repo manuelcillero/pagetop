@@ -43,13 +43,13 @@ impl Component for PasswordConfirm {
                 Lc::t("help-password-min-length", &LOCALES_USER)
                     .with_number("n", u32::try_from(min_length).unwrap_or(u32::MAX)),
             )
-            .with_autocomplete(Some(form::Autocomplete::new_password()))
+            .with_autocomplete(form::Autocomplete::new_password())
             .with_minlength(u16::try_from(min_length).unwrap_or(u16::MAX))
             .with_required(true);
         let mut confirm = form::input::Field::password()
             .with_name("confirm_password")
             .with_label(self.confirm_label().clone())
-            .with_autocomplete(Some(form::Autocomplete::new_password()))
+            .with_autocomplete(form::Autocomplete::new_password())
             .with_required(true);
 
         Ok(html! {

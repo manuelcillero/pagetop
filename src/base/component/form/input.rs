@@ -137,7 +137,7 @@ impl fmt::Display for Mode {
 ///     .with_name("email")
 ///     .with_label(Lc::n("Email address"))
 ///     .with_placeholder(Lc::n("user@example.com"))
-///     .with_autocomplete(Some(form::Autocomplete::email()))
+///     .with_autocomplete(form::Autocomplete::email())
 ///     .with_required(true);
 /// ```
 ///
@@ -172,8 +172,8 @@ pub struct Field {
     maxlength: Option<u16>,
     /// Devuelve el texto indicativo del campo.
     placeholder: Lc,
-    /// Devuelve la configuración de autocompletado del campo.
-    autocomplete: Option<form::Autocomplete>,
+    /// Devuelve la configuración de autocompletado del campo (`off` por defecto).
+    autocomplete: form::Autocomplete,
     /// Devuelve si el campo recibe el foco automáticamente al cargar la página.
     autofocus: bool,
     /// Devuelve si el campo es de sólo lectura.
@@ -231,7 +231,7 @@ impl Component for Field {
         let strict = self.kind().is_strict();
         let masked = *self.kind() == Kind::StrictPassword;
         let autocomplete = if strict {
-            Some(&form::Autocomplete::Off)
+            &form::Autocomplete::Off
         } else {
             self.autocomplete()
         };
@@ -250,7 +250,7 @@ impl Component for Field {
                     maxlength=[self.maxlength()]
                     placeholder=[self.placeholder().lookup(cx)]
                     inputmode=[self.inputmode()]
-                    autocomplete=[autocomplete]
+                    autocomplete=(autocomplete)
                     spellcheck=[strict.then_some("false")]
                     autocorrect=[strict.then_some("off")]
                     style=[masked.then_some("-webkit-text-security: disc; text-security: disc;")]
@@ -277,9 +277,11 @@ impl Field {
 
     /// Crea un campo de **contraseña** (`type="password"`).
     ///
-    /// El navegador oculta los caracteres introducidos. Se recomienda usar con
-    /// [`with_autocomplete()`](Self::with_autocomplete) para permitir autorrellenar con una
-    /// contraseña guardada o dejar al usuario recibir sugerencias o crear una nueva.
+    /// El navegador oculta los caracteres introducidos. En un formulario de acceso o de registro
+    /// se completa con [`with_autocomplete()`](Self::with_autocomplete)
+    /// ([`current_password()`](form::Autocomplete::current_password) o
+    /// [`new_password()`](form::Autocomplete::new_password)) para que el navegador ofrezca la
+    /// contraseña guardada o sugiera una nueva.
     pub fn password() -> Self {
         Self {
             kind: Kind::Password,
@@ -291,9 +293,11 @@ impl Field {
     ///
     /// Algunos navegadores rellenan los campos de texto con datos ya guardados (como usuario,
     /// email, etc.) aplicando heurísticas por nombre o posición, incluso con `autocomplete="off"`.
-    /// Este método fuerza `autocomplete="off"`, desactiva corrección ortográfica y autocorrección,
-    /// y permanece de sólo lectura hasta que el usuario hace foco (ya que normalmente el navegador
-    /// respeta el `readonly` en la carga aunque ignore `autocomplete="off"`).
+    /// Este método mantiene `autocomplete="off"` aunque se pida otro valor con
+    /// [`with_autocomplete()`](Self::with_autocomplete), desactiva corrección ortográfica y
+    /// autocorrección, y permanece de sólo lectura hasta que el usuario hace foco (ya que
+    /// normalmente el navegador respeta el `readonly` en la carga aunque ignore
+    /// `autocomplete="off"`).
     ///
     /// Soporte por motor de navegador (Blink: Chrome, Edge, Opera; Gecko: Firefox; WebKit: Safari):
     ///
@@ -443,14 +447,15 @@ impl Field {
 
     /// Establece la configuración de autocompletado del campo.
     ///
-    /// Usar los métodos de [`form::Autocomplete`] para los valores más habituales (p. ej.
-    /// [`Autocomplete::email()`](form::Autocomplete::email) o
-    /// [`Autocomplete::current_password()`](form::Autocomplete::current_password)).
-    pub fn with_autocomplete(
-        mut self,
-        autocomplete: impl Into<Option<form::Autocomplete>>,
-    ) -> Self {
-        self.autocomplete = autocomplete.into();
+    /// Por defecto es `autocomplete="off"`, que pide al navegador no sugerir lo escrito antes en el
+    /// campo ni rellenarlo con datos guardados (alguno rellena igualmente los que reconoce, como el
+    /// usuario o el correo; ver [`Field::strict_text()`]). Para activarlo, se indica el dato que
+    /// recoge con los métodos de [`form::Autocomplete`] (p. ej.
+    /// [`email()`](form::Autocomplete::email) o
+    /// [`current_password()`](form::Autocomplete::current_password)). No tiene efecto en los campos
+    /// blindados ([`Field::strict_text()`] y [`Field::strict_password()`]).
+    pub fn with_autocomplete(mut self, autocomplete: form::Autocomplete) -> Self {
+        self.autocomplete = autocomplete;
         self
     }
 

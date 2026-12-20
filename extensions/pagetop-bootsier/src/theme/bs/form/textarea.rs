@@ -84,7 +84,7 @@ pub(crate) fn render(field: &Textarea, cx: &mut Context) -> Result<Markup, Compo
                 minlength=[field.minlength()]
                 maxlength=[field.maxlength()]
                 placeholder=[placeholder]
-                autocomplete=[field.autocomplete()]
+                autocomplete=(field.autocomplete())
                 autofocus[*field.autofocus()]
                 readonly[*field.readonly()]
                 required[*field.required()]

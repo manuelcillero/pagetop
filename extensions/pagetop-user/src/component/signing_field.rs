@@ -234,7 +234,6 @@ impl Component for SigningField {
                 let mut username = form::input::Field::text()
                     .with_name("signing.username")
                     .with_label(Lc::t("field-username", &LOCALES_USER))
-                    .with_autocomplete(Some(form::Autocomplete::Off))
                     .with_autofocus(focus)
                     .with_required(true);
                 if let Some(value) = &self.username {
@@ -429,7 +428,7 @@ pub(crate) fn secret(name: &str, label: Lc) -> form::input::Field {
         .with_name(name)
         .with_label(label)
         .with_maxlength(MAX_LENGTH as u16)
-        .with_autocomplete(Some(form::Autocomplete::otp()))
+        .with_autocomplete(form::Autocomplete::otp())
         .with_required(true)
 }
 
@@ -438,6 +437,5 @@ fn password() -> form::input::Field {
     form::input::Field::password()
         .with_name("signing.password")
         .with_label(Lc::t("field-password", &LOCALES_USER))
-        .with_autocomplete(Some(form::Autocomplete::Off))
         .with_required(true)
 }

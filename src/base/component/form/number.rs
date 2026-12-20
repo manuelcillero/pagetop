@@ -50,6 +50,8 @@ pub struct Number {
     /// Devuelve el incremento entre valores del campo.
     #[getters(copy)]
     step: Option<u64>,
+    /// Devuelve la configuración de autocompletado del campo (`off` por defecto).
+    autocomplete: form::Autocomplete,
     /// Devuelve si el campo recibe el foco automáticamente al cargar la página.
     autofocus: bool,
     /// Devuelve si el campo es de sólo lectura.
@@ -101,6 +103,7 @@ impl Component for Number {
                     max=[self.max()]
                     step=[self.step()]
                     value=[self.value()]
+                    autocomplete=(self.autocomplete())
                     autofocus[*self.autofocus()]
                     readonly[*self.readonly()]
                     required[*self.required()]
@@ -172,6 +175,17 @@ impl Number {
     /// (normalmente `1`).
     pub fn with_step(mut self, step: impl Into<Option<u64>>) -> Self {
         self.step = step.into();
+        self
+    }
+
+    /// Establece la configuración de autocompletado del campo.
+    ///
+    /// Por defecto es `autocomplete="off"`: el navegador no sugiere los números escritos antes en
+    /// el campo. Para activarlo, se indica el dato que recoge con los métodos de
+    /// [`form::Autocomplete`] (p. ej. el año de caducidad de una tarjeta:
+    /// `form::Autocomplete::token(form::AutofillField::CcExpYear)`).
+    pub fn with_autocomplete(mut self, autocomplete: form::Autocomplete) -> Self {
+        self.autocomplete = autocomplete;
         self
     }
 

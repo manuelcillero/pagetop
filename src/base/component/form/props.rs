@@ -29,6 +29,15 @@ pub enum CheckboxKind {
 /// Indica al navegador si puede sugerir o rellenar automáticamente el valor del control usando
 /// datos que el usuario haya introducido antes (credenciales guardadas, datos de contacto, etc.).
 ///
+/// Los campos de PageTop lo desactivan por defecto ([`Off`](Autocomplete::Off)): un buscador no
+/// despliega las búsquedas anteriores sobre los resultados, un campo de nombre no sugiere los
+/// nombres escritos en otros formularios y lo escrito no queda en el historial de formularios del
+/// navegador, donde lo vería quien use después el mismo ordenador. Donde el autorrelleno ayuda
+/// (iniciar sesión, registrarse, escribir una dirección), se activa en el campo con su
+/// `with_autocomplete()`. Con `off`, el navegador tampoco guarda lo escrito para restaurarlo: si al
+/// volver con «Atrás» carga de nuevo la página, en lugar de recuperarla de memoria, el campo
+/// muestra el valor con que se pintó.
+///
 /// Lo habitual es usar uno de los **métodos predefinidos**, que generan el token canónico adecuado
 /// para cada tipo de dato:
 ///
@@ -44,9 +53,8 @@ pub enum CheckboxKind {
 ///   [`pager(field)`](Autocomplete::pager).
 /// - Sección personalizada: [`section(name, field)`](Autocomplete::section).
 ///
-/// Para activar o inhibir el autocompletado sin especificar el tipo de dato basta con usar las
-/// variantes [`form::Autocomplete::On`](Autocomplete::On) o
-/// [`form::Autocomplete::Off`](Autocomplete::Off). Para combinaciones no cubiertas por los métodos
+/// Para activar el autocompletado sin especificar el tipo de dato basta con usar la variante
+/// [`form::Autocomplete::On`](Autocomplete::On). Para combinaciones no cubiertas por los métodos
 /// anteriores, [`custom()`](Autocomplete::custom) acepta cualquier cadena ASCII válida.
 ///
 /// # Ejemplo
@@ -63,11 +71,12 @@ pub enum CheckboxKind {
 /// // Teléfono de contacto del trabajo.
 /// let ac = form::Autocomplete::work(form::AutofillField::Tel);
 /// ```
-#[derive(Clone, Debug, PartialEq)]
+#[derive(AutoDefault, Clone, Debug, PartialEq)]
 pub enum Autocomplete {
     /// Genera `autocomplete="on"`.
     On,
-    /// Genera `autocomplete="off"`.
+    /// Genera `autocomplete="off"`. Es el valor por defecto.
+    #[default]
     Off,
     /// Contiene el valor literal del atributo `autocomplete` tal como se enviará al navegador.
     ///

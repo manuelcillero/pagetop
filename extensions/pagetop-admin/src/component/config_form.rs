@@ -88,6 +88,7 @@ impl Component for ConfigForm {
                                         aria-describedby=[help.id()]
                                         name=(field.name())
                                         value=(&pf.raw_val)
+                                        autocomplete="off"
                                         maxlength=(max)
                                         required[*field.required()];
                                 } @else {
@@ -97,6 +98,7 @@ impl Component for ConfigForm {
                                         aria-describedby=[help.id()]
                                         name=(field.name())
                                         value=(&pf.raw_val)
+                                        autocomplete="off"
                                         required[*field.required()];
                                 }
                             }
@@ -108,6 +110,7 @@ impl Component for ConfigForm {
                                         aria-describedby=[help.id()]
                                         name=(field.name())
                                         value=(&pf.raw_val)
+                                        autocomplete="off"
                                         min=(lo)
                                         max=(hi)
                                         required[*field.required()];
@@ -118,6 +121,7 @@ impl Component for ConfigForm {
                                         aria-describedby=[help.id()]
                                         name=(field.name())
                                         value=(&pf.raw_val)
+                                        autocomplete="off"
                                         min=(lo)
                                         required[*field.required()];
                                 } @else if let Some(hi) = max {
@@ -127,6 +131,7 @@ impl Component for ConfigForm {
                                         aria-describedby=[help.id()]
                                         name=(field.name())
                                         value=(&pf.raw_val)
+                                        autocomplete="off"
                                         max=(hi)
                                         required[*field.required()];
                                 } @else {
@@ -136,6 +141,7 @@ impl Component for ConfigForm {
                                         aria-describedby=[help.id()]
                                         name=(field.name())
                                         value=(&pf.raw_val)
+                                        autocomplete="off"
                                         required[*field.required()];
                                 }
                             }

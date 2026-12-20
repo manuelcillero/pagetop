@@ -197,7 +197,7 @@ fn test_form() -> Form {
             form::input::Field::email()
                 .with_name("to")
                 .with_label(Lc::t("test_to", &LOCALES_MAIL))
-                .with_autocomplete(Some(form::Autocomplete::email()))
+                .with_autocomplete(form::Autocomplete::email())
                 .with_required(true)
                 .with_maxlength(254),
         )

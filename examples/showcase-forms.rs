@@ -166,18 +166,16 @@ async fn showcase_forms(request: HttpRequest) -> Result<Markup, ErrorPage> {
                                                 .with_label(Lc::t("label_email", &LOC))
                                                 .with_placeholder(Lc::t("placeholder_email", &LOC))
                                                 .with_help(Lc::t("help_email", &LOC))
-                                                .with_autocomplete(
-                                                    Some(form::Autocomplete::email()),
-                                                )
+                                                .with_autocomplete(form::Autocomplete::email())
                                                 .with_required(true),
                                         )
                                         .with_child(
                                             form::input::Field::password()
                                                 .with_name("password")
                                                 .with_label(Lc::t("label_password", &LOC))
-                                                .with_autocomplete(Some(
+                                                .with_autocomplete(
                                                     form::Autocomplete::new_password(),
-                                                ))
+                                                )
                                                 .with_required(true),
                                         )
                                         .with_child(

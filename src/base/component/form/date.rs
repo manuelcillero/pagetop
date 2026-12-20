@@ -108,8 +108,8 @@ pub struct Field {
     label: Lc,
     /// Devuelve el texto de ayuda del campo.
     help: Lc,
-    /// Devuelve la configuración de autocompletado del campo; sin ella, se desactiva (`off`).
-    autocomplete: Option<form::Autocomplete>,
+    /// Devuelve la configuración de autocompletado del campo (`off` por defecto).
+    autocomplete: form::Autocomplete,
     /// Devuelve si el campo recibe el foco automáticamente al cargar la página.
     autofocus: bool,
     /// Devuelve si el campo es de sólo lectura.
@@ -172,9 +172,6 @@ impl Component for Field {
             " ",
             help.id().unwrap_or_default()
         );
-        // Sin autocompletado explícito se desactiva: el navegador sugeriría fechas escritas antes
-        // en otros formularios, que rara vez son las que se quieren introducir.
-        let autocomplete = self.autocomplete().unwrap_or(&form::Autocomplete::Off);
         Ok(html! {
             div (self.props().unpack(cx)) {
                 (label.render(cx))
@@ -186,7 +183,7 @@ impl Component for Field {
                     value=[value]
                     placeholder=(hint)
                     aria-describedby=[util::non_blank(&described_by)]
-                    autocomplete=(autocomplete)
+                    autocomplete=(self.autocomplete())
                     autofocus[*self.autofocus()]
                     readonly[*self.readonly()]
                     required[*self.required()]
@@ -300,14 +297,14 @@ impl Field {
         self
     }
 
-    /// Establece la configuración de autocompletado del campo (`None` para desactivarlo, que es lo
-    /// predeterminado). Por ejemplo, para una fecha de nacimiento:
+    /// Establece la configuración de autocompletado del campo.
+    ///
+    /// Por defecto es `autocomplete="off"`: el navegador no sugiere fechas escritas antes en otros
+    /// formularios, que rara vez son las que se quieren introducir. Para activarlo, se indica el
+    /// dato que recoge; por ejemplo, para una fecha de nacimiento:
     /// `form::Autocomplete::token(form::AutofillField::Bday)`.
-    pub fn with_autocomplete(
-        mut self,
-        autocomplete: impl Into<Option<form::Autocomplete>>,
-    ) -> Self {
-        self.autocomplete = autocomplete.into();
+    pub fn with_autocomplete(mut self, autocomplete: form::Autocomplete) -> Self {
+        self.autocomplete = autocomplete;
         self
     }
 

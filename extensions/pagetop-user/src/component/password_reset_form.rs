@@ -31,7 +31,7 @@ impl Component for PasswordResetForm {
                 form::input::Field::email()
                     .with_name("email")
                     .with_label(Lc::t("field-email", &LOCALES_USER))
-                    .with_autocomplete(Some(form::Autocomplete::email()))
+                    .with_autocomplete(form::Autocomplete::email())
                     .with_autofocus(true)
                     .with_required(true),
             )

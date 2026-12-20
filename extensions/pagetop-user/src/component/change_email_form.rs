@@ -45,7 +45,7 @@ impl Component for ChangeEmailForm {
                     .with_name("email")
                     .with_value(self.email())
                     .with_label(Lc::t("field-new-email", &LOCALES_USER))
-                    .with_autocomplete(Some(form::Autocomplete::email()))
+                    .with_autocomplete(form::Autocomplete::email())
                     .with_required(true)
                     .with_maxlength(EMAIL_MAX_CHARS),
             )
@@ -53,7 +53,7 @@ impl Component for ChangeEmailForm {
                 form::input::Field::password()
                     .with_name("current_password")
                     .with_label(Lc::t("field-current-password", &LOCALES_USER))
-                    .with_autocomplete(Some(form::Autocomplete::current_password()))
+                    .with_autocomplete(form::Autocomplete::current_password())
                     .with_required(true),
             )
             .with_child(profile_form_actions(
