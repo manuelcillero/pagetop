@@ -14,3 +14,7 @@ max_pool_size = 1
 list_page_size = 3
 # Un tope pequeño, para probar que un CSV importado no lo puede superar.
 import_max_size = 65536
+
+# Más que el tope de los CSV, para probar que un envío mayor que éste da el mismo mensaje.
+[upload]
+max_request_size = 262144

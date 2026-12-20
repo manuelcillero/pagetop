@@ -42,32 +42,18 @@ pub struct CatalogSettings {
     #[default = 5000]
     pub import_max_rows: usize,
     /// Tamaño máximo en bytes de un CSV importado (por defecto 4 MiB), al subirlo y al confirmarlo:
-    /// se lee entero en memoria. Es independiente de
+    /// se lee entero en memoria. Cada salto de línea cuenta como un byte, sea `\n` o `\r\n`,
+    /// porque el navegador los devuelve como `\r\n` al confirmar. Es independiente de
     /// [`max_body_size`](pagetop::global::ServerSettings::max_body_size), que limita todos los
     /// formularios, también los públicos, porque importar exige el permiso de gestión del
     /// catálogo. Con *0* no tiene límite propio.
     ///
-    /// No debe superar [`max_request_size`](pagetop::global::UploadSettings::max_request_size): un
-    /// envío mayor lo rechaza antes el servidor, con `413 Payload Too Large` en lugar del mensaje
-    /// del catálogo. Si lo supera, la aplicación lo avisa al arrancar.
+    /// [`max_request_size`](pagetop::global::UploadSettings::max_request_size) limita además el
+    /// envío entero, contado tal cual llega, y conviene que sea mayor (por defecto, 32 MiB). Si es
+    /// menor, manda él, y un CSV que se le acerque puede caber al subirlo y no al confirmarlo. El
+    /// formulario indica siempre el menor de los dos.
     #[default = 4_194_304]
     pub import_max_size: usize,
-}
-
-// Aviso si un CSV que admite `import_max_size` lo rechazaría antes el servidor por superar
-// `max_request_size` (*0* es sin límite en los dos).
-pub(crate) fn import_size_warning(
-    import_max_size: usize,
-    max_request_size: usize,
-) -> Option<String> {
-    (max_request_size > 0 && (import_max_size == 0 || import_max_size > max_request_size)).then(
-        || {
-            format!(
-                "catalog.import_max_size ({import_max_size}, 0 = no limit) allows more than \
-                 upload.max_request_size ({max_request_size}): a larger CSV is rejected with 413"
-            )
-        },
-    )
 }
 
 /// Separador de los campos de un CSV. Usado en [`CatalogSettings::csv_separator`].
@@ -103,16 +89,5 @@ mod tests {
     #[test]
     fn reference_toml_documents_only_existing_keys() {
         config::load_from_str::<CatalogSettings>(REFERENCE).unwrap();
-    }
-
-    // The default sizes are consistent; a limit above the server's one, or none, is warned about.
-    #[test]
-    fn an_import_limit_above_the_request_limit_is_warned() {
-        let request = pagetop::global::UploadSettings::default().max_request_size;
-        let import = CatalogSettings::default().import_max_size;
-        assert_eq!(super::import_size_warning(import, request), None);
-        assert!(super::import_size_warning(request + 1, request).is_some());
-        assert!(super::import_size_warning(0, request).is_some());
-        assert_eq!(super::import_size_warning(request + 1, 0), None);
     }
 }

@@ -1212,6 +1212,49 @@ async fn a_csv_is_exported_and_imported(client: &Client) {
             reply.body
         );
     }
+    // Nor when the whole request exceeds `upload.max_request_size` (256 KiB here), with a small
+    // CSV and a large field after it: the server stops reading it, and the message is the same.
+    let boundary = "----catalog-test-boundary";
+    let body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"data.csv\"\r\n\
+         \r\n{csv}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"pad\"\r\n\r\n{}\r\n\
+         --{boundary}--\r\n",
+        "x".repeat(300 * 1024)
+    );
+    let request = web::test::TestRequest::post()
+        .uri("/admin/tests/colors/import")
+        .header("x-role", "manager")
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(body);
+    let reply = client.send(request).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply.body.contains("The file is too large: at most 64 KiB"),
+        "{}",
+        reply.body
+    );
+    // Each line break counts one byte, `\n` or `\r\n`, as the browser sends them back to confirm
+    // (the field is not a file): this CSV of 64 KiB with only `\n` is confirmed below with `\r\n`.
+    let full = format!("{csv}{}", "\n".repeat(65_536 - csv.len()));
+    let crlf = full.replace('\n', "\r\n");
+    assert!(crlf.len() > 65_536);
+    let reply = client.upload("/admin/tests/colors/import", &full).await;
+    assert!(
+        reply.body.contains("1 to create, 1 to change"),
+        "{}",
+        reply.body
+    );
+    // A `\r` without a `\n` after it counts, as the `\r\n` that the browser makes of it.
+    let returns = format!("{csv}\n{}", "\r".repeat(65 * 1024));
+    let reply = client.upload("/admin/tests/colors/import", &returns).await;
+    assert!(
+        reply.body.contains("The file is too large: at most 64 KiB"),
+        "{}",
+        reply.body
+    );
 
     // Errors in a row: nothing can be confirmed.
     let wrong = format!("{csv}\nGREY,Grey,0,true,,maybe,,,NOPE,,");
@@ -1247,7 +1290,7 @@ async fn a_csv_is_exported_and_imported(client: &Client) {
 
     // Confirmed: everything in one operation, recorded as an import.
     let reply = client
-        .confirm("/admin/tests/colors/import/confirm", &csv)
+        .confirm("/admin/tests/colors/import/confirm", &crlf)
         .await;
     assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
     let recorded = changes()[before..].to_vec();

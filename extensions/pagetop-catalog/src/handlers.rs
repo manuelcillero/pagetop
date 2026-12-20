@@ -1523,20 +1523,23 @@ pub(crate) async fn import_get(
     import_page(catalog, request, Vec::new()).await
 }
 
-// Los límites de un CSV importado: sus filas y el tamaño que admite, el menor entre el del
-// catálogo y el del servidor para los envíos `multipart` (*0* es sin límite en los dos).
-fn import_limits() -> Lc {
-    let settings = &config::SETTINGS;
-    let size = match (
-        settings.import_max_size,
+// El tamaño que admite como mucho un CSV importado: el menor entre `[catalog] import_max_size` y
+// `[upload] max_request_size`, que limita el envío entero (*0* es sin límite en los dos).
+fn max_import_size() -> Option<usize> {
+    match (
+        config::SETTINGS.import_max_size,
         global::SETTINGS.upload.max_request_size,
     ) {
         (0, 0) => None,
         (0, max) | (max, 0) => Some(max),
         (import, request) => Some(import.min(request)),
-    };
-    let rows = u32::try_from(settings.import_max_rows).unwrap_or(u32::MAX);
-    match size {
+    }
+}
+
+// Los límites de un CSV importado: sus filas y el tamaño que admite (ver `max_import_size()`).
+fn import_limits() -> Lc {
+    let rows = u32::try_from(config::SETTINGS.import_max_rows).unwrap_or(u32::MAX);
+    match max_import_size() {
         Some(size) => t("help-import-limits")
             .with_number("rows", rows)
             .with_arg("size", util::format_size(size as u64)),
@@ -1550,34 +1553,67 @@ enum CsvField {
     // Vacío o ausente.
     Empty,
     NotUtf8,
-    // Mayor que el límite, en bytes.
-    TooLarge(usize),
+}
+
+// Por qué no se puede leer entero un envío `multipart` de la importación.
+enum Unread {
+    // El CSV pasa de `max_import_size()`, o el envío entero de `upload.max_request_size`.
+    TooLarge,
+    // No se puede leer, o los demás campos no son texto o pasan de `MAX_VALUES_SIZE`.
+    Invalid,
+}
+
+impl From<web::multipart::MultipartError> for Unread {
+    fn from(err: web::multipart::MultipartError) -> Self {
+        if err.status() == web::http::StatusCode::PAYLOAD_TOO_LARGE {
+            Self::TooLarge
+        } else {
+            Self::Invalid
+        }
+    }
 }
 
 // Lo que admiten, entre todos, los nombres y los valores que se envían con el CSV para confirmar la
 // importación, en bytes.
 const MAX_VALUES_SIZE: usize = 64 * 1024;
 
+// Los bytes de `chunk` que cuenta el límite de un CSV importado: todos menos el `\n` de cada
+// `\r\n`, así que cada salto de línea cuenta uno, sea `\n` o `\r\n`. El navegador devuelve como
+// `\r\n` los del campo de la confirmación, que no es un archivo (también un `\r` suelto), y así el
+// CSV mide lo mismo al subirlo y al confirmarlo; en memoria ocupa como mucho el doble. `after_cr`
+// dice si el trozo anterior acababa en `\r`, y queda diciendo si acaba en él éste.
+fn counted_size(chunk: &[u8], after_cr: &mut bool) -> usize {
+    let mut size = 0;
+    for &byte in chunk {
+        if !(byte == b'\n' && *after_cr) {
+            size += 1;
+        }
+        *after_cr = byte == b'\r';
+    }
+    size
+}
+
 // Lee de un envío `multipart` el CSV del campo `name` y, con `with_values`, los valores de los
 // demás campos (si no, los ignora). El CSV se lee entero en memoria, así que admite como mucho
-// `[catalog] import_max_size` bytes; los dos pasos de la importación lo envían como `multipart`
-// para que el campo de la confirmación no crezca al codificarlo y quepa igual que el archivo
-// subido. `Err` si el envío no se puede leer, o si los demás campos no son texto o pasan de
-// `MAX_VALUES_SIZE`.
+// `max_import_size()` bytes, contados con `counted_size()`. Los dos pasos de la importación lo
+// envían como `multipart` para que el campo de la confirmación no crezca más al codificarlo.
 async fn read_csv(
     mut multipart: web::Multipart,
     name: &str,
     with_values: bool,
-) -> Result<(CsvField, Values), ()> {
-    let max = config::SETTINGS.import_max_size;
+) -> Result<(CsvField, Values), Unread> {
+    let max = max_import_size();
     let mut bytes = Vec::new();
+    let mut size = 0;
+    let mut after_cr = false;
     let mut values = Values::new();
     let mut values_size = 0;
-    while let Some(mut field) = multipart.next_field().await.map_err(|_| ())? {
+    while let Some(mut field) = multipart.next_field().await? {
         if field.name() == Some(name) {
-            while let Some(chunk) = field.chunk().await.map_err(|_| ())? {
-                if max > 0 && bytes.len() + chunk.len() > max {
-                    return Ok((CsvField::TooLarge(max), values));
+            while let Some(chunk) = field.chunk().await? {
+                size += counted_size(&chunk, &mut after_cr);
+                if max.is_some_and(|max| size > max) {
+                    return Err(Unread::TooLarge);
                 }
                 bytes.extend_from_slice(&chunk);
             }
@@ -1585,14 +1621,14 @@ async fn read_csv(
             let name = field.name().unwrap_or_default().to_owned();
             values_size += name.len();
             let mut value = Vec::new();
-            while let Some(chunk) = field.chunk().await.map_err(|_| ())? {
+            while let Some(chunk) = field.chunk().await? {
                 values_size += chunk.len();
                 if values_size > MAX_VALUES_SIZE {
-                    return Err(());
+                    return Err(Unread::Invalid);
                 }
                 value.extend_from_slice(&chunk);
             }
-            values.insert(name, String::from_utf8(value).map_err(|_| ())?);
+            values.insert(name, String::from_utf8(value).map_err(|_| Unread::Invalid)?);
         }
     }
     let csv = match String::from_utf8(bytes) {
@@ -1608,16 +1644,17 @@ async fn read_csv(
 async fn csv_or_page(
     catalog: &'static Catalog,
     request: &HttpRequest,
-    read: Result<(CsvField, Values), ()>,
+    read: Result<(CsvField, Values), Unread>,
 ) -> Result<Result<(String, Values), Response>, ErrorPage> {
     let error = match read {
         Ok((CsvField::Text(text), values)) => return Ok(Ok((text, values))),
         Ok((CsvField::Empty, _)) => t("import-error-empty"),
         Ok((CsvField::NotUtf8, _)) => t("import-error-encoding"),
-        Ok((CsvField::TooLarge(max), _)) => {
+        Err(Unread::TooLarge) => {
+            let max = max_import_size().unwrap_or_default();
             t("import-error-too-large").with_arg("max", util::format_size(max as u64))
         }
-        Err(()) => return Err(ErrorPage::BadRequest(request.clone())),
+        Err(Unread::Invalid) => return Err(ErrorPage::BadRequest(request.clone())),
     };
     Ok(Err(
         import_page(catalog, request.clone(), vec![error]).await?
@@ -1820,4 +1857,21 @@ async fn import(
     let author = author(catalog, request, audit::AuditAction::Import, values).await?;
     let (created, updated) = service::import(catalog, plan, &author).await?;
     Ok((author, created, updated))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::counted_size;
+
+    // Each line break counts one byte, also a `\r\n` split between two chunks of the request.
+    #[pagetop::test]
+    async fn each_line_break_counts_one_byte() {
+        let mut after_cr = false;
+        assert_eq!(counted_size(b"a\nb\r\nc", &mut after_cr), 5);
+        assert_eq!(counted_size(b"a\r", &mut after_cr), 2);
+        assert_eq!(counted_size(b"\nb", &mut after_cr), 1);
+        // A `\r` on its own counts, as the `\r\n` that the browser makes of it.
+        assert_eq!(counted_size(b"a\rb\r", &mut after_cr), 4);
+        assert!(after_cr);
+    }
 }

@@ -451,9 +451,9 @@ csv_separator   = ","                  # Separador de los CSV que se exportan: "
                                        # detecta en la cabecera.
 import_max_rows = 5000                 # Filas que admite como mucho un CSV importado.
 import_max_size = 4_194_304            # Tamaño máximo en bytes de un CSV importado (4 MiB), al
-                                       # subirlo y al confirmarlo. 0 -> sin límite propio. No
-                                       # debe superar 'upload.max_request_size' (si lo supera,
-                                       # avisa al arrancar).
+                                       # subirlo y al confirmarlo, con cada salto de línea como un
+                                       # byte. 0 -> sin límite propio. Si 'upload.max_request_size'
+                                       # es menor, entonces manda él (contado con todo el envío).
 
 
 # **< pagetop-bootsier >****************************************************************************

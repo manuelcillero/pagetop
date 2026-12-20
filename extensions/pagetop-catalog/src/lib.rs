@@ -276,12 +276,6 @@ impl Extension for Catalogs {
     }
 
     async fn initialize(&self) -> Result<(), BoxError> {
-        if let Some(warning) = config::import_size_warning(
-            config::SETTINGS.import_max_size,
-            global::SETTINGS.upload.max_request_size,
-        ) {
-            trace::warn!("{warning}");
-        }
         let errors = &declare::REGISTRY.errors;
         if !errors.is_empty() {
             return Err(errors.join("; ").into());
