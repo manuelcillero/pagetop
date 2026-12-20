@@ -4,11 +4,12 @@ use crate::{Getters, UniqueId, Weight, util};
 /// Tipo dinámico para encapsular cualquier acción que implementa [`ActionDispatcher`].
 pub type ActionBox = Box<dyn ActionDispatcher>;
 
-/// Referente de una acción: el tipo de objeto sobre el que actúa (p. ej. un tipo de componente) y,
-/// opcionalmente, el identificador de una instancia concreta.
+/// Referente de una acción: un tipo de objeto y, opcionalmente, una instancia.
 ///
-/// Las acciones con referente se despachan con [`dispatch_referer()`]. Sin identificador afectan a
-/// cualquier objeto del tipo; con identificador, sólo al que lo tiene.
+/// El tipo es el del objeto sobre el que actúa la acción (p. ej. un tipo de componente), y la
+/// instancia se indica con su identificador. Las acciones con referente se despachan con
+/// [`dispatch_referer()`]. Sin identificador afectan a cualquier objeto del tipo; con
+/// identificador, sólo al que lo tiene.
 ///
 /// # Ejemplo
 ///

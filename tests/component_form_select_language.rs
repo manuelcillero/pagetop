@@ -2,7 +2,7 @@ use pagetop::prelude::*;
 
 #[pagetop::test]
 async fn offers_every_supported_language_and_marks_the_selected_one() {
-    let mut field = form::SelectLanguage::new()
+    let mut field = form::select::Language::new()
         .with_name("language")
         .with_value("es-ES");
     let html = field.render(&mut Context::default()).await.into_string();
@@ -15,7 +15,7 @@ async fn offers_every_supported_language_and_marks_the_selected_one() {
 
 #[pagetop::test]
 async fn optional_field_offers_the_site_language_first() {
-    let mut field = form::SelectLanguage::new().with_value("es-ES");
+    let mut field = form::select::Language::new().with_value("es-ES");
     let html = field.render(&mut Context::default()).await.into_string();
 
     let site = html.find(r#"<option value="">Use the site language: "#);
@@ -26,7 +26,7 @@ async fn optional_field_offers_the_site_language_first() {
 
 #[pagetop::test]
 async fn optional_field_selects_the_site_language_when_nothing_is_selected() {
-    let mut field = form::SelectLanguage::new();
+    let mut field = form::select::Language::new();
     let html = field.render(&mut Context::default()).await.into_string();
 
     assert!(html.contains(r#"<option value="" selected>Use the site language: "#));
@@ -34,7 +34,7 @@ async fn optional_field_selects_the_site_language_when_nothing_is_selected() {
 
 #[pagetop::test]
 async fn required_field_asks_to_choose_when_nothing_is_selected() {
-    let mut field = form::SelectLanguage::new().with_required(true);
+    let mut field = form::select::Language::new().with_required(true);
     let html = field.render(&mut Context::default()).await.into_string();
 
     assert!(html.contains(r#"<option value="" selected>Choose a language...</option>"#));
@@ -43,7 +43,7 @@ async fn required_field_asks_to_choose_when_nothing_is_selected() {
 
 #[pagetop::test]
 async fn required_field_has_no_empty_option_when_a_language_is_selected() {
-    let mut field = form::SelectLanguage::new()
+    let mut field = form::select::Language::new()
         .with_required(true)
         .with_value("es-ES");
     let html = field.render(&mut Context::default()).await.into_string();
@@ -54,7 +54,7 @@ async fn required_field_has_no_empty_option_when_a_language_is_selected() {
 #[pagetop::test]
 async fn language_aliases_select_their_canonical_language() {
     for alias in ["es", "es-es", "ES-ES"] {
-        let mut field = form::SelectLanguage::new().with_value(alias);
+        let mut field = form::select::Language::new().with_value(alias);
         let html = field.render(&mut Context::default()).await.into_string();
 
         assert!(html.contains(r#"<option value="es-ES" selected>"#));
@@ -64,11 +64,11 @@ async fn language_aliases_select_their_canonical_language() {
 
 #[pagetop::test]
 async fn unknown_selected_value_falls_back_to_the_empty_option() {
-    let mut optional = form::SelectLanguage::new().with_value("xx-XX");
+    let mut optional = form::select::Language::new().with_value("xx-XX");
     let html = optional.render(&mut Context::default()).await.into_string();
     assert!(html.contains(r#"<option value="" selected>Use the site language: "#));
 
-    let mut required = form::SelectLanguage::new()
+    let mut required = form::select::Language::new()
         .with_required(true)
         .with_value("xx-XX");
     let html = required.render(&mut Context::default()).await.into_string();
@@ -78,7 +78,7 @@ async fn unknown_selected_value_falls_back_to_the_empty_option() {
 // Languages are sorted by their own name, so the order is the same for every page language.
 #[pagetop::test]
 async fn languages_are_sorted_by_their_own_name() {
-    let mut field = form::SelectLanguage::new();
+    let mut field = form::select::Language::new();
     for page in ["en-US", "es-ES"] {
         let mut cx = Context::default().with_langid(&Locale::resolve(page));
         let html = field.render(&mut cx).await.into_string();
@@ -96,7 +96,7 @@ async fn languages_are_sorted_by_their_own_name() {
 #[pagetop::test]
 async fn languages_are_labelled_in_their_own_language() {
     for page in ["en-US", "es-ES"] {
-        let mut field = form::SelectLanguage::new();
+        let mut field = form::select::Language::new();
         let mut cx = Context::default().with_langid(&Locale::resolve(page));
         let html = field.render(&mut cx).await.into_string();
 

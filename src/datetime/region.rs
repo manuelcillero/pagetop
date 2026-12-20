@@ -3,8 +3,9 @@ use crate::locale::Lc;
 /// Regiones de la base de datos de zonas horarias de la IANA.
 ///
 /// Cada región es el nombre que antecede la primera `/` del identificador de una zona horaria (p.
-/// ej. `Europe` en `"Europe/Madrid"`). [`Timezone::supported_by_region()`] agrupa por ellas las
-/// zonas horarias que se ofrecen para elegir, y [`form::SelectTimezone`] permite limitarlas.
+/// ej. `Europe` en `"Europe/Madrid"`). [`datetime::Timezone::supported_by_region()`] agrupa por
+/// ellas las zonas horarias que se ofrecen para elegir, y [`form::select::Timezone`] permite
+/// limitarlas.
 ///
 /// `TzRegion::Etc` sólo contiene `Etc/UTC`, equivalente a `UTC`, la zona horaria de respaldo, y se
 /// ofrece siempre.
@@ -18,8 +19,8 @@ use crate::locale::Lc;
 /// assert_eq!(TzRegion::from_name("US"), None);
 /// ```
 ///
-/// [`Timezone::supported_by_region()`]: super::Timezone::supported_by_region
-/// [`form::SelectTimezone`]: crate::base::component::form::SelectTimezone
+/// [`datetime::Timezone::supported_by_region()`]: super::Timezone::supported_by_region
+/// [`form::select::Timezone`]: crate::base::component::form::select::Timezone
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum TzRegion {
     /// África.

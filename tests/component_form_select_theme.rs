@@ -24,7 +24,7 @@ async fn setup() {
 #[pagetop::test]
 async fn themes_are_sorted_by_name_and_the_selected_one_is_marked() {
     setup().await;
-    let mut field = form::SelectTheme::new()
+    let mut field = form::select::Theme::new()
         .with_name("theme")
         .with_value("Basic");
     let html = field.render(&mut Context::default()).await.into_string();
@@ -42,7 +42,7 @@ async fn themes_are_sorted_by_name_and_the_selected_one_is_marked() {
 #[pagetop::test]
 async fn the_value_chooses_its_theme_without_case() {
     setup().await;
-    let mut field = form::SelectTheme::new()
+    let mut field = form::select::Theme::new()
         .with_name("theme")
         .with_value("basic");
     let html = field.render(&mut Context::default()).await.into_string();
@@ -56,7 +56,7 @@ async fn the_value_chooses_its_theme_without_case() {
 #[pagetop::test]
 async fn optional_field_offers_the_site_theme_first() {
     setup().await;
-    let mut field = form::SelectTheme::new();
+    let mut field = form::select::Theme::new();
     let html = field.render(&mut Context::default()).await.into_string();
 
     let site = html.find(r#"<option value="" selected>Use the site theme: "#);
@@ -68,11 +68,11 @@ async fn optional_field_offers_the_site_theme_first() {
 #[pagetop::test]
 async fn required_field_asks_to_choose_only_when_nothing_valid_is_selected() {
     setup().await;
-    let mut empty = form::SelectTheme::new().with_required(true);
+    let mut empty = form::select::Theme::new().with_required(true);
     let html = empty.render(&mut Context::default()).await.into_string();
     assert!(html.contains(r#"<option value="" selected>Choose a theme...</option>"#));
 
-    let mut chosen = form::SelectTheme::new()
+    let mut chosen = form::select::Theme::new()
         .with_required(true)
         .with_value("Aurora");
     let html = chosen.render(&mut Context::default()).await.into_string();

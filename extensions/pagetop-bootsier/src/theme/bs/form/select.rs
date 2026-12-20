@@ -1,8 +1,13 @@
-//! Definiciones para crear listas de selección.
+//! Definiciones para crear listas de selección y campos de texto con sugerencias.
+//!
+//! Incluye también los selectores de idioma ([`Language`]), tema ([`Theme`]) y zona horaria
+//! ([`Timezone`]), con sus opciones ya preparadas.
 
 use pagetop::prelude::*;
 
-pub use pagetop::base::component::form::select::{Autocomplete, Entry, Field, Group, Item, Match};
+pub use pagetop::base::component::form::select::{
+    Autocomplete, Entry, Field, Group, Item, Language, Match, Theme, Timezone,
+};
 
 const EXTRA_FLOATING_LABEL: &str = "bootsier.form.select.floating_label";
 

@@ -1,9 +1,9 @@
 use crate::prelude::*;
 
-/// Componente para crear una **casilla de verificación** o un **interruptor** (*toggle switch*).
+/// Componente para crear una **casilla de verificación** o un **interruptor**.
 ///
 /// Renderiza un control binario (marcado/no marcado) en dos variantes, por defecto como casilla de
-/// verificación estándar, y también como interruptor ([`Checkbox::switch()`]).
+/// verificación estándar, y también como interruptor (*toggle switch*, [`Checkbox::switch()`]).
 ///
 /// Se puede mostrar en línea con otros controles usando [`with_inline()`](Checkbox::with_inline), o
 /// justificar a la derecha del contenedor invirtiendo el orden de la etiqueta y el control usando

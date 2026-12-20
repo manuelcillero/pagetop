@@ -24,15 +24,14 @@ const MAX_STATE_LEN: usize = 1024;
 // Parámetro que olvida el estado guardado. Lo añade el enlace «Limpiar» de `ListFilter`.
 const RESET_PARAM: &str = "reset";
 
-/// Hace que un listado recuerde su último estado (filtros, orden y página) mientras dure la sesión
-/// del navegador.
+/// Recuerda el último estado de un listado mientras dure la sesión del navegador.
 ///
-/// Envuelve el `MethodRouter` de la ruta de un listado. Cada vez que la página se pide con
-/// parámetros en la *query string* (al filtrar, ordenar o paginar, también desde HTMX) y responde
-/// con éxito, los guarda. Cuando se vuelve a pedir **sin parámetros**, como hacen los enlaces de
-/// vuelta, las redirecciones tras guardar un formulario o el menú, redirige (`303`) a la misma
-/// ruta con el estado guardado. Así no hay que transportar el estado del listado por cada pantalla
-/// intermedia, como haría [`Waypoint`].
+/// El estado son los filtros, el orden y la página. Envuelve el `MethodRouter` de la ruta de un
+/// listado. Cada vez que la página se pide con parámetros en la *query string* (al filtrar, ordenar
+/// o paginar, también desde HTMX) y responde con éxito, los guarda. Cuando se vuelve a pedir **sin
+/// parámetros**, como hacen los enlaces de vuelta, las redirecciones tras guardar un formulario o
+/// el menú, redirige (`303`) a la misma ruta con el estado guardado. Así no hay que transportar el
+/// estado del listado por cada pantalla intermedia, como haría [`Waypoint`].
 ///
 /// Si todos los parámetros llegan vacíos (`?q=&status=`, un filtro enviado sin rellenar), equivale
 /// a no filtrar: no se guarda nada y se olvida el estado anterior.

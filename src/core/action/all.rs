@@ -178,8 +178,7 @@ where
     }
 }
 
-/// Despacha las funciones de las acciones de tipo `A` que no tienen referente, con posible salida
-/// anticipada.
+/// Despacha las acciones de tipo `A` sin referente, con posible salida anticipada.
 ///
 /// Funciona igual que [`dispatch_actions`], pero el closure puede devolver
 /// [`std::ops::ControlFlow::Continue`] para continuar ejecutando la siguiente acción; o
@@ -211,12 +210,12 @@ where
     }
 }
 
-/// Despacha las funciones de las acciones de tipo `A` asociadas a un referente de tipo `R` (p. ej.
-/// un componente).
+/// Despacha las acciones de tipo `A` asociadas a un referente de tipo `R`.
 ///
-/// Se aplican primero las acciones del tipo `R` y después las que sólo afectan al referente con el
-/// identificador que devuelva `id`, cada lista ordenada por peso. Sólo se llama a `id` (que suele
-/// reservar memoria) si hay alguna acción filtrada por identificador para `R`.
+/// El referente es, p. ej., un componente. Se aplican primero las acciones del tipo `R` y después
+/// las que sólo afectan al referente con el identificador que devuelva `id`, cada lista ordenada
+/// por peso. Sólo se llama a `id` (que suele reservar memoria) si hay alguna acción filtrada por
+/// identificador para `R`.
 ///
 /// El referente se presta a `id` y a `f` por turnos, así que `f` puede modificarlo.
 ///

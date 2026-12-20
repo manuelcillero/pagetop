@@ -25,7 +25,7 @@ use crate::prelude::*;
 ///
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
-/// let theme = form::SelectTheme::new()
+/// let theme = form::select::Theme::new()
 ///     .with_name("theme")
 ///     .with_label(Lc::n("Theme"))
 ///     .with_value("Basic");
@@ -33,7 +33,7 @@ use crate::prelude::*;
 ///
 /// [`global::SETTINGS.app.theme_per_user`]: crate::global::AppSettings::theme_per_user
 #[derive(AutoDefault, Clone, Debug, Getters)]
-pub struct SelectTheme {
+pub struct Theme {
     /// Devuelve la lista de selección interna con la configuración común (nombre, etiqueta, ayuda,
     /// propiedades...), todavía sin opciones; éstas se añaden al renderizar.
     field: form::select::Field,
@@ -42,7 +42,7 @@ pub struct SelectTheme {
 }
 
 #[async_trait]
-impl Component for SelectTheme {
+impl Component for Theme {
     fn new() -> Self {
         Self::default()
     }
@@ -91,8 +91,8 @@ impl Component for SelectTheme {
 }
 
 #[builder_impl]
-impl SelectTheme {
-    // **< SelectTheme BUILDER >********************************************************************
+impl Theme {
+    // **< Theme BUILDER >**************************************************************************
 
     /// Establece el identificador único del componente; igual a `with_prop(PropsOp::set_id(id))`.
     pub fn with_id(mut self, id: impl Into<CowStr>) -> Self {
@@ -124,7 +124,8 @@ impl SelectTheme {
         self
     }
 
-    /// Establece si el campo es obligatorio, lo que cambia su primera opción (ver [`SelectTheme`]).
+    /// Establece si el campo es obligatorio, lo que cambia su primera opción (ver
+    /// [`form::select::Theme`](Self)).
     pub fn with_required(mut self, required: bool) -> Self {
         self.field.alter_required(required);
         self
@@ -138,7 +139,8 @@ impl SelectTheme {
 
     /// Establece el nombre corto del tema elegido (p. ej. `"Bootsier"`).
     ///
-    /// Vacío, o uno que no esté habilitado, elige la primera opción (ver [`SelectTheme`]).
+    /// Vacío, o uno que no esté habilitado, elige la primera opción (ver
+    /// [`form::select::Theme`](Self)).
     pub fn with_value(mut self, value: impl Into<String>) -> Self {
         self.value = value.into();
         self

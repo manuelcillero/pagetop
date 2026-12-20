@@ -116,39 +116,39 @@ pub struct AppSettings {
     /// Regiones de zonas horarias que se ofrecen para elegir, separadas por comas (p. ej.
     /// `"Europe, America"`); da igual escribirlas en mayúsculas o minúsculas.
     ///
-    /// Limita las zonas horarias de [`Timezone::supported_by_region()`] a las de esas regiones (ver
-    /// [`TzRegion`]): `"Africa"`, `"America"`, `"Antarctica"`, `"Arctic"`, `"Asia"`, `"Atlantic"`,
-    /// `"Australia"`, `"Europe"`, `"Indian"` y `"Pacific"`. Los nombres desconocidos se ignoran con
-    /// un aviso al arrancar. El grupo `"Etc"`, sólo con `Etc/UTC`, se ofrece siempre, se indique o
-    /// no; por eso `"Etc"` como único valor deja `Etc/UTC` como la única zona horaria disponible.
-    /// Si está vacío se ofrecen todas, y también si ninguna de las indicadas es válida, con un
-    /// aviso al arrancar. Se avisa igualmente si la región de [`timezone`] queda fuera de las
-    /// ofrecidas.
+    /// Limita las zonas horarias de [`datetime::Timezone::supported_by_region()`] a las de esas
+    /// regiones (ver [`TzRegion`]): `"Africa"`, `"America"`, `"Antarctica"`, `"Arctic"`, `"Asia"`,
+    /// `"Atlantic"`, `"Australia"`, `"Europe"`, `"Indian"` y `"Pacific"`. Los nombres desconocidos
+    /// se ignoran con un aviso al arrancar. El grupo `"Etc"`, sólo con `Etc/UTC`, se ofrece
+    /// siempre, se indique o no; por eso `"Etc"` como único valor deja `Etc/UTC` como la única zona
+    /// horaria disponible. Si está vacío se ofrecen todas, y también si ninguna de las indicadas es
+    /// válida, con un aviso al arrancar. Se avisa igualmente si la región de [`timezone`] queda
+    /// fuera de las ofrecidas.
     ///
-    /// Es el valor por defecto de [`form::SelectTimezone`], que puede cambiarse para un componente
-    /// concreto con `with_regions()`.
+    /// Es el valor por defecto de [`form::select::Timezone`], que puede cambiarse para un
+    /// componente concreto con `with_regions()`.
     ///
     /// Restringir las regiones no cambia las zonas horarias que los usuarios ya tengan asignadas:
     /// se les siguen aplicando ([`CurrentUser::timezone()`]) aunque queden fuera, y
-    /// [`form::SelectTimezone`] las sigue mostrando como zona horaria actual para que volver a
+    /// [`form::select::Timezone`] las sigue mostrando como zona horaria actual para que volver a
     /// guardar el formulario no las descarte. Sólo dejan de ofrecerse para nuevas elecciones; quien
-    /// valide el valor recibido contra [`Timezone::supported_by_region()`] debe aceptar también,
-    /// sin cambios, el que ya estuviera guardado.
+    /// valide el valor recibido contra [`datetime::Timezone::supported_by_region()`] debe aceptar
+    /// también, sin cambios, el que ya estuviera guardado.
     ///
-    /// [`Timezone::supported_by_region()`]: crate::datetime::Timezone::supported_by_region
+    /// [`datetime::Timezone::supported_by_region()`]: crate::datetime::Timezone::supported_by_region
     /// [`TzRegion`]: crate::datetime::TzRegion
     /// [`CurrentUser::timezone()`]: crate::auth::CurrentUser::timezone
-    /// [`form::SelectTimezone`]: crate::base::component::form::SelectTimezone
+    /// [`form::select::Timezone`]: crate::base::component::form::select::Timezone
     /// [`timezone`]: Self::timezone
     pub timezone_regions: String,
     /// Orden de las regiones de zonas horarias que se ofrecen para elegir: `"Nearest"`,
     /// `"Alphabetical"` o `"Listed"`.
     ///
     /// Ver [`TimezoneOrder`] para los criterios disponibles. Es el valor por defecto de
-    /// [`form::SelectTimezone`], que puede cambiarse para un componente concreto con
+    /// [`form::select::Timezone`], que puede cambiarse para un componente concreto con
     /// `with_order()`.
     ///
-    /// [`form::SelectTimezone`]: crate::base::component::form::SelectTimezone
+    /// [`form::select::Timezone`]: crate::base::component::form::select::Timezone
     #[default(TimezoneOrder::Nearest)]
     pub timezone_order: TimezoneOrder,
     /// Si cada usuario puede tener su propia zona horaria (*true*) o se usa siempre la de la

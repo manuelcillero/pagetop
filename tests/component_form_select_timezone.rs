@@ -2,7 +2,7 @@ use pagetop::prelude::*;
 
 #[pagetop::test]
 async fn groups_zones_by_region_and_marks_the_selected_one() {
-    let mut field = form::SelectTimezone::new()
+    let mut field = form::select::Timezone::new()
         .with_name("timezone")
         .with_value("Europe/Madrid");
     let html = field.render(&mut Context::default()).await.into_string();
@@ -14,7 +14,7 @@ async fn groups_zones_by_region_and_marks_the_selected_one() {
 
 #[pagetop::test]
 async fn region_labels_are_translated() {
-    let mut field = form::SelectTimezone::new();
+    let mut field = form::select::Timezone::new();
     let mut cx = Context::default().with_langid(&Locale::resolve("es-ES"));
     let html = field.render(&mut cx).await.into_string();
 
@@ -24,7 +24,7 @@ async fn region_labels_are_translated() {
 
 #[pagetop::test]
 async fn legacy_and_fixed_offset_zones_are_not_offered() {
-    let mut field = form::SelectTimezone::new();
+    let mut field = form::select::Timezone::new();
     let html = field.render(&mut Context::default()).await.into_string();
 
     assert!(!html.contains(r#"value="US/Eastern""#));
@@ -34,7 +34,7 @@ async fn legacy_and_fixed_offset_zones_are_not_offered() {
 
 #[pagetop::test]
 async fn optional_field_offers_the_site_time_zone_first() {
-    let mut field = form::SelectTimezone::new();
+    let mut field = form::select::Timezone::new();
     let html = field.render(&mut Context::default()).await.into_string();
 
     let site = html.find(r#"<option value="" selected>Use the site time zone: "#);
@@ -45,17 +45,17 @@ async fn optional_field_offers_the_site_time_zone_first() {
 
 #[pagetop::test]
 async fn required_field_asks_to_choose_only_when_nothing_valid_is_selected() {
-    let mut empty = form::SelectTimezone::new().with_required(true);
+    let mut empty = form::select::Timezone::new().with_required(true);
     let html = empty.render(&mut Context::default()).await.into_string();
     assert!(html.contains(r#"<option value="" selected>Choose a time zone...</option>"#));
 
-    let mut unknown = form::SelectTimezone::new()
+    let mut unknown = form::select::Timezone::new()
         .with_required(true)
         .with_value("Mars/Olympus");
     let html = unknown.render(&mut Context::default()).await.into_string();
     assert!(html.contains(r#"<option value="" selected>Choose a time zone...</option>"#));
 
-    let mut chosen = form::SelectTimezone::new()
+    let mut chosen = form::select::Timezone::new()
         .with_required(true)
         .with_value("Europe/Madrid");
     let html = chosen.render(&mut Context::default()).await.into_string();
@@ -65,12 +65,12 @@ async fn required_field_asks_to_choose_only_when_nothing_valid_is_selected() {
 // Zones without daylight saving time keep the expected labels stable all year round.
 #[pagetop::test]
 async fn utc_offset_is_shown_only_when_enabled() {
-    let mut plain = form::SelectTimezone::new();
+    let mut plain = form::select::Timezone::new();
     let html = plain.render(&mut Context::default()).await.into_string();
     assert!(html.contains(r#"<option value="Asia/Kolkata">Asia/Kolkata</option>"#));
     assert!(!html.contains("(UTC"));
 
-    let mut with_offset = form::SelectTimezone::new().with_utc_offset(true);
+    let mut with_offset = form::select::Timezone::new().with_utc_offset(true);
     let html = with_offset
         .render(&mut Context::default())
         .await
@@ -97,14 +97,14 @@ async fn zones_are_sorted_by_offset_and_then_by_name_when_offsets_are_shown() {
         .collect()
     };
 
-    let mut plain = form::SelectTimezone::new();
+    let mut plain = form::select::Timezone::new();
     let html = plain.render(&mut Context::default()).await.into_string();
     let [dubai, kathmandu, kolkata, seoul, tokyo] = positions(&html)[..] else {
         unreachable!()
     };
     assert!(dubai < kathmandu && kathmandu < kolkata && kolkata < seoul && seoul < tokyo);
 
-    let mut with_offset = form::SelectTimezone::new().with_utc_offset(true);
+    let mut with_offset = form::select::Timezone::new().with_utc_offset(true);
     let html = with_offset
         .render(&mut Context::default())
         .await
@@ -124,7 +124,7 @@ fn group_labels(html: &str) -> Vec<&str> {
 
 #[pagetop::test]
 async fn defaults_come_from_the_global_settings() {
-    let field = form::SelectTimezone::new();
+    let field = form::select::Timezone::new();
     assert_eq!(*field.order(), global::SETTINGS.app.timezone_order);
     let regions: Vec<TzRegion> = global::SETTINGS
         .app
@@ -137,7 +137,7 @@ async fn defaults_come_from_the_global_settings() {
 
 #[pagetop::test]
 async fn with_regions_limits_the_offered_regions_and_keeps_etc() {
-    let mut field = form::SelectTimezone::new().with_regions([TzRegion::Europe]);
+    let mut field = form::select::Timezone::new().with_regions([TzRegion::Europe]);
     let html = field.render(&mut Context::default()).await.into_string();
 
     assert_eq!(group_labels(&html), ["Europe", "Other"]);
@@ -147,7 +147,7 @@ async fn with_regions_limits_the_offered_regions_and_keeps_etc() {
 
 #[pagetop::test]
 async fn with_order_listed_follows_the_given_regions() {
-    let mut field = form::SelectTimezone::new()
+    let mut field = form::select::Timezone::new()
         .with_order(global::TimezoneOrder::Listed)
         .with_regions([TzRegion::Pacific, TzRegion::Europe, TzRegion::Asia]);
     let html = field.render(&mut Context::default()).await.into_string();
@@ -157,7 +157,7 @@ async fn with_order_listed_follows_the_given_regions() {
 
 #[pagetop::test]
 async fn with_order_alphabetical_sorts_by_translated_name() {
-    let mut field = form::SelectTimezone::new()
+    let mut field = form::select::Timezone::new()
         .with_order(global::TimezoneOrder::Alphabetical)
         .with_regions([
             TzRegion::Pacific,
@@ -178,7 +178,7 @@ async fn with_order_alphabetical_sorts_by_translated_name() {
 // A valid zone that is no longer offered stays selectable, so saving the form keeps it.
 #[pagetop::test]
 async fn a_valid_but_unoffered_selected_zone_is_kept_in_its_own_group() {
-    let mut field = form::SelectTimezone::new()
+    let mut field = form::select::Timezone::new()
         .with_regions([TzRegion::Europe])
         .with_value("America/Bogota");
     let html = field.render(&mut Context::default()).await.into_string();
@@ -190,12 +190,12 @@ async fn a_valid_but_unoffered_selected_zone_is_kept_in_its_own_group() {
     assert!(html.contains(r#"<option value="America/Bogota" selected>America/Bogota</option>"#));
     assert!(!html.contains(r#"<option value="" selected>"#));
 
-    let mut legacy = form::SelectTimezone::new().with_value("US/Eastern");
+    let mut legacy = form::select::Timezone::new().with_value("US/Eastern");
     let html = legacy.render(&mut Context::default()).await.into_string();
     assert_eq!(group_labels(&html).first(), Some(&"Current time zone"));
     assert!(html.contains(r#"<option value="US/Eastern" selected>US/Eastern</option>"#));
 
-    let mut required = form::SelectTimezone::new()
+    let mut required = form::select::Timezone::new()
         .with_required(true)
         .with_regions([TzRegion::Europe])
         .with_value("America/Bogota");
@@ -205,7 +205,7 @@ async fn a_valid_but_unoffered_selected_zone_is_kept_in_its_own_group() {
 
 #[pagetop::test]
 async fn an_invalid_selected_zone_is_not_offered() {
-    let mut field = form::SelectTimezone::new().with_value("Mars/Olympus");
+    let mut field = form::select::Timezone::new().with_value("Mars/Olympus");
     let html = field.render(&mut Context::default()).await.into_string();
 
     assert!(!html.contains("Current time zone"));
@@ -216,7 +216,7 @@ async fn an_invalid_selected_zone_is_not_offered() {
 // Labels replace underscores with spaces; values keep the IANA name.
 #[pagetop::test]
 async fn labels_are_readable_while_values_keep_the_iana_name() {
-    let mut field = form::SelectTimezone::new();
+    let mut field = form::select::Timezone::new();
     let html = field.render(&mut Context::default()).await.into_string();
 
     assert!(html.contains(r#"<option value="America/New_York">America/New York</option>"#));
@@ -225,7 +225,7 @@ async fn labels_are_readable_while_values_keep_the_iana_name() {
     ));
     assert!(html.contains(r#"<option value="Etc/UTC">Etc/UTC</option>"#));
 
-    let mut current = form::SelectTimezone::new()
+    let mut current = form::select::Timezone::new()
         .with_regions([TzRegion::Europe])
         .with_value("America/New_York");
     let html = current.render(&mut Context::default()).await.into_string();

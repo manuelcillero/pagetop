@@ -23,13 +23,13 @@ use crate::prelude::*;
 ///
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
-/// let language = form::SelectLanguage::new()
+/// let language = form::select::Language::new()
 ///     .with_name("language")
 ///     .with_label(Lc::n("Language"))
 ///     .with_value("es-ES");
 /// ```
 #[derive(AutoDefault, Clone, Debug, Getters)]
-pub struct SelectLanguage {
+pub struct Language {
     /// Devuelve la lista de selección interna con la configuración común (nombre, etiqueta, ayuda,
     /// propiedades...), todavía sin opciones; éstas se añaden al renderizar.
     field: form::select::Field,
@@ -38,7 +38,7 @@ pub struct SelectLanguage {
 }
 
 #[async_trait]
-impl Component for SelectLanguage {
+impl Component for Language {
     fn new() -> Self {
         Self::default()
     }
@@ -83,8 +83,8 @@ impl Component for SelectLanguage {
 }
 
 #[builder_impl]
-impl SelectLanguage {
-    // **< SelectLanguage BUILDER >*****************************************************************
+impl Language {
+    // **< Language BUILDER >***********************************************************************
 
     /// Establece el identificador único del componente; igual a `with_prop(PropsOp::set_id(id))`.
     pub fn with_id(mut self, id: impl Into<CowStr>) -> Self {
@@ -117,7 +117,7 @@ impl SelectLanguage {
     }
 
     /// Establece si el campo es obligatorio, lo que cambia su primera opción (ver
-    /// [`SelectLanguage`]).
+    /// [`form::select::Language`](Self)).
     pub fn with_required(mut self, required: bool) -> Self {
         self.field.alter_required(required);
         self

@@ -18,12 +18,6 @@ pub mod select;
 #[doc(inline)]
 pub use select::SelectBsExt;
 
-pub use pagetop::base::component::form::SelectLanguage;
-
-pub use pagetop::base::component::form::SelectTheme;
-
-pub use pagetop::base::component::form::SelectTimezone;
-
 pub mod input;
 #[doc(inline)]
 pub use input::InputBsExt;

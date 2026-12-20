@@ -261,7 +261,7 @@ pub fn normalize_token(s: impl AsRef<str>) -> Option<String> {
     non_blank(s.as_ref()).map(|s| s.to_lowercase().replace(char::is_whitespace, "_"))
 }
 
-/// Escribe un texto como se compara en una búsqueda.
+/// Normaliza un texto para compararlo en una búsqueda.
 ///
 /// En minúsculas, sin tildes ni otras marcas y con un espacio entre sus palabras, que separa todo
 /// lo que no es una letra o una cifra. Las marcas se quitan de la descomposición de cada letra, en
@@ -361,11 +361,11 @@ fn starts_with_ignore_ascii_case(text: &str, prefix: &str) -> bool {
         .is_some_and(|head| head.eq_ignore_ascii_case(prefix))
 }
 
-/// Escribe un tamaño en bytes para mostrarlo, con unidades binarias: en MiB si es un múltiplo
-/// exacto, si no en KiB redondeados hacia abajo, y en bytes si no llega a 1 KiB.
+/// Escribe un tamaño en bytes con unidades binarias, para mostrarlo.
 ///
-/// Pensada para anunciar límites (de subida, de importación...): al redondear hacia abajo nunca
-/// anuncia uno mayor que el real. El número va sin separador de miles.
+/// En MiB si es un múltiplo exacto, si no en KiB redondeados hacia abajo, y en bytes si no llega a
+/// 1 KiB. Pensada para anunciar límites (de subida, de importación...): al redondear hacia abajo
+/// nunca anuncia uno mayor que el real. El número va sin separador de miles.
 ///
 /// ```rust
 /// # use pagetop::prelude::*;

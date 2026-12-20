@@ -5,7 +5,7 @@ use pagetop::prelude::*;
 #[pagetop::test]
 async fn single_theme_is_shown_disabled_and_selected() {
     Application::new().await;
-    let mut field = form::SelectTheme::new().with_name("theme");
+    let mut field = form::select::Theme::new().with_name("theme");
     let html = field.render(&mut Context::default()).await.into_string();
 
     assert!(html.contains("disabled"));

@@ -1,4 +1,7 @@
 //! Definiciones para crear listas de selección y campos de texto con sugerencias.
+//!
+//! Incluye también los selectores de idioma ([`Language`]), tema ([`Theme`]) y zona horaria
+//! ([`Timezone`]), con sus opciones ya preparadas.
 
 use crate::prelude::*;
 
@@ -6,6 +9,15 @@ use std::fmt;
 
 mod autocomplete;
 pub use autocomplete::Autocomplete;
+
+mod language;
+pub use language::Language;
+
+mod theme;
+pub use theme::Theme;
+
+mod timezone;
+pub use timezone::Timezone;
 
 // **< Item >***************************************************************************************
 

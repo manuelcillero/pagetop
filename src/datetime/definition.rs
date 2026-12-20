@@ -347,7 +347,7 @@ impl Timezone {
     /// del sitio, si la tiene, y luego el resto, de la más cercana a la más lejana; con
     /// `"Alphabetical"`, o `"Listed"` sin regiones, se ordenan por su nombre IANA, y quien las
     /// muestre traducidas debe reordenarlas por el nombre traducido, como hace
-    /// [`form::SelectTimezone`]. [`TzRegion::Etc`], sólo con `"Etc/UTC"`, va siempre al final.
+    /// [`form::select::Timezone`]. [`TzRegion::Etc`], sólo con `"Etc/UTC"`, va siempre al final.
     ///
     /// Se excluyen los nombres sin región (`"UTC"`, `"Japan"`...), las regiones formadas sólo por
     /// alias heredados (`"US"`, `"Canada"`...), los alias que sólo repiten otra zona con otro
@@ -357,8 +357,8 @@ impl Timezone {
     /// [`global::SETTINGS.app.timezone_regions`], si las hay, más [`TzRegion::Etc`], que se ofrece
     /// siempre.
     ///
-    /// Son las zonas horarias que ofrece por defecto [`form::SelectTimezone`], útiles también para
-    /// validar el valor recibido, aceptando además, sin cambios, el que ya estuviera guardado
+    /// Son las zonas horarias que ofrece por defecto [`form::select::Timezone`], útiles también
+    /// para validar el valor recibido, aceptando además, sin cambios, el que ya estuviera guardado
     /// aunque ya no se ofrezca.
     ///
     /// # Ejemplo
@@ -377,7 +377,7 @@ impl Timezone {
     ///
     /// [`global::SETTINGS.app.timezone_order`]: crate::global::AppSettings::timezone_order
     /// [`global::SETTINGS.app.timezone_regions`]: crate::global::AppSettings::timezone_regions
-    /// [`form::SelectTimezone`]: crate::base::component::form::SelectTimezone
+    /// [`form::select::Timezone`]: crate::base::component::form::select::Timezone
     pub fn supported_by_region() -> &'static [(TzRegion, &'static [&'static str])] {
         &TZ_BY_REGION
     }
@@ -387,7 +387,7 @@ impl Timezone {
     /// lista está vacía. `name` debe ser el nombre IANA exacto, sin espacios y con las mayúsculas
     /// correctas.
     ///
-    /// Sirve para validar el valor recibido de un [`form::SelectTimezone`] al que se le hayan
+    /// Sirve para validar el valor recibido de un [`form::select::Timezone`] al que se le hayan
     /// cambiado las regiones con `with_regions()`; con las de la configuración basta
     /// [`supported_by_region()`]. En ambos casos debe aceptarse también, sin cambios, el valor que
     /// ya estuviera guardado aunque ya no se ofrezca.
@@ -403,7 +403,7 @@ impl Timezone {
     /// assert!(Timezone::is_supported_in("Asia/Tokyo", &[]));
     /// ```
     ///
-    /// [`form::SelectTimezone`]: crate::base::component::form::SelectTimezone
+    /// [`form::select::Timezone`]: crate::base::component::form::select::Timezone
     /// [`supported_by_region()`]: Self::supported_by_region
     pub fn is_supported_in(name: impl AsRef<str>, regions: &[TzRegion]) -> bool {
         let name = name.as_ref();
@@ -412,7 +412,7 @@ impl Timezone {
             .any(|r| is_offered(r.region, regions) && r.zones.binary_search(&name).is_ok())
     }
 
-    // Regiones de `app.timezone_regions`, valor por defecto de `SelectTimezone::with_regions()`.
+    // Regiones de `app.timezone_regions`, valor por defecto de `select::Timezone::with_regions()`.
     pub(crate) fn configured_regions() -> Vec<TzRegion> {
         CONFIG_REGIONS.clone()
     }

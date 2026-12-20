@@ -2,7 +2,7 @@
 
 use crate::prelude::*;
 
-/// Componente para crear un **campo de selección de archivos** de formulario (`type="file"`).
+/// Componente para crear un **campo de selección de archivos** (`type="file"`).
 ///
 /// Permite elegir uno o varios archivos del equipo para enviarlos con el formulario, con una
 /// etiqueta opcional, un texto de ayuda y los tipos de archivo aceptados (`accept`).
