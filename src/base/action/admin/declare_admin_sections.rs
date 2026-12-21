@@ -5,7 +5,9 @@ use super::FnActionDeclareAdminSections;
 /// Acción para declarar secciones del panel de administración.
 ///
 /// PageTop ya declara las secciones habituales: `"people"`, `"structure"`, `"config"`,
-/// `"reports"` y `"help"`. Una sección declarada con la misma clave que otra la sustituye.
+/// `"reports"` y `"help"`. Una sección declarada con la misma clave que otra la sustituye, y una
+/// sección puede declararse dentro de otra con
+/// [`AdminSection::with_parent()`](crate::admin::AdminSection::with_parent).
 ///
 /// # Ejemplo
 ///

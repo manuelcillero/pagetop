@@ -17,6 +17,11 @@
 //! migas de pan y el título. La navegación del panel la coloca la aplicación donde quiera, con
 //! [`Nav::admin()`].
 //!
+//! Una sección puede ser subsección de otra ([`AdminSection::with_parent()`]): en el
+//! *dashboard*, en la página de su sección y en la navegación aparece dentro de ésta, después de
+//! sus páginas, con su título y las suyas. Conserva su ruta y su página, y las migas de pan de sus
+//! páginas pasan por las dos secciones.
+//!
 //! Cada página declara un permiso ([`Permission`]), el único sitio donde se indica: decide si se
 //! muestra en la navegación y protege sus rutas. Éstas se montan con [`Routes::admin_route()`], que
 //! exige el permiso de la página de la que cuelgan (`"config/export/{id}/edit"` cuelga de

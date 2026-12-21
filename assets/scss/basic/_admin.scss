@@ -104,3 +104,44 @@
 .admin-dashboard-section .admin-dashboard-link-desc {
     font-size: 0.8125rem;
 }
+
+// A subsection, inside its section: its title, linked to its own page, and its pages below. On a
+// section page the title is a heading above its framed list; in a card, a smaller heading between
+// the lists, framed by the same lines as the links.
+
+.admin-dashboard-subsection-title {
+    margin: 1.5rem 0 0.5rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+}
+
+.admin-dashboard-subsection-title a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--val-color--text);
+    text-decoration: none;
+}
+
+.admin-dashboard-subsection-title a:hover,
+.admin-dashboard-subsection-title a:focus-visible {
+    color: var(--val-color--primary);
+}
+
+.admin-dashboard-section .admin-dashboard-subsection-title {
+    margin: 0;
+    padding: 0.4rem 0.9rem;
+    font-size: 0.8125rem;
+    background-color: var(--val-color--bg);
+    border-top: 1px solid var(--val-color--bg--muted);
+    border-bottom: 1px solid var(--val-color--bg--muted);
+}
+
+.admin-dashboard-section .admin-dashboard-subsection-title a {
+    color: var(--val-color--text--muted);
+}
+
+// Right below the title of the card, which already draws that line.
+.admin-dashboard-section-title + .admin-dashboard-subsection .admin-dashboard-subsection-title {
+    border-top: 0;
+}

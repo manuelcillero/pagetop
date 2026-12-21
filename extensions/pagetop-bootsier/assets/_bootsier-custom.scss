@@ -724,6 +724,46 @@ svg.icon {
   color: var(--bs-secondary-color);
 }
 
+// A subsection, inside its section: its title, linked to its own page, and its pages below. On a
+// section page the title is a heading above its framed list; in a card, a smaller heading between
+// the lists, framed by the same lines as the links.
+.admin-dashboard-subsection-title {
+  margin: 1.5rem 0 0.5rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--bs-emphasis-color);
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      color: var(--bs-link-hover-color);
+    }
+  }
+
+  .admin-dashboard-section & {
+    margin: 0;
+    padding: 0.4rem 0.9rem;
+    font-size: 0.8125rem;
+    background-color: var(--bs-tertiary-bg);
+    border-top: var(--bs-border-width) solid var(--bs-border-color);
+    border-bottom: var(--bs-border-width) solid var(--bs-border-color);
+
+    a {
+      color: var(--bs-secondary-color);
+    }
+  }
+
+  // Right below the title of the card, which already draws that line.
+  .admin-dashboard-section-title + .admin-dashboard-subsection & {
+    border-top: 0;
+  }
+}
+
 // Login page (pagetop-user `LoginForm`): the form inside a centered card, as in Bootstrap's sign-in
 // example. The submit button takes the full width of the card.
 .user-login-page {

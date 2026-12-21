@@ -15,9 +15,13 @@ use std::sync::OnceLock;
 
 /// Sección del panel de administración (agrupa páginas en la navegación y en el *dashboard*).
 ///
-/// Una sección no tiene permiso propio: se muestra a quien pueda acceder a alguna de sus páginas, y
-/// se oculta si no le queda ninguna. Una sección declarada con la misma clave que otra anterior la
-/// sustituye.
+/// Una sección no tiene permiso propio: se muestra a quien pueda acceder a alguna de sus páginas, o
+/// a las de sus subsecciones, y se oculta si no le queda ninguna. Una sección declarada con la
+/// misma clave que otra anterior la sustituye.
+///
+/// Una sección puede ser **subsección** de otra ([`with_parent()`](Self::with_parent)): no tiene
+/// tarjeta en el *dashboard* ni desplegable en la navegación, sino que aparece dentro de los de su
+/// sección, con su título y sus páginas, después de las propias de ésta. Sólo hay un nivel.
 ///
 /// ```rust
 /// # use pagetop::prelude::*;
@@ -37,6 +41,15 @@ pub struct AdminSection {
     weight: Weight,
     /// Devuelve el icono que acompaña al título en el inicio del panel (si lo tiene).
     icon: Option<Icon>,
+    #[getters(skip)]
+    parent: Option<String>,
+}
+
+impl AdminSection {
+    /// Devuelve la clave de la sección a la que pertenece, si es una subsección.
+    pub fn parent(&self) -> Option<&str> {
+        self.parent.as_deref()
+    }
 }
 
 #[builder_impl]
@@ -50,6 +63,7 @@ impl AdminSection {
             title,
             weight: 0,
             icon: None,
+            parent: None,
         }
     }
 
@@ -78,6 +92,25 @@ impl AdminSection {
     /// para que los títulos de las secciones ocupen menos.
     pub fn with_icon(mut self, icon: impl Into<Option<Icon>>) -> Self {
         self.icon = icon.into();
+        self
+    }
+
+    /// Hace de la sección una subsección de la sección con la clave indicada, entre cuyas
+    /// subsecciones se ordena por su peso.
+    ///
+    /// Su ruta, su página con sus páginas y los permisos no cambian; las migas de pan de sus
+    /// páginas pasan por las dos secciones. Si esa sección no existe, PageTop la crea vacía, con
+    /// la clave como título y el menor peso de sus subsecciones, y lo avisa al arrancar; si es a
+    /// su vez una subsección, ésta se queda como una sección más, también con un aviso. Una
+    /// aplicación que la quiera en otro sitio la vuelve a declarar con la misma clave.
+    ///
+    /// ```rust
+    /// # use pagetop::prelude::*;
+    /// let places = AdminSection::new("places", Lc::n("Places")).with_parent("config");
+    /// assert_eq!(places.parent(), Some("config"));
+    /// ```
+    pub fn with_parent(mut self, key: impl Into<String>) -> Self {
+        self.parent = Some(key.into());
         self
     }
 }
@@ -221,9 +254,17 @@ impl AdminRegistry {
         REGISTRY.get().unwrap_or(&EMPTY_REGISTRY)
     }
 
-    /// Devuelve las secciones ordenadas por peso.
+    /// Devuelve las secciones ordenadas por peso, también las subsecciones (las que tienen
+    /// [`parent()`](AdminSection::parent)).
     pub fn sections(&self) -> &[AdminSection] {
         &self.sections
+    }
+
+    /// Devuelve las subsecciones de la sección con la clave indicada, ordenadas por peso.
+    pub fn subsections<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a AdminSection> {
+        self.sections
+            .iter()
+            .filter(move |s| s.parent.as_deref() == Some(key))
     }
 
     /// Devuelve la sección con la clave indicada.
@@ -267,9 +308,11 @@ impl AdminRegistry {
     }
 
     // Construye el registro con lo declarado, en orden de declaración, y devuelve también los
-    // avisos de las páginas que no se registran tal cual. Una sección con la clave de otra anterior
-    // la sustituye, y una página con la ruta de otra anterior, también. Una página sin ruta se
-    // descarta: la raíz del panel es el *dashboard*, y montar ahí su ruta impediría arrancar.
+    // avisos de las secciones y las páginas que no se registran tal cual. Una sección con la clave
+    // de otra anterior la sustituye, y una página con la ruta de otra anterior, también. Una página
+    // sin ruta se descarta: la raíz del panel es el *dashboard*, y montar ahí su ruta impediría
+    // arrancar. Una subsección de una sección que no existe la crea vacía, para que se siga viendo
+    // donde se pensó; y una de otra subsección se queda como sección, porque sólo hay un nivel.
     fn new(sections: Vec<AdminSection>, pages: Vec<AdminPage>) -> (Self, Vec<String>) {
         let mut warnings = Vec::new();
 
@@ -277,6 +320,45 @@ impl AdminRegistry {
         for s in sections {
             by_key.insert(s.key.clone(), s);
         }
+        let parents: BTreeMap<String, bool> = by_key
+            .iter()
+            .map(|(key, s)| (key.clone(), s.parent.is_some()))
+            .collect();
+        let mut created = BTreeMap::new();
+        for s in by_key.values_mut() {
+            let Some(parent) = &s.parent else {
+                continue;
+            };
+            match parents.get(parent) {
+                Some(false) => {}
+                Some(true) => {
+                    warnings.push(format!(
+                        "Admin section \"{}\" belongs to \"{parent}\", which is a subsection too, \
+                         so it is shown as a section: there is only one level",
+                        s.key
+                    ));
+                    s.parent = None;
+                }
+                None => {
+                    // Donde habría ido la primera de sus subsecciones.
+                    let weight = s.weight;
+                    created
+                        .entry(parent.clone())
+                        .and_modify(|p: &mut AdminSection| p.weight = p.weight.min(weight))
+                        .or_insert_with(|| {
+                            warnings.push(format!(
+                                "Admin section \"{}\" belongs to the unknown section \"{parent}\", \
+                                 created empty with its key as title: declare it with \
+                                 DeclareAdminSections",
+                                s.key
+                            ));
+                            AdminSection::new(parent.clone(), Lc::n(parent.clone()))
+                                .with_weight(s.weight)
+                        });
+                }
+            }
+        }
+        by_key.extend(created);
         let mut sections: Vec<_> = by_key.into_values().collect();
         sections.sort_by_key(|s| s.weight);
 
@@ -511,6 +593,36 @@ mod tests {
         assert_eq!(warnings.len(), 2, "{warnings:?}");
         assert!(warnings[0].contains("\"settings\" and \"config\" share the path \"config\""));
         assert!(warnings[1].contains("\"tools/x\" belongs to the unknown section \"tools\""));
+    }
+
+    #[test]
+    fn subsections_of_missing_or_nested_sections_are_reported() {
+        let mut sections = default_sections();
+        sections.push(AdminSection::new("places", Lc::n("Places")).with_parent("config"));
+        sections.push(AdminSection::new("deep", Lc::n("Deep")).with_parent("places"));
+        sections.push(AdminSection::new("self", Lc::n("Self")).with_parent("self"));
+        for (key, weight) in [("stock", 45), ("items", 60)] {
+            sections.push(
+                AdminSection::new(key, Lc::n(key))
+                    .with_parent("shop")
+                    .with_weight(weight),
+            );
+        }
+        let (registry, warnings) = AdminRegistry::new(sections, vec![]);
+        assert_eq!(warnings.len(), 3, "{warnings:?}");
+        assert!(warnings[0].contains("\"deep\" belongs to \"places\", which is a subsection too"));
+        assert!(warnings[1].contains("\"items\" belongs to the unknown section \"shop\""));
+        assert!(warnings[2].contains("\"self\" belongs to \"self\""));
+
+        let parent = |key: &str| registry.section(key).unwrap().parent();
+        assert_eq!(parent("places"), Some("config"));
+        assert_eq!(parent("deep"), None);
+        assert_eq!(parent("self"), None);
+        // Created once, where the first of its subsections would have gone.
+        let shop = registry.section("shop").unwrap();
+        assert_eq!((shop.weight(), shop.parent()), (45, None));
+        let keys: Vec<_> = registry.subsections("shop").map(|s| s.key()).collect();
+        assert_eq!(keys, ["stock", "items"]);
     }
 
     #[test]

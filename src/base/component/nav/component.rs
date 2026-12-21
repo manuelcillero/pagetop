@@ -145,30 +145,48 @@ impl Nav {
     }
 
     // Añade el enlace al *dashboard* y un desplegable por sección con las páginas a las que puede
-    // acceder el usuario de la petición. Las secciones van sin su icono, para que la barra ocupe
-    // menos; el del *dashboard* coincide con el de la administración en el menú de cuenta.
+    // acceder el usuario de la petición y, después, las de cada subsección, tras un separador y su
+    // título como encabezado. Las secciones van sin su icono, para que la barra ocupe menos; el
+    // del *dashboard* coincide con el de la administración en el menú de cuenta.
     fn add_admin_items(&mut self, cx: &Context) {
         let registry = AdminRegistry::global();
+        let links = |section: &AdminSection| {
+            registry
+                .pages_for_section(section.key())
+                .iter()
+                .filter(|p| p.is_accessible(cx))
+                .map(|page| {
+                    dropdown::Item::link(page.title().clone(), admin_path(page.path()))
+                        .with_icon_start(page.icon().cloned())
+                })
+                .collect::<Vec<_>>()
+        };
 
         self.alter_item(
             nav::Item::link(Lc::l("admin_dashboard"), admin_path(""))
                 .with_icon_start(Icon::with(icon::Core::Gear)),
         );
         for section in registry.sections() {
-            let mut pages = registry
-                .pages_for_section(section.key())
-                .iter()
-                .filter(|p| p.is_accessible(cx))
-                .peekable();
-            if pages.peek().is_none() {
+            if section.parent().is_some() {
+                continue;
+            }
+            let mut items = links(section);
+            for subsection in registry.subsections(section.key()) {
+                let pages = links(subsection);
+                if pages.is_empty() {
+                    continue;
+                }
+                // `dropdown::Items` no pinta el separador si no hay nada antes.
+                items.push(dropdown::Item::divider());
+                items.push(dropdown::Item::header(subsection.title().clone()));
+                items.extend(pages);
+            }
+            if items.is_empty() {
                 continue;
             }
             let mut menu = Dropdown::new().with_title(section.title().clone());
-            for page in pages {
-                menu = menu.with_item(
-                    dropdown::Item::link(page.title().clone(), admin_path(page.path()))
-                        .with_icon_start(page.icon().cloned()),
-                );
+            for item in items {
+                menu = menu.with_item(item);
             }
             self.alter_item(nav::Item::dropdown(menu));
         }

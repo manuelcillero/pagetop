@@ -68,7 +68,8 @@ impl Component for AdminFrame {
     }
 }
 
-// Inicio del panel, sección y página de la ruta. La última miga es la página actual, sin enlace.
+// Inicio del panel, sección (con la suya antes, si es una subsección) y página de la ruta. La
+// última miga es la página actual, sin enlace.
 fn breadcrumbs(cx: &Context, path: &str) -> Breadcrumb {
     if path.is_empty() {
         return Breadcrumb::new().with_crumb(breadcrumb::Crumb::current(Lc::l("admin_dashboard")));
@@ -78,9 +79,19 @@ fn breadcrumbs(cx: &Context, path: &str) -> Breadcrumb {
         Lc::l("admin_dashboard"),
         admin_path(""),
     ));
+    let parent = |bc: Breadcrumb, section: &AdminSection| match section
+        .parent()
+        .and_then(|key| registry.section(key))
+    {
+        Some(parent) => bc.with_crumb(breadcrumb::Crumb::new(
+            parent.title().clone(),
+            admin_path(parent.path()),
+        )),
+        None => bc,
+    };
     if let Some(page) = registry.nearest_page(path) {
         if let Some(section) = registry.section(page.section()) {
-            bc = bc.with_crumb(breadcrumb::Crumb::new(
+            bc = parent(bc, section).with_crumb(breadcrumb::Crumb::new(
                 section.title().clone(),
                 admin_path(section.path()),
             ));
@@ -98,7 +109,7 @@ fn breadcrumbs(cx: &Context, path: &str) -> Breadcrumb {
         }
     } else if let Some(section) = registry.section_by_path(path) {
         // La ruta es la propia sección (su página de aterrizaje), no una página declarada en ella.
-        bc = bc.with_crumb(breadcrumb::Crumb::current(section.title().clone()));
+        bc = parent(bc, section).with_crumb(breadcrumb::Crumb::current(section.title().clone()));
     }
     bc
 }
