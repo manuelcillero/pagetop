@@ -45,6 +45,16 @@
     color: var(--val-color--text--muted);
     cursor: default;
 }
+// The option that adds a new one, last, apart from the others (with no line if it is alone).
+.autocomplete-option-create {
+    margin-top: 0.25rem;
+    font-weight: 600;
+    border-top: 1px solid color-mix(in srgb, var(--val-color--border) 15%, var(--val-color--bg));
+}
+.autocomplete-option-create:first-child {
+    margin-top: 0;
+    border-top: 0;
+}
 
 // "No matches" or "keep typing", below the options.
 .autocomplete-message {

@@ -267,6 +267,17 @@ fieldset fieldset {
   color: $dropdown-link-disabled-color;
   cursor: default;
 }
+// The option that adds a new one, last, apart from the others as after a divider of a dropdown
+// menu (with no line if it is alone).
+.autocomplete-option-create {
+  margin-top: $dropdown-divider-margin-y;
+  font-weight: $font-weight-semibold;
+  border-top: $border-width solid $dropdown-divider-bg;
+}
+.autocomplete-option-create:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
 
 // "No matches" or "keep typing", below the options, as the plain text of a dropdown menu.
 .autocomplete-message {

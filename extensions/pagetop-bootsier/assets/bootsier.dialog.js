@@ -21,6 +21,21 @@
             var autofocus = modal.querySelector('[autofocus]');
             if (autofocus) { autofocus.focus(); }
         });
+        // A native `<dialog>` (Basic) gives the focus back to the element that had it when it was
+        // opened, but Bootstrap only to the element that opened it, and only if it can be seen:
+        // a hidden button, as the one of the option that adds a new one in an `Autocomplete`,
+        // would leave the focus nowhere. Bootstrap's own runs afterwards, so a visible opener
+        // still gets it.
+        var opener = null;
+        modal.addEventListener('show.bs.modal', function () {
+            opener = document.activeElement;
+        });
+        modal.addEventListener('hidden.bs.modal', function () {
+            var focused = document.activeElement;
+            var lost = !focused || focused === document.body || modal.contains(focused);
+            if (opener && opener.isConnected && lost) { opener.focus(); }
+            opener = null;
+        });
     });
 
     // Closes the dialog the `dialog:close` event comes from, which any element inside it can

@@ -156,6 +156,8 @@ async fn tells_the_script_how_to_suggest_by_default() {
     assert!(html.contains(r#"data-match="prefix""#), "{html}");
     assert!(!html.contains("data-free-text"), "{html}");
     assert!(!html.contains("data-external-search"), "{html}");
+    assert!(!html.contains("data-open-on-focus"), "{html}");
+    assert!(!html.contains("data-auto-highlight"), "{html}");
     // Only a field that searches outside waits for an answer.
     assert!(!html.contains("data-search-timeout"), "{html}");
     assert!(!html.contains("data-unavailable"), "{html}");
@@ -179,10 +181,14 @@ async fn tells_the_script_the_chosen_behaviour() {
         .with_max_options(5)
         .with_match(form::select::Match::WordPrefix)
         .with_free_text(true)
-        .with_external_search(true);
+        .with_external_search(true)
+        .with_open_on_focus(true)
+        .with_auto_highlight(true);
     let html = render(field).await;
 
     assert!(html.contains(r#"data-min-chars="3""#), "{html}");
+    assert!(html.contains("data-open-on-focus"), "{html}");
+    assert!(html.contains("data-auto-highlight"), "{html}");
     assert!(html.contains(r#"data-max-options="5""#), "{html}");
     assert!(html.contains(r#"data-match="word-prefix""#), "{html}");
     assert!(html.contains("data-free-text"), "{html}");
@@ -251,8 +257,8 @@ async fn the_page_gets_the_script_of_the_field() {
 
 // **< Create button >******************************************************************************
 
-// The field presses the button itself when leaving it with a text that is not in the list, so the
-// button is not shown.
+// The last option of the list, with the text of the button, presses it, so the button is not
+// shown.
 #[pagetop::test]
 async fn the_create_button_is_there_but_hidden() {
     let field = cities().with_create(
@@ -295,10 +301,10 @@ async fn without_a_create_button_there_is_nothing_to_press() {
 
 // **< Disabled and read-only >*********************************************************************
 
-// Disabled, nothing is sent (the hidden field too) and nothing can be written: no list, no button
-// and no script.
+// Disabled, nothing is sent (the hidden field too) and nothing can be written: no list and no
+// button. The script is still loaded, for the enabled field that may replace it later.
 #[pagetop::test]
-async fn disabled_it_sends_nothing_and_needs_no_script() {
+async fn disabled_it_sends_nothing_but_loads_the_script() {
     let mut cx = Context::default();
     let mut field = cities()
         .with_value("1")
@@ -314,7 +320,7 @@ async fn disabled_it_sends_nothing_and_needs_no_script() {
     assert!(html.contains("disabled>"), "{html}");
     assert!(!html.contains("autocomplete-popup"), "{html}");
     assert!(!html.contains("New city"), "{html}");
-    assert!(!assets.contains("autocomplete.min.js"), "{assets}");
+    assert!(assets.contains("autocomplete.min.js"), "{assets}");
 }
 
 // Its text cannot change, so the hidden field is sent without the script.

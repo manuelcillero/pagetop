@@ -2,9 +2,9 @@
 // que empiezan por lo escrito (o que lo tienen donde diga el campo), para elegirlas como en un
 // desplegable, y guarda el valor de la elegida en su campo oculto. Al salir del campo sin elegir,
 // toma la opción cuyo texto se ha escrito; si no, según el campo, admite el texto libre, toma la
-// única que queda en la lista, pulsa el botón del alta si no queda ninguna, o vuelve a lo que
-// tenía. Mientras espera la respuesta de una búsqueda para resolverlo, detiene el envío del
-// formulario, y lo repite después.
+// única que queda en la lista o vuelve a lo que tenía. Con alta, la lista termina con una opción
+// más, que pulsa su botón. Mientras espera la respuesta de una búsqueda para resolverlo, detiene
+// el envío del formulario, y lo repite después.
 //
 // Sin dependencias. Las opciones de un campo que las busca fuera las pone quien atienda su evento
 // `autocomplete:search` (HTMX con `pagetop-htmx`, u otro), sustituyendo su `<datalist>`; y el valor
@@ -80,6 +80,14 @@
         var external = field.hasAttribute("data-external-search");
         // Cuánto se espera la respuesta de una búsqueda fuera, en milisegundos.
         var timeout = parseInt(field.getAttribute("data-search-timeout"), 10) || 5000;
+        var openOnFocus = field.hasAttribute("data-open-on-focus");
+        var autoHighlight = field.hasAttribute("data-auto-highlight");
+        // La opción del alta, al final de la lista, con el texto de su botón. Sin texto no hay
+        // nada que mostrar.
+        var createLabel = create
+            ? (create.getAttribute("aria-label") || create.textContent).replace(/\s+/g, " ").trim()
+            : "";
+        var CREATE = createLabel ? { value: "", label: createLabel, disabled: false } : null;
 
         // Opciones de la lista (`{ value, label, disabled, folded }`) y las que se muestran.
         var options = [];
@@ -88,8 +96,7 @@
         // Texto de la opción elegida, o `null` sin ninguna.
         var chosen = hidden.value ? input.value : null;
         // Lo último resuelto al salir del campo: texto, valor y mensaje de validez. Si se vuelve a
-        // ese texto, se recupera sin resolverlo otra vez (ni volver a pulsar el botón del alta si
-        // se canceló).
+        // ese texto, se recupera sin resolverlo otra vez (también lo escrito al abrir el alta).
         var settled = { text: input.value, value: hidden.value, error: "" };
         // Lo último resuelto que valía (la opción elegida, o el campo vacío), al que vuelve el
         // campo si al salir de él hay que elegir.
@@ -114,6 +121,8 @@
         var suggesting = false;
         // Anuncio pendiente, que cancela el siguiente.
         var announcing = null;
+        // Si el campo ha perdido el foco al cambiar de ventana, que se lo devuelve al volver.
+        var away = false;
 
         // Un campo sin nombre ni identificador no trae el de su lista, que necesitan sus opciones.
         if (!list.id) {
@@ -209,10 +218,18 @@
         function show(found) {
             list.textContent = "";
             shown = found.slice(0, maxOptions);
+            var note = shown.length === 0
+                ? field.getAttribute("data-no-match")
+                : found.length > shown.length ? field.getAttribute("data-more") : "";
+            if (CREATE) {
+                shown.push(CREATE);
+            }
             shown.forEach(function (option, index) {
                 var item = document.createElement("li");
                 item.id = list.id + "-" + index;
-                item.className = "autocomplete-option";
+                item.className = option === CREATE
+                    ? "autocomplete-option autocomplete-option-create"
+                    : "autocomplete-option";
                 item.setAttribute("role", "option");
                 item.setAttribute("aria-selected", "false");
                 if (option.disabled) {
@@ -221,9 +238,6 @@
                 item.textContent = option.label;
                 list.appendChild(item);
             });
-            var note = shown.length === 0
-                ? field.getAttribute("data-no-match")
-                : found.length > shown.length ? field.getAttribute("data-more") : "";
             note = note || "";
             message.textContent = note;
             message.hidden = !note;
@@ -232,6 +246,9 @@
             input.removeAttribute("aria-activedescendant");
             popup.hidden = false;
             input.setAttribute("aria-expanded", "true");
+            if (autoHighlight) {
+                move(1);
+            }
             announce(note);
         }
 
@@ -293,10 +310,26 @@
         }
 
         function choose(option) {
+            if (option === CREATE) {
+                startCreate();
+                return;
+            }
             close();
             input.value = option.label;
             setValue(option.value, option.label);
             remember("");
+        }
+
+        // El alta: hasta que ponga en el campo la opción nueva, la opción elegida se queda, por si
+        // se cancela; sin ninguna, lo escrito se queda sin valor y no vale (el campo sólo lleva el
+        // aviso si no admite texto libre). El foco sigue en el campo, para que vuelva a él al
+        // cerrarse el diálogo.
+        function startCreate() {
+            close();
+            if (chosen === null) {
+                remember(input.value.trim() === "" ? "" : field.getAttribute("data-invalid") || "");
+            }
+            create.click();
         }
 
         function search(text) {
@@ -349,7 +382,7 @@
 
         // Resuelve el texto escrito al salir del campo (`leaving`) o con Intro: elige la opción con
         // ese texto o, si no hay ninguna, decide según el campo. Devuelve `true` si el formulario
-        // no se debe enviar (se pulsa el botón del alta o, con Intro, hay que elegir).
+        // no se debe enviar (con Intro, hay que elegir).
         function settle(leaving) {
             var text = input.value;
             if (text.trim() === "") {
@@ -372,8 +405,7 @@
             if (exact.length > 1) {
                 return undecided(leaving);
             }
-            // El texto de una opción deshabilitada, o sólo signos: no se elige nada ni se da de
-            // alta otra igual.
+            // El texto de una opción deshabilitada, o sólo signos: no se elige nada.
             if (same.length > 0 || folded === "") {
                 return freeText ? keep() : undecided(leaving);
             }
@@ -385,14 +417,6 @@
             if (left.length === 1 && !freeText) {
                 choose(left[0]);
                 return;
-            }
-            // Sin ninguna, el alta: hasta que ponga en el campo la opción nueva, lo escrito no vale
-            // (el campo sólo lleva el aviso si no admite texto libre).
-            if (left.length === 0 && create) {
-                setValue("", null);
-                remember(field.getAttribute("data-invalid") || "");
-                create.click();
-                return true;
             }
             return freeText ? keep() : undecided(leaving);
         }
@@ -421,9 +445,9 @@
             holding = false;
         }
 
-        // Repite el envío detenido mientras se resolvía el texto, salvo con `stop` (se ha abierto
-        // el alta o, con Intro, hay que elegir): con un clic en su botón, para que lo vea también
-        // quien envía desde él (HTMX).
+        // Repite el envío detenido mientras se resolvía el texto, salvo con `stop` (con Intro, hay
+        // que elegir): con un clic en su botón, para que lo vea también quien envía desde él
+        // (HTMX).
         function release(stop) {
             var send = holding && !stop && input.form;
             var button = submitter;
@@ -440,7 +464,7 @@
         }
 
         // Sin respuesta a tiempo no se sabe qué opciones hay: el texto no vale (salvo como texto
-        // libre), no se da de alta nada y, la próxima vez, se vuelve a buscar.
+        // libre) y, la próxima vez, se vuelve a buscar.
         function expire() {
             expiry = null;
             pending = false;
@@ -469,9 +493,9 @@
             suggest(input.value);
         });
 
-        // Intro elige la opción resaltada. Sin ninguna, resuelve el texto antes de que el navegador
-        // envíe el formulario: sin la respuesta de una búsqueda, la espera (y el envío se detiene
-        // hasta entonces); con el alta en marcha, no se envía.
+        // Intro elige la opción resaltada (la del alta, la abre). Sin ninguna, resuelve el texto
+        // antes de que el navegador envíe el formulario: sin la respuesta de una búsqueda, la
+        // espera (y el envío se detiene hasta entonces); si hay que elegir, no se envía.
         function enter(event) {
             if (isOpen() && active >= 0) {
                 event.preventDefault();
@@ -532,16 +556,26 @@
 
         // Volver al campo tras salir de él cancela el envío detenido: no se repite aunque se vuelva
         // a salir antes de la respuesta. Al volver de otra ventana tras un Intro, sigue esperando.
+        // Con `data-open-on-focus`, entrar en el campo sin una opción elegida despliega las
+        // opciones de lo escrito, salvo al volver de otra ventana.
         input.addEventListener("focus", function () {
             if (settleOnAnswer === "blur") {
                 holding = false;
                 submitter = null;
+            }
+            if (away) {
+                away = false;
+                return;
+            }
+            if (openOnFocus && !hidden.value && !isOpen()) {
+                suggest(input.value);
             }
         });
 
         input.addEventListener("blur", function () {
             // Al cambiar de ventana, el campo conserva el foco: no se ha salido de él.
             if (document.activeElement === input) {
+                away = true;
                 return;
             }
             close();

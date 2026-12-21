@@ -57,9 +57,10 @@
 //!
 //! # Alta en un diálogo
 //!
-//! Al salir del campo con una ciudad que no está, el campo pulsa el botón de
-//! [`with_create()`](form::select::Autocomplete::with_create). Aquí, el botón abre un diálogo y
-//! carga en él el formulario del alta, con el texto escrito (`city_text`) para rellenarlo:
+//! La última opción de la lista, con el texto del botón de
+//! [`with_create()`](form::select::Autocomplete::with_create), lo pulsa al elegirla. Aquí, el botón
+//! abre un diálogo y carga en él el formulario del alta, con el texto escrito (`city_text`) para
+//! rellenarlo:
 //!
 //! ```rust,no_run
 //! use pagetop::prelude::*;

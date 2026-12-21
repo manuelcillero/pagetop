@@ -27,6 +27,12 @@ const TEXT_SUFFIX: &str = "_text";
 /// defecto) y [`with_max_options()`](Self::with_max_options), cuántas se muestran como mucho (10
 /// por defecto); si hay más, la lista lo dice y pide seguir escribiendo (`autocomplete_more`).
 ///
+/// Con pocas opciones conocidas de antemano, el campo puede comportarse como un desplegable que
+/// se elige sólo con el teclado: con [`with_min_chars(0)`](Self::with_min_chars),
+/// [`with_open_on_focus()`](Self::with_open_on_focus) y
+/// [`with_auto_highlight()`](Self::with_auto_highlight), al entrar en el campo vacío se despliegan
+/// todas con la primera resaltada, y basta `Intro` para elegirla (o las flechas para elegir otra).
+///
 /// # Cómo se compara
 ///
 /// Sin distinguir mayúsculas, tildes ni otras marcas, en cualquier alfabeto; algunas letras que no
@@ -67,31 +73,34 @@ const TEXT_SUFFIX: &str = "_text";
 /// la lista con lo escrito. Con las opciones «Alcalá de Henares», «Alcobendas» y «Alcorcón», y
 /// «Alcorcón» elegida antes de escribir:
 ///
-/// | Lo escrito   | Por defecto         | Con `with_free_text()`  | Con `with_create()`     |
-/// |--------------|---------------------|-------------------------|-------------------------|
-/// | `alcobendas` | elige «Alcobendas»  | elige «Alcobendas»      | elige «Alcobendas»      |
-/// | `alcob`      | elige «Alcobendas»  | `alcob`, sin valor      | elige «Alcobendas»      |
-/// | `alc`        | vuelve a «Alcorcón» | `alc`, sin valor        | vuelve a «Alcorcón»     |
-/// | `Villanueva` | vuelve a «Alcorcón» | `Villanueva`, sin valor | pulsa el botón del alta |
+/// | Lo escrito   | Por defecto         | Con `with_free_text()`  |
+/// |--------------|---------------------|-------------------------|
+/// | `alcobendas` | elige «Alcobendas»  | elige «Alcobendas»      |
+/// | `alcob`      | elige «Alcobendas»  | `alcob`, sin valor      |
+/// | `alc`        | vuelve a «Alcorcón» | `alc`, sin valor        |
+/// | `Villanueva` | vuelve a «Alcorcón» | `Villanueva`, sin valor |
 ///
 /// - **Por defecto**, si sólo queda una opción en la lista, se elige ésa: lo escrito sólo puede ser
 ///   ella. Si quedan varias o ninguna, el campo vuelve a lo que tenía antes de escribir (o se queda
 ///   vacío, si no tenía nada) y lo escrito se descarta.
 /// - **Con [`with_free_text()`](Self::with_free_text)**, lo escrito vale tal cual: se envía el
 ///   texto sin valor, para que quien recibe el formulario lo dé de alta.
-/// - **Con [`with_create()`](Self::with_create)**, si no queda ninguna opción en la lista, el campo
-///   pulsa el botón indicado, normalmente para abrir un [`Dialog`] con el formulario de alta, que
-///   al guardarse pone en el campo el valor nuevo (ver [Desde JavaScript](#desde-javascript)). Se
-///   puede combinar con la anterior.
 ///
 /// Si lo escrito es el texto de varias opciones, el campo vuelve a lo que tenía, también con texto
-/// libre: hay que elegir una de ellas. Si es el de una deshabilitada, no se elige ni se da de alta
-/// otra igual: vale como texto libre o, si no, el campo vuelve a lo que tenía. Igual con sólo
-/// signos (`--`), que no se buscan.
+/// libre: hay que elegir una de ellas. Si es el de una deshabilitada, no se elige: vale como texto
+/// libre o, si no, el campo vuelve a lo que tenía. Igual con sólo signos (`--`), que no se buscan.
 ///
 /// `Intro` sin una opción resaltada resuelve lo escrito igual, antes de enviar el formulario, salvo
 /// cuando el campo volvería a lo que tenía: entonces despliega las opciones que quedan y no envía
 /// el formulario, para que se elija una.
+///
+/// # Alta de una opción
+///
+/// Con [`with_create()`](Self::with_create), la lista termina siempre con una opción más, la del
+/// alta, con el texto del botón indicado («Nueva ciudad»), también cuando lo escrito no encuentra
+/// ninguna. Elegirla pulsa el botón, que normalmente abre un [`Dialog`] con el formulario de alta;
+/// al guardarse, pone en el campo el valor nuevo (ver [Desde JavaScript](#desde-javascript)). Al
+/// salir del campo no se pulsa nunca: lo escrito se resuelve como en la tabla anterior.
 ///
 /// # Sin JavaScript
 ///
@@ -113,8 +122,10 @@ const TEXT_SUFFIX: &str = "_text";
 ///   con el `id` del campo de texto en `detail.input` (ver [`input_id()`](Self::input_id)), como
 ///   hace la respuesta de un alta en un diálogo.
 ///
-/// El script del campo sólo se carga en las páginas que tienen alguno: si llega en un fragmento a
-/// una página que no lo tenía, se queda sin él.
+/// El script del campo se carga siempre, también con el campo desactivado o de sólo lectura, para
+/// que funcione el campo habilitado que lo sustituya después en un fragmento (al completar otro
+/// campo, por ejemplo). Un campo que llega en un fragmento a una página que no tenía ninguno se
+/// queda sin él.
 ///
 /// # Ejemplo
 ///
@@ -188,12 +199,16 @@ pub struct Autocomplete {
     #[default(10)]
     #[getters(copy)]
     max_options: u16,
+    /// Devuelve si las opciones se despliegan al entrar en el campo.
+    open_on_focus: bool,
+    /// Devuelve si se resalta la primera opción al desplegarse.
+    auto_highlight: bool,
     /// Devuelve dónde se busca lo escrito en el texto de las opciones.
     #[getters(copy)]
     matching: form::select::Match,
     /// Devuelve si se admite un texto que no es el de ninguna opción.
     free_text: bool,
-    /// Devuelve el botón que pulsa el campo para dar de alta lo escrito.
+    /// Devuelve el botón del alta, que pulsa la última opción de la lista.
     create: Embed<Button>,
     /// Devuelve si las opciones se buscan fuera del campo.
     external_search: bool,
@@ -251,7 +266,8 @@ impl Component for Autocomplete {
         // Un valor sin texto no se envía: el campo se vería vacío y guardaría la opción anterior.
         let value = value.filter(|_| text.is_some());
 
-        // Sin poder escribir en el campo no hace falta el script, que tampoco pulsaría el botón.
+        // Sin poder escribir en el campo no hace falta la opción del alta. El script se carga
+        // igual, para el campo habilitado que pueda sustituir a éste más tarde.
         let interactive = !*self.disabled() && !*self.readonly();
         let external = *self.external_search();
         let create = if interactive {
@@ -259,17 +275,17 @@ impl Component for Autocomplete {
         } else {
             html! {}
         };
-        if interactive {
-            cx.alter_assets(
-                JavaScript::defer("/pagetop/js/autocomplete.min.js").with_version(PAGETOP_VERSION),
-            );
-        }
+        cx.alter_assets(
+            JavaScript::defer("/pagetop/js/autocomplete.min.js").with_version(PAGETOP_VERSION),
+        );
 
         Ok(html! {
             div
                 (self.props().unpack(cx))
                 data-min-chars=(self.min_chars())
                 data-max-options=(self.max_options())
+                data-open-on-focus[*self.open_on_focus()]
+                data-auto-highlight[*self.auto_highlight()]
                 data-match=(self.matching())
                 data-free-text[*self.free_text()]
                 data-external-search[external]
@@ -479,8 +495,8 @@ impl Autocomplete {
 
     /// Establece desde cuántos caracteres se despliegan las opciones (1 por defecto).
     ///
-    /// Con 0, se despliegan también con el campo vacío, al pulsar la flecha abajo o al borrar lo
-    /// escrito.
+    /// Con 0, se despliegan también con el campo vacío, al pulsar la flecha abajo, al borrar lo
+    /// escrito o, con [`with_open_on_focus()`](Self::with_open_on_focus), al entrar en el campo.
     pub fn with_min_chars(mut self, min_chars: u16) -> Self {
         self.min_chars = min_chars;
         self
@@ -489,6 +505,28 @@ impl Autocomplete {
     /// Establece cuántas opciones se muestran como mucho (10 por defecto; al menos 1).
     pub fn with_max_options(mut self, max_options: u16) -> Self {
         self.max_options = max_options.max(1);
+        self
+    }
+
+    /// Establece si las opciones se despliegan al entrar en el campo.
+    ///
+    /// Sólo si el campo no tiene una opción elegida, y con lo escrito, si llega a
+    /// [`with_min_chars()`](Self::with_min_chars): con el campo vacío, sólo con 0. No al volver de
+    /// otra ventana.
+    pub fn with_open_on_focus(mut self, open_on_focus: bool) -> Self {
+        self.open_on_focus = open_on_focus;
+        self
+    }
+
+    /// Establece si se resalta la primera opción al desplegarse, para elegirla con `Intro`.
+    ///
+    /// Se resalta la primera que se puede elegir, también la del alta (ver
+    /// [`with_create()`](Self::with_create)) si es la única. Con
+    /// [`with_free_text()`](Self::with_free_text), `Intro` elige entonces la opción resaltada en
+    /// lugar de dejar lo escrito, que sólo vale como texto libre al salir del campo o si no queda
+    /// ninguna opción (tampoco la del alta).
+    pub fn with_auto_highlight(mut self, auto_highlight: bool) -> Self {
+        self.auto_highlight = auto_highlight;
         self
     }
 
@@ -511,19 +549,21 @@ impl Autocomplete {
         self
     }
 
-    /// Establece el botón que pulsa el campo para dar de alta lo escrito.
+    /// Establece el botón del alta, que pulsa la última opción de la lista.
     ///
-    /// Lo pulsa al salir del campo (o con `Intro`) si no queda en la lista ninguna opción con lo
-    /// escrito. Normalmente abre un [`Dialog`] con el formulario de alta (con el vocabulario
+    /// La lista termina siempre con una opción más con el texto del botón (ver
+    /// [Alta de una opción](#alta-de-una-opción)), y elegirla, con `Intro` o con el ratón, pulsa el
+    /// botón. Normalmente abre un [`Dialog`] con el formulario de alta (con el vocabulario
     /// `data-dialog-*`), que puede cargar con el texto escrito, el valor del campo con el `id` de
     /// [`input_id()`](Self::input_id). El botón no se ve, y si no se pinta (p. ej. por el acceso de
-    /// su ruta), no se pulsa nada. Debe ser uno que no envíe el formulario, como
+    /// su ruta), la lista no tiene esa opción. Debe ser uno que no envíe el formulario, como
     /// [`Button::plain()`].
     ///
     /// Al guardar el alta, el evento `autocomplete:select` pone en el campo el valor nuevo (ver
-    /// [Desde JavaScript](#desde-javascript)). Hasta entonces, lo escrito se queda y, sin
+    /// [Desde JavaScript](#desde-javascript)). Hasta entonces, la opción elegida se queda, por si
+    /// se cancela; sin ninguna, lo escrito se queda y, sin
     /// [`with_free_text()`](Self::with_free_text), el campo no es válido (`autocomplete_invalid`):
-    /// el formulario no se envía.
+    /// el formulario no se envía. El diálogo devuelve el foco al campo al cerrarse.
     pub fn with_create(mut self, button: impl Into<Option<Button>>) -> Self {
         self.create.alter_component(button);
         self
@@ -543,8 +583,8 @@ impl Autocomplete {
     /// Lanza el evento al dejar de escribir con al menos [`with_min_chars()`](Self::with_min_chars)
     /// caracteres, y también al salir del campo con un texto que no se ha buscado, para comprobar
     /// si es el de alguna opción. Mientras espera esa respuesta, el formulario no se envía: se
-    /// envía al resolver el texto, con el mismo botón, salvo si se abre el alta, si tras `Intro`
-    /// hay que elegir o si se vuelve al campo (ver
+    /// envía al resolver el texto, con el mismo botón, salvo si tras `Intro` hay que elegir o si se
+    /// vuelve al campo (ver
     /// [`with_search_timeout()`](Self::with_search_timeout)).
     pub fn with_external_search(mut self, external_search: bool) -> Self {
         self.external_search = external_search;
@@ -555,10 +595,9 @@ impl Autocomplete {
     ///
     /// Al menos 1 s. Si la respuesta no llega a tiempo (la ruta falla, o la red), el campo deja de
     /// esperar: no es válido (`autocomplete_unavailable`), salvo con
-    /// [`with_free_text()`](Self::with_free_text), y no pulsa el botón del alta, porque la opción
-    /// podría existir. Se busca otra vez al volver a salir del campo o con `Intro` en él (al enviar
-    /// el formulario, el navegador muestra el mensaje y lleva al campo). Sólo con
-    /// [`with_external_search()`](Self::with_external_search).
+    /// [`with_free_text()`](Self::with_free_text). Se busca otra vez al volver a salir del campo o
+    /// con `Intro` en él (al enviar el formulario, el navegador muestra el mensaje y lleva al
+    /// campo). Sólo con [`with_external_search()`](Self::with_external_search).
     pub fn with_search_timeout(mut self, timeout: Duration) -> Self {
         // Por encima de `i32::MAX` milisegundos (casi 25 días), `setTimeout()` vence al momento.
         self.search_timeout = timeout.clamp(
