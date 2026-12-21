@@ -22,6 +22,8 @@ use crate::prelude::*;
 pub enum Core {
     /// Gráfico de barras, para informes.
     BarChart,
+    /// Edificios, para municipios o poblaciones.
+    Buildings,
     /// Marca de verificación.
     Check,
     /// Flecha angular hacia abajo.
@@ -44,6 +46,8 @@ pub enum Core {
     Key,
     /// Capas apiladas, para la estructura.
     Layers,
+    /// Buzón, para el correo postal o los códigos postales.
+    Mailbox,
     /// Signo menos, para quitar.
     Minus,
     /// Grupo de personas.
@@ -80,6 +84,10 @@ impl Core {
     pub(super) const fn svg(&self) -> &'static str {
         match self {
             Self::BarChart => stroked!(r#"<path d="M2 14h12M4 14V9M8 14V3.5M12 14V6.5"/>"#),
+            Self::Buildings => stroked!(
+                r#"<path d="M1.5 14h13M2.5 14V9.5L6 8M6 14V5l7.5-3V14"/>"#,
+                r#"<path d="M8.5 7h.01M11 7h.01M8.5 9.5h.01M11 9.5h.01M8.5 12h.01M11 12h.01"/>"#,
+            ),
             Self::Check => stroked!(r#"<path d="M3 8.5l3 3 7-7"/>"#),
             Self::ChevronDown => stroked!(r#"<path d="M3 5.5l5 5 5-5"/>"#),
             Self::ChevronLeft => stroked!(r#"<path d="M10.5 3l-5 5 5 5"/>"#),
@@ -107,6 +115,10 @@ impl Core {
             Self::Layers => stroked!(
                 r#"<path d="M8 2l6 3.25-6 3.25-6-3.25zM2 8.25l6 3.25 6-3.25"#,
                 r#"M2 11.25l6 3.25 6-3.25"/>"#,
+            ),
+            Self::Mailbox => stroked!(
+                r#"<path d="M4.5 3.5h7a3 3 0 0 1 3 3V13H1.5V6.5a3 3 0 0 1 3-3z"/>"#,
+                r#"<path d="M7.5 13V6.5a3 3 0 0 0-3-3M10 8h2.5"/>"#,
             ),
             Self::Minus => stroked!(r#"<path d="M3 8h10"/>"#),
             Self::People => stroked!(

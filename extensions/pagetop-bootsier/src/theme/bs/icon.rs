@@ -46,6 +46,7 @@ pub(crate) fn setup(icon: &mut Icon) {
 const fn bi_classes(icon: Core) -> &'static str {
     match icon {
         Core::BarChart       => "bi bi-bar-chart",
+        Core::Buildings      => "bi bi-buildings",
         Core::Check          => "bi bi-check-lg",
         Core::ChevronDown    => "bi bi-chevron-down",
         Core::ChevronLeft    => "bi bi-chevron-left",
@@ -57,6 +58,7 @@ const fn bi_classes(icon: Core) -> &'static str {
         Core::Home           => "bi bi-house",
         Core::Key            => "bi bi-key",
         Core::Layers         => "bi bi-layers",
+        Core::Mailbox        => "bi bi-mailbox",
         Core::Minus          => "bi bi-dash-lg",
         Core::People         => "bi bi-people",
         Core::Person         => "bi bi-person",
