@@ -164,6 +164,8 @@ pub struct Field {
     label: Lc,
     /// Devuelve el texto de ayuda del campo.
     help: Lc,
+    /// Devuelve el aviso del campo.
+    warning: Lc,
     /// Devuelve la longitud mínima permitida en caracteres.
     #[getters(copy)]
     minlength: Option<u16>,
@@ -215,14 +217,25 @@ impl Component for Field {
             "form-field form-field-",
             self.kind().to_string()
         )));
+        if !self.warning().is_none() {
+            self.alter_prop(PropsOp::add_classes("form-field-warning"));
+        }
     }
 
     async fn prepare(&self, cx: &mut Context) -> Result<Markup, ComponentError> {
         let container_id = self.id();
         let input_id = container_id.as_deref().map(|id| util::join!(id, "-input"));
         let help = form::parts::Help::new(self.help(), input_id.as_deref());
+        let warning = form::parts::Warning::new(self.warning(), input_id.as_deref());
         let label = form::parts::Label::new(self.label(), input_id.as_deref())
             .with_required(*self.required());
+        // El texto de ayuda y el aviso describen el campo, en ese orden.
+        let described_by = util::join_pair!(
+            help.id().unwrap_or_default(),
+            " ",
+            warning.id().unwrap_or_default()
+        );
+        let notice = warning.render(cx).await;
         let input_class = if *self.plaintext() {
             "form-control-plaintext"
         } else {
@@ -242,7 +255,7 @@ impl Component for Field {
                 input
                     type=(self.kind())
                     id=[input_id.as_deref()]
-                    aria-describedby=[help.id()]
+                    aria-describedby=[util::non_blank(&described_by)]
                     class=(input_class)
                     name=[self.name().as_deref()]
                     value=[self.value().as_deref()]
@@ -260,6 +273,7 @@ impl Component for Field {
                     required[*self.required()]
                     disabled[*self.disabled()];
                 (help.render(cx))
+                (notice)
             }
         })
     }
@@ -421,6 +435,17 @@ impl Field {
     /// Establece el texto de ayuda del campo (usa [`Lc::none()`] para quitarlo).
     pub fn with_help(mut self, help: Lc) -> Self {
         self.help = help;
+        self
+    }
+
+    /// Establece el aviso del campo (usa [`Lc::none()`] para quitarlo).
+    ///
+    /// Dice algo que conviene saber del valor con el que se muestra el campo sin impedir enviarlo,
+    /// como que una fecha ya ha pasado. Se muestra debajo del campo, tras el texto de ayuda, con un
+    /// icono, y el tema destaca también el campo ([`form::parts::Warning`]). No desaparece si se
+    /// cambia el valor antes de enviar el formulario.
+    pub fn with_warning(mut self, warning: Lc) -> Self {
+        self.warning = warning;
         self
     }
 

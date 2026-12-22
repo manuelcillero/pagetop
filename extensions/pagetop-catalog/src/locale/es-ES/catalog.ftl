@@ -27,6 +27,8 @@ value-yes = Sí
 value-no = No
 # Un registro desactivado, que sólo se ofrece porque ya lo usa el registro que se edita.
 option-inactive = { $name } (inactivo)
+# Bajo el campo, con ese registro elegido.
+warning-reference-inactive = «{ $name }» está inactivo. Puede guardar el registro con él; si lo cambia, elija uno activo.
 
 # **< Listado >*************************************************************************************
 filter-search = Buscar

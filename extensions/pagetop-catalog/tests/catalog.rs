@@ -1434,6 +1434,52 @@ async fn an_inactive_reference_is_kept_but_not_offered(client: &Client) {
         .await;
     assert_eq!(edit.body.matches(&option).count(), 1, "{}", edit.body);
     assert!(edit.body.contains("Warm (inactive)"), "{}", edit.body);
+    // With a warning below that field, which can be saved as it is.
+    assert_eq!(
+        edit.body.matches("form-field-warning").count(),
+        1,
+        "{}",
+        edit.body
+    );
+    assert!(
+        edit.body.contains(
+            "&quot;WARM - Warm&quot; is inactive. You can save the record with it; if you change \
+             it, choose an active one."
+        ),
+        "{}",
+        edit.body
+    );
+    // Only where that is true. Not for who can only view the record.
+    let colors = pagetop_catalog::catalog("colors").unwrap();
+    let view = client.get(&colors.record_path(red), "viewer").await;
+    assert!(view.body.contains("Warm (inactive)"), "{}", view.body);
+    assert!(!view.body.contains("form-field-warning"), "{}", view.body);
+    // Nor in a field that did not have it: taking it there is refused, and the form comes back
+    // with the warning only in the field that already had it.
+    let warm_id = warm.to_string();
+    let edit_uri = format!("/admin/tests/colors/{red}/edit");
+    let reply = post_painted(client, &edit_uri, &[("spare_id", &warm_id)]).await;
+    let refused = "Spare family has a value that is not allowed.";
+    assert!(reply.body.contains(refused), "{}", reply.body);
+    assert_eq!(reply.body.matches(&option).count(), 2, "{}", reply.body);
+    assert_eq!(
+        reply.body.matches("form-field-warning").count(),
+        1,
+        "{}",
+        reply.body
+    );
+    // Nor in a new record, which cannot be saved with it.
+    let reply = client
+        .post(
+            "/admin/tests/colors/new",
+            &[("code", "X6"), ("name", "Dusk"), ("family_id", &warm_id)],
+            "manager",
+        )
+        .await;
+    let refused = "Family has a value that is not allowed.";
+    assert!(reply.body.contains(refused), "{}", reply.body);
+    assert_eq!(reply.body.matches(&option).count(), 1, "{}", reply.body);
+    assert!(!reply.body.contains("form-field-warning"), "{}", reply.body);
 
     // But a color cannot be reactivated with an inactive family, from its page or from a CSV,
     // until the family is reactivated.

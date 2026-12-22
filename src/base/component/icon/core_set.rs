@@ -38,6 +38,8 @@ pub enum Core {
     Close,
     /// Sobre, para el correo electrónico.
     Envelope,
+    /// Triángulo con un signo de exclamación, para los avisos.
+    ExclamationTriangle,
     /// Engranaje, para la administración.
     Gear,
     /// Casa, para la página de inicio.
@@ -97,6 +99,10 @@ impl Core {
             Self::Envelope => stroked!(
                 r#"<rect x="1.75" y="3.25" width="12.5" height="9.5" rx="1.25"/>"#,
                 r#"<path d="M2.25 4.25L8 8.75l5.75-4.5"/>"#,
+            ),
+            Self::ExclamationTriangle => stroked!(
+                r#"<path d="M8 2l6.5 11.5h-13z"/>"#,
+                r#"<path d="M8 6.5v3M8 11.5v.01"/>"#,
             ),
             Self::Gear => stroked!(
                 r#"<path d="M12.9 6.9 14.7 7.1 14.7 8.9 12.9 9.1 12.2 10.7 13.4 12.1 12.1 13.4 "#,

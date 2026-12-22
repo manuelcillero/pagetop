@@ -52,10 +52,18 @@ pub(crate) fn setup(field: &mut Field) {
 
 // **< Field RENDER >*******************************************************************************
 
-pub(crate) fn render(field: &Field, cx: &mut Context) -> Result<Markup, ComponentError> {
+pub(crate) async fn render(field: &Field, cx: &mut Context) -> Result<Markup, ComponentError> {
     let container_id = field.id();
     let input_id = container_id.as_deref().map(|id| util::join!(id, "-input"));
     let help = form::parts::Help::new(field.help(), input_id.as_deref());
+    let warning = form::parts::Warning::new(field.warning(), input_id.as_deref());
+    // El texto de ayuda y el aviso describen el campo, en ese orden.
+    let described_by = util::join_pair!(
+        help.id().unwrap_or_default(),
+        " ",
+        warning.id().unwrap_or_default()
+    );
+    let notice = warning.render(cx).await;
     let input_class = if *field.plaintext() {
         "form-control-plaintext"
     } else {
@@ -86,7 +94,7 @@ pub(crate) fn render(field: &Field, cx: &mut Context) -> Result<Markup, Componen
             input
                 type=(field.kind())
                 id=[input_id.as_deref()]
-                aria-describedby=[help.id()]
+                aria-describedby=[util::non_blank(&described_by)]
                 class=(input_class)
                 name=[field.name().as_deref()]
                 value=[field.value().as_deref()]
@@ -105,6 +113,7 @@ pub(crate) fn render(field: &Field, cx: &mut Context) -> Result<Markup, Componen
                 disabled[*field.disabled()];
             @if floating { (label.render(cx)) }
             (help.render(cx))
+            (notice)
         }
     })
 }

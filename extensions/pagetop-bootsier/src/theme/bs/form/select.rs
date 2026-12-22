@@ -66,10 +66,18 @@ pub(crate) fn setup(field: &mut Field) {
 
 // **< Field RENDER >*******************************************************************************
 
-pub(crate) fn render(field: &Field, cx: &mut Context) -> Result<Markup, ComponentError> {
+pub(crate) async fn render(field: &Field, cx: &mut Context) -> Result<Markup, ComponentError> {
     let container_id = field.id();
     let select_id = container_id.as_deref().map(|id| util::join!(id, "-select"));
     let help = form::parts::Help::new(field.help(), select_id.as_deref());
+    let warning = form::parts::Warning::new(field.warning(), select_id.as_deref());
+    // El texto de ayuda y el aviso describen el campo, en ese orden.
+    let described_by = util::join_pair!(
+        help.id().unwrap_or_default(),
+        " ",
+        warning.id().unwrap_or_default()
+    );
+    let notice = warning.render(cx).await;
     let floating = field.props().extra_or(EXTRA_FLOATING_LABEL, false);
     let label = form::parts::Label::new(field.label(), select_id.as_deref())
         .with_required(*field.required());
@@ -78,7 +86,7 @@ pub(crate) fn render(field: &Field, cx: &mut Context) -> Result<Markup, Componen
             @if !floating { (label.render(cx)) }
             select
                 id=[select_id.as_deref()]
-                aria-describedby=[help.id()]
+                aria-describedby=[util::non_blank(&described_by)]
                 class="form-select"
                 name=[field.name().as_deref()]
                 multiple[*field.multiple()]
@@ -120,6 +128,7 @@ pub(crate) fn render(field: &Field, cx: &mut Context) -> Result<Markup, Componen
             }
             @if floating { (label.render(cx)) }
             (help.render(cx))
+            (notice)
         }
     })
 }

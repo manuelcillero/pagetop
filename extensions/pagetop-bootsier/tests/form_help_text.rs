@@ -50,3 +50,86 @@ async fn bootsier_fields_point_to_their_help_text() {
         );
     }
 }
+
+// The select of Bootsier shows the warning of the core component after its help text, with the
+// icon of Bootstrap Icons, and points to both in that order.
+#[pagetop::test]
+async fn bootsier_select_shows_its_warning() {
+    let html = render(
+        &mut bs::form::select::Field::new()
+            .with_name("b")
+            .with_help(Lc::n("Help"))
+            .with_warning(Lc::n("Inactive")),
+    )
+    .await;
+    assert!(html.contains("form-field-warning"), "{html}");
+    assert!(
+        html.contains(r#"aria-describedby="edit-b-select-help edit-b-select-warning""#),
+        "{html}"
+    );
+    let help = html.find(r#"<div id="edit-b-select-help""#).expect("help");
+    let notice = html
+        .find(r#"<div id="edit-b-select-warning" class="form-text form-warning"><i "#)
+        .expect("warning with its icon");
+    assert!(help < notice, "{html}");
+    assert!(
+        html.contains("bi-exclamation-triangle") && html.contains("</i> Inactive</div>"),
+        "{html}"
+    );
+}
+
+// Also with a floating label, which goes after the select: the warning still follows the help.
+#[pagetop::test]
+async fn bootsier_floating_select_shows_its_warning() {
+    let html = render(
+        &mut bs::form::select::Field::new()
+            .with_name("f")
+            .with_label(Lc::n("Family"))
+            .with_help(Lc::n("Help"))
+            .with_warning(Lc::n("Inactive"))
+            .with_floating_label(true),
+    )
+    .await;
+    assert!(
+        html.contains("form-field-warning") && html.contains("form-floating"),
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"aria-describedby="edit-f-select-help edit-f-select-warning""#),
+        "{html}"
+    );
+    let label = html.find("<label").expect("label");
+    let help = html.find(r#"<div id="edit-f-select-help""#).expect("help");
+    let notice = html
+        .find(r#"<div id="edit-f-select-warning" class="form-text form-warning">"#)
+        .expect("warning");
+    assert!(label < help && help < notice, "{html}");
+}
+
+// The text input of Bootsier shows the warning of the core component too, also with a floating
+// label, after its help text.
+#[pagetop::test]
+async fn bootsier_input_shows_its_warning() {
+    for floating in [false, true] {
+        let html = render(
+            &mut bs::form::input::Field::text()
+                .with_name("c")
+                .with_label(Lc::n("Expiry"))
+                .with_help(Lc::n("Help"))
+                .with_warning(Lc::n("Already past"))
+                .with_floating_label(floating),
+        )
+        .await;
+        assert!(html.contains("form-field-warning"), "{html}");
+        assert!(
+            html.contains(r#"aria-describedby="edit-c-input-help edit-c-input-warning""#),
+            "{html}"
+        );
+        let help = html.find(r#"<div id="edit-c-input-help""#).expect("help");
+        let notice = html
+            .find(r#"<div id="edit-c-input-warning" class="form-text form-warning"><i "#)
+            .expect("warning with its icon");
+        assert!(help < notice, "{html}");
+        assert!(html.contains("</i> Already past</div>"), "{html}");
+    }
+}

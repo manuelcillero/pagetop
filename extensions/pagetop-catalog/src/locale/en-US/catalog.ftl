@@ -27,6 +27,8 @@ value-yes = Yes
 value-no = No
 # A deactivated record, only offered because the record being edited already uses it.
 option-inactive = { $name } (inactive)
+# Below the field, with that record chosen.
+warning-reference-inactive = "{ $name }" is inactive. You can save the record with it; if you change it, choose an active one.
 
 # **< List >****************************************************************************************
 filter-search = Search

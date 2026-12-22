@@ -25,8 +25,10 @@
 // ($dropdown-header-color, a lighter gray than their items in light mode, nearly white in dark
 // mode), color of the legends of fieldsets (darker than Bootstrap's secondary color in light mode,
 // since their thin weight makes them lighter), and shadow of focused fields
-// ($input-focus-box-shadow), for each color mode. On a dark background the primary color barely
-// shows, so the dark mode uses a lighter tint of it with more opacity.
+// ($input-focus-box-shadow), and border of a field with a warning (`.form-field-warning`), for
+// each color mode. On a dark background the primary color barely shows, so the dark mode uses a
+// lighter tint of it with more opacity; the warning color is too light for a border on a light
+// background (below a 3:1 contrast), so the light mode darkens it.
 :root,
 [data-bs-theme="light"] {
   --bootsier-input-bg: #f1f3f4;
@@ -38,6 +40,7 @@
   --bootsier-dropdown-header-color: rgba(var(--bs-body-color-rgb), .65);
   --bootsier-legend-color: rgba(var(--bs-body-color-rgb), .9);
   --bootsier-focus-shadow: 0 0 2px #{rgba($primary, .15)}, 0 0 6px #{rgba($primary, .35)};
+  --bootsier-warning-border: #{shade-color($warning, 30%)};
 }
 
 @include color-mode(dark, true) {
@@ -51,6 +54,7 @@
   --bootsier-legend-color: var(--bs-secondary-color);
   --bootsier-focus-shadow:
     0 0 2px #{rgba(tint-color($primary, 60%), .4)}, 0 0 6px #{rgba(tint-color($primary, 60%), .7)};
+  --bootsier-warning-border: #{$warning};
 }
 
 // Disabled form fields also fade as disabled buttons do.
@@ -75,6 +79,17 @@
 // (see `fieldset`).
 .form-field {
   margin-bottom: 1rem;
+}
+
+// Warning on the value of a field (`form::parts::Warning`): the text in the color of the warning
+// messages, and the control framed in the warning color, also with the focus, as Bootstrap frames
+// an invalid field. Not as an invalid one: the value can be sent.
+.form-warning {
+  color: var(--bs-warning-text-emphasis);
+}
+.form-field-warning > :is(.form-control, .form-select),
+.form-field-warning > :is(.form-control, .form-select):focus {
+  border-color: var(--bootsier-warning-border);
 }
 
 // The buttons of a form (`Flex::buttons()`) a little further from the last field or fieldset; the

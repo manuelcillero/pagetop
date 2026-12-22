@@ -230,6 +230,8 @@ pub struct Field {
     label: Lc,
     /// Devuelve el texto de ayuda del campo.
     help: Lc,
+    /// Devuelve el aviso del campo.
+    warning: Lc,
     /// Devuelve las entradas de la lista (elementos individuales y grupos de elementos).
     entries: Vec<Entry>,
     /// Devuelve los valores que eligen los elementos.
@@ -266,20 +268,31 @@ impl Component for Field {
 
         // Clases CSS del contenedor de la lista de selección.
         self.alter_prop(PropsOp::prepend_classes("form-field form-field-select"));
+        if !self.warning().is_none() {
+            self.alter_prop(PropsOp::add_classes("form-field-warning"));
+        }
     }
 
     async fn prepare(&self, cx: &mut Context) -> Result<Markup, ComponentError> {
         let select_id = self.select_id();
         let help = form::parts::Help::new(self.help(), select_id.as_deref());
+        let warning = form::parts::Warning::new(self.warning(), select_id.as_deref());
         let label = form::parts::Label::new(self.label(), select_id.as_deref())
             .with_required(*self.required());
+        // El texto de ayuda y el aviso describen el campo, en ese orden.
+        let described_by = util::join_pair!(
+            help.id().unwrap_or_default(),
+            " ",
+            warning.id().unwrap_or_default()
+        );
+        let notice = warning.render(cx).await;
 
         Ok(html! {
             div (self.props().unpack(cx)) {
                 (label.render(cx))
                 select
                     id=[select_id.as_deref()]
-                    aria-describedby=[help.id()]
+                    aria-describedby=[util::non_blank(&described_by)]
                     class="form-select"
                     name=[self.name().as_deref()]
                     multiple[*self.multiple()]
@@ -320,6 +333,7 @@ impl Component for Field {
                     }
                 }
                 (help.render(cx))
+                (notice)
             }
         })
     }
@@ -359,6 +373,17 @@ impl Field {
     /// Establece el texto de ayuda del campo (usa [`Lc::none()`] para quitarlo).
     pub fn with_help(mut self, help: Lc) -> Self {
         self.help = help;
+        self
+    }
+
+    /// Establece el aviso del campo (usa [`Lc::none()`] para quitarlo).
+    ///
+    /// Dice algo que conviene saber del valor con el que se muestra la lista sin impedir enviarlo,
+    /// como que la opción elegida ya no está activa. Se muestra debajo de la lista, tras el texto
+    /// de ayuda, con un icono, y el tema destaca también la lista ([`form::parts::Warning`]). No
+    /// desaparece si se elige otra opción antes de enviar el formulario.
+    pub fn with_warning(mut self, warning: Lc) -> Self {
+        self.warning = warning;
         self
     }
 

@@ -170,6 +170,8 @@ pub struct Autocomplete {
     label: Lc,
     /// Devuelve el texto de ayuda del campo.
     help: Lc,
+    /// Devuelve el aviso del campo.
+    warning: Lc,
     /// Devuelve el texto indicativo del campo.
     placeholder: Lc,
     /// Devuelve la longitud mínima permitida en caracteres.
@@ -235,6 +237,9 @@ impl Component for Autocomplete {
         self.alter_prop(PropsOp::prepend_classes(
             "form-field form-field-autocomplete",
         ));
+        if !self.warning().is_none() {
+            self.alter_prop(PropsOp::add_classes("form-field-warning"));
+        }
     }
 
     async fn prepare(&self, cx: &mut Context) -> Result<Markup, ComponentError> {
@@ -245,8 +250,16 @@ impl Component for Autocomplete {
             .map(|id| util::join!(id, "-options"));
         let list_id = container_id.as_deref().map(|id| util::join!(id, "-list"));
         let help = form::parts::Help::new(self.help(), input_id.as_deref());
+        let warning = form::parts::Warning::new(self.warning(), input_id.as_deref());
         let label = form::parts::Label::new(self.label(), input_id.as_deref())
             .with_required(*self.required());
+        // El texto de ayuda y el aviso describen el campo, en ese orden.
+        let described_by = util::join_pair!(
+            help.id().unwrap_or_default(),
+            " ",
+            warning.id().unwrap_or_default()
+        );
+        let notice = warning.render(cx).await;
         let text_name = self
             .name()
             .as_deref()
@@ -310,7 +323,7 @@ impl Component for Autocomplete {
                 input
                     type="text"
                     id=[input_id.as_deref()]
-                    aria-describedby=[help.id()]
+                    aria-describedby=[util::non_blank(&described_by)]
                     class="form-control"
                     name=[text_name.as_deref()]
                     value=[text.as_deref()]
@@ -346,6 +359,7 @@ impl Component for Autocomplete {
                     }
                 }
                 (help.render(cx))
+                (notice)
             }
         })
     }
@@ -404,6 +418,17 @@ impl Autocomplete {
     /// Establece el texto de ayuda del campo (usa [`Lc::none()`] para quitarlo).
     pub fn with_help(mut self, help: Lc) -> Self {
         self.help = help;
+        self
+    }
+
+    /// Establece el aviso del campo (usa [`Lc::none()`] para quitarlo).
+    ///
+    /// Dice algo que conviene saber del valor con el que se muestra el campo sin impedir enviarlo,
+    /// como que la opción elegida ya no está activa. Se muestra debajo del campo, tras el texto de
+    /// ayuda, con un icono, y el tema destaca también el campo ([`form::parts::Warning`]). No
+    /// desaparece si se elige otra opción antes de enviar el formulario.
+    pub fn with_warning(mut self, warning: Lc) -> Self {
+        self.warning = warning;
         self
     }
 

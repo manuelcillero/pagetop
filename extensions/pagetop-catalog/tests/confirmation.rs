@@ -788,6 +788,16 @@ async fn row_actions_are_confirmed_in_their_own_page(client: &Client) {
     assert!(page.body.contains("<fieldset disabled"), "{}", page.body);
     assert!(page.body.contains(">Cancel<"), "{}", page.body);
     assert_eq!(hidden(&page, "row_version"), "1");
+    // An inactive reference is shown marked, without the warning of an edit: nothing is saved here.
+    execute("UPDATE families SET is_active = 0 WHERE code = 'NEW'")
+        .await
+        .unwrap();
+    let page = client.get(&path("deactivate")).await;
+    assert!(page.body.contains("New (inactive)"), "{}", page.body);
+    assert!(!page.body.contains("form-field-warning"), "{}", page.body);
+    execute("UPDATE families SET is_active = 1 WHERE code = 'NEW'")
+        .await
+        .unwrap();
 
     let reply = client
         .post(&path("deactivate"), &[("row_version", "1")])

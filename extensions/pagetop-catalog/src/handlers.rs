@@ -709,8 +709,9 @@ pub(crate) async fn row_action_post(
 // uno, su nombre y si está activo.
 type Options = HashMap<&'static str, Vec<(i32, String, bool)>>;
 
-// Campo del formulario para una columna propia.
-fn field_control(field: &Field, value: &FieldValue, options: &Options) -> ChildOp {
+// Campo del formulario para una columna propia. `kept` dice si el valor es el que el registro ya
+// tiene guardado en un formulario que lo puede guardar.
+fn field_control(field: &Field, value: &FieldValue, options: &Options, kept: bool) -> ChildOp {
     let name = field.column();
     let label = field.label().clone();
     let help = field.help().clone();
@@ -777,6 +778,13 @@ fn field_control(field: &Field, value: &FieldValue, options: &Options) -> ChildO
                 let text = if *active {
                     Lc::n(text.clone())
                 } else {
+                    // El único inactivo que se ofrece es el elegido (ver `reference_options()`), y
+                    // sólo se puede guardar con él si el registro ya lo tenía.
+                    if kept {
+                        select.alter_warning(
+                            t("warning-reference-inactive").with_arg("name", text.clone()),
+                        );
+                    }
                     t("option-inactive").with_arg("name", text.clone())
                 };
                 select = select.with_item((id.to_string(), text));
@@ -832,10 +840,11 @@ async fn reference_options(
     Ok(options)
 }
 
-enum FormMode {
+enum FormMode<'a> {
     Create,
+    // Con el registro como está guardado: el formulario puede traer otros valores.
     Edit {
-        id: i32,
+        stored: &'a Record,
         row_version: i32,
     },
     View {
@@ -849,7 +858,7 @@ enum FormMode {
     },
 }
 
-impl FormMode {
+impl FormMode<'_> {
     // El cambio que guarda el formulario, si guarda alguno.
     fn action(&self) -> Option<audit::AuditAction> {
         match self {
@@ -866,7 +875,7 @@ impl FormMode {
 async fn form_page(
     catalog: &'static Catalog,
     request: HttpRequest,
-    mode: FormMode,
+    mode: FormMode<'_>,
     input: &Input,
     values: &Values,
     err: Option<CatalogError>,
@@ -881,7 +890,12 @@ async fn form_page(
 
     let (title, action, readonly, editing) = match &mode {
         FormMode::Create => (t("title-new"), path(catalog, "new"), false, false),
-        FormMode::Edit { id, .. } => (t("title-edit"), catalog.record_path(*id), false, true),
+        FormMode::Edit { stored, .. } => (
+            t("title-edit"),
+            catalog.record_path(stored.id()),
+            false,
+            true,
+        ),
         FormMode::View { id } => (t("title-view"), catalog.record_path(*id), true, true),
         FormMode::Confirm { id, action, .. } => (
             t(match action {
@@ -950,7 +964,11 @@ async fn form_page(
             }
             Some(_) => {}
             None => {
-                fields = fields.with_child(field_control(field, value, &options));
+                let kept = matches!(
+                    &mode,
+                    FormMode::Edit { stored, .. } if stored.values()[index] == *value
+                );
+                fields = fields.with_child(field_control(field, value, &options, kept));
             }
         }
     }
@@ -1009,7 +1027,12 @@ async fn form_page(
         }
         buttons = buttons.with_child(Button::cancel(list));
     }
-    if let FormMode::Edit { id, .. } | FormMode::View { id } = mode
+    let consulted = match mode {
+        FormMode::Edit { stored, .. } => Some(stored.id()),
+        FormMode::View { id } => Some(id),
+        FormMode::Create | FormMode::Confirm { .. } => None,
+    };
+    if let Some(id) = consulted
         && audit::history_source().is_some()
     {
         buttons = buttons.with_child(
@@ -1126,7 +1149,7 @@ pub(crate) async fn edit_get(
     };
     let mode = if has_permission(&request, catalog.manage_permission()) {
         FormMode::Edit {
-            id,
+            stored: &record,
             row_version: record.row_version(),
         }
     } else {
@@ -1153,7 +1176,7 @@ pub(crate) async fn edit_post(
     // Como con otra versión, se muestra el registro como está.
     if language_changed(catalog, &form) {
         let mode = FormMode::Edit {
-            id,
+            stored: &current,
             row_version: current.row_version(),
         };
         let input = Input::from_record(&current);
@@ -1175,7 +1198,7 @@ pub(crate) async fn edit_post(
                 Err(err) => return Err(internal_error(&request, err)),
             };
             let mode = FormMode::Edit {
-                id,
+                stored: &record,
                 row_version: record.row_version(),
             };
             let input = Input::from_record(&record);
@@ -1183,7 +1206,10 @@ pub(crate) async fn edit_post(
             form_page(catalog, request, mode, &input, &form, err).await
         }
         Err(err) => {
-            let mode = FormMode::Edit { id, row_version };
+            let mode = FormMode::Edit {
+                stored: &current,
+                row_version,
+            };
             form_page(catalog, request, mode, &input, &form, Some(err)).await
         }
     }

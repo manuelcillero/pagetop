@@ -304,8 +304,8 @@ impl Theme for Bootsier {
             nav::Item           => |c| theme::bs::nav::item_render(c, cx).await,
             Navbar              => |c| theme::bs::navbar::render(c, cx).await,
             navbar::Item        => |c| theme::bs::navbar::item_render(c, cx).await,
-            form::input::Field  => |c| theme::bs::form::input::render(c, cx),
-            form::select::Field => |c| theme::bs::form::select::render(c, cx),
+            form::input::Field  => |c| theme::bs::form::input::render(c, cx).await,
+            form::select::Field => |c| theme::bs::form::select::render(c, cx).await,
             form::Textarea      => |c| theme::bs::form::textarea::render(c, cx),
         })
     }

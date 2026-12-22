@@ -1,12 +1,14 @@
 //! Piezas de marcado compartidas por los campos de formulario.
 //!
 //! [`form::parts::Label`](Label) (la etiqueta del campo, más la marca opcional de campo
-//! obligatorio) y [`form::parts::Help`](Help) (el texto de ayuda) generan marcado común para los
+//! obligatorio), [`form::parts::Help`](Help) (el texto de ayuda) y
+//! [`form::parts::Warning`](Warning) (un aviso sobre el valor) generan marcado común para los
 //! principales campos de formularios, y quedan disponibles para los temas que puedan necesitarlos.
 //!
 //! **No son componentes**. Se crean dentro de `prepare()` (o del renderizado de un tema) a partir
 //! de los textos del campo, y se insertan en [`html!`] con su método `render()`, que los traduce al
-//! idioma del contexto.
+//! idioma del contexto. El del aviso es asíncrono, porque pinta un icono, así que se llama antes
+//! de [`html!`] y se inserta su resultado.
 //!
 //! # Accesibilidad
 //!
@@ -19,13 +21,15 @@
 //!   con un nombre accesible.
 //! - **El texto de ayuda queda asociado al control** (o al contenedor del grupo) con
 //!   `aria-describedby`, de modo que las tecnologías de apoyo suelen anunciarlo como descripción.
+//!   El aviso, igual, tras la ayuda.
 //! - **No dejan referencias rotas**. Sin texto, o sin identificador al que enlazar, no se genera la
 //!   relación.
 //!
 //! La marca de obligatorio (`*`) es texto de la etiqueta. Que el campo es obligatorio lo determina
 //! el atributo `required` del propio control, que pone cada componente, igual que el `role="group"`
 //! del contenedor de un grupo. Los atributos `aria-describedby` y `aria-labelledby` también los
-//! escribe el componente, con los identificadores que dan [`Help::id()`] y [`Label::id()`].
+//! escribe el componente, con los identificadores que dan [`Help::id()`], [`Warning::id()`] y
+//! [`Label::id()`].
 //!
 //! [WCAG 2.2]: https://www.w3.org/TR/WCAG22/
 //! [WAI-ARIA]: https://www.w3.org/TR/wai-aria-1.2/
@@ -38,7 +42,9 @@
 //!   control (y `aria-labelledby=[label.id()]` al contenedor de un grupo) para conservar los
 //!   enlaces de accesibilidad. Las piezas sirven aunque el tema cambie el orden de los elementos
 //!   (p. ej. la etiqueta detrás del control, para una etiqueta flotante) o use otras clases
-//!   (`with_class()` de cada pieza).
+//!   (`with_class()` de la etiqueta y de la ayuda). Si el campo admite un aviso (`warning()`), el
+//!   tema lo pinta también, con [`Warning::id()`] en `aria-describedby` tras el de la ayuda,
+//!   separados por un espacio: sin él, el aviso del campo no se vería con ese tema.
 //! - **Reimplementar el marcado por completo**, si necesita otro distinto. En ese caso se
 //!   recomienda mantener los enlaces de accesibilidad: la etiqueta asociada al control con `for`
 //!   (o, en un grupo de controles, al contenedor con `aria-labelledby`) y el texto de ayuda
@@ -121,3 +127,6 @@ pub use help::Help;
 
 mod label;
 pub use label::Label;
+
+mod warning;
+pub use warning::Warning;

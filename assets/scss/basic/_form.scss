@@ -174,3 +174,17 @@ input:disabled + label {
     border-color: var(--val-color--primary);
     box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--val-color--primary) 25%, transparent);
 }
+
+// Warning on the value of a field (`form::parts::Warning`): the text in the color of the warning
+// messages, and the control framed in a darker warning color (the plain one would not reach a 3:1
+// contrast with the background), also with the focus. Not as an invalid one: the value can be sent.
+.form-text.form-warning {
+    font-style: normal;
+    color: color-mix(in srgb, var(--val-color--warning) 40%, black);
+}
+.form-field-warning > select.form-select,
+.form-field-warning > input.form-control,
+.form-field-warning > select.form-select:focus,
+.form-field-warning > input.form-control:focus {
+    border-color: color-mix(in srgb, var(--val-color--warning) 70%, black);
+}
