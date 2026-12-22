@@ -146,6 +146,45 @@ async fn collation_key_is_case_and_accent_insensitive() {
     assert_eq!(lower, upper);
 }
 
+// Vowels with a tilde or a ring sort with their base letter, not after "z".
+#[pagetop::test]
+async fn collation_key_folds_vowels_with_tilde_or_ring() {
+    setup().await;
+
+    let language = Locale::default();
+    let mut words = ["Saudi", "São", "Mozart", "Mõisa", "Albania", "Åland"];
+    words.sort_by_cached_key(|w| language.collation_key(w));
+    assert_eq!(
+        words,
+        ["Åland", "Albania", "Mõisa", "Mozart", "São", "Saudi"]
+    );
+}
+
+// Each letter that is reduced gives the key of its base letter, in lowercase and in uppercase.
+#[pagetop::test]
+async fn collation_key_reduces_each_letter_to_its_base() {
+    setup().await;
+
+    let language = Locale::default();
+    for (letters, base) in [
+        ("áàäâãå", "a"),
+        ("éèëê", "e"),
+        ("íìïî", "i"),
+        ("óòöôõ", "o"),
+        ("úùüû", "u"),
+        ("ç", "c"),
+    ] {
+        let key = language.collation_key(base);
+        for letter in letters.chars().chain(letters.to_uppercase().chars()) {
+            assert_eq!(
+                language.collation_key(letter.to_string()),
+                key,
+                "letter '{letter}'"
+            );
+        }
+    }
+}
+
 // `ñ` sorts as its own letter (Spanish/RAE order), between "n..." and "o...", not merged with `n`
 // like the other accented letters.
 #[pagetop::test]

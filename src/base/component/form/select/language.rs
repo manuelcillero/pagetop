@@ -58,7 +58,7 @@ impl Component for Language {
                 (langid, own)
             })
             .collect();
-        languages.sort_by_cached_key(|(_, name)| Lc::n(name.clone()).collation_key(&*cx));
+        languages.sort_by_cached_key(|(_, name)| cx.collation_key(name));
 
         let selected = Locale::resolve(self.value()).as_option();
         let known = selected.is_some();

@@ -97,7 +97,7 @@ use unic_langid::langid;
 mod languages;
 
 mod definition;
-pub use definition::{LangId, Locale};
+pub use definition::{LangId, LangIdExt, Locale};
 
 mod request;
 pub use request::RequestLocale;

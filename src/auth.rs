@@ -483,9 +483,12 @@ impl PermissionRegistry {
         &self.groups
     }
 
-    /// Grupos ordenados alfabéticamente por su título traducido al idioma del contexto, no sensible
-    /// a mayúsculas y, en general, a los acentos (ver [`Lc::collation_key()`] para el criterio
-    /// exacto y sus límites).
+    /// Grupos ordenados alfabéticamente por su título traducido al idioma del contexto.
+    ///
+    /// El orden no distingue mayúsculas ni, en general, acentos (ver [`LangIdExt::collation_key()`]
+    /// para el criterio exacto y sus límites).
+    ///
+    /// [`LangIdExt::collation_key()`]: crate::locale::LangIdExt::collation_key
     pub fn groups_sorted(&self, cx: &Context) -> Vec<&(&'static str, Lc)> {
         let mut groups: Vec<_> = self
             .groups
