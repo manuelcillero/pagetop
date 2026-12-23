@@ -39,7 +39,7 @@ use crate::record::FieldValue;
 ///         vec![Field::text("hex", Lc::n("Color"))]
 ///     }
 ///
-///     fn control(&self, values: &[FieldValue]) -> Child {
+///     fn control(&self, values: &[FieldValue], _previous: Option<&[FieldValue]>) -> Child {
 ///         let hex = values[0].as_text().unwrap_or("#000000").to_owned();
 ///         Child::with(Html::with(move |_| html! {
 ///             label { "Color " input type="color" name="hex" value=(hex); }
@@ -71,9 +71,12 @@ pub trait FieldGroup: Send + Sync {
 
     /// El componente que pide los campos del grupo en el formulario, con los valores `values` (los
     /// guardados o los que envió el usuario), en el orden de [`fields()`](Self::fields). Va en el
-    /// lugar del primero de ellos. En la vista de sólo lectura queda desactivado, como el resto del
-    /// formulario.
-    fn control(&self, values: &[FieldValue]) -> Child;
+    /// lugar del primero de ellos. `previous` son los guardados, sólo en el formulario que modifica
+    /// un registro, como en [`check()`](Self::check): para lo que el grupo muestra sólo mientras
+    /// se conserva lo guardado, como el aviso de un valor que ya no se puede elegir. Sin ellos es
+    /// un alta o el registro en sólo lectura (al consultarlo o al confirmar una acción sobre él),
+    /// donde queda desactivado, como el resto del formulario.
+    fn control(&self, values: &[FieldValue], previous: Option<&[FieldValue]>) -> Child;
 
     /// Comprueba los valores del grupo antes de guardarlos y los normaliza si hace falta, en el
     /// orden de [`fields()`](Self::fields); `previous` son los guardados, al modificar un

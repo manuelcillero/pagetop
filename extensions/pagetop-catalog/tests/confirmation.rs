@@ -101,7 +101,7 @@ impl FieldGroup for Color {
         vec![Field::text("color", Lc::n("Color"))]
     }
 
-    fn control(&self, values: &[FieldValue]) -> Child {
+    fn control(&self, values: &[FieldValue], _previous: Option<&[FieldValue]>) -> Child {
         let value = values[0].as_text().unwrap_or_default().to_owned();
         Child::with(Html::with(
             move |_| html! { input name="color" value=(value); },

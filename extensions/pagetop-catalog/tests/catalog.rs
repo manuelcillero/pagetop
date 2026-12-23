@@ -208,7 +208,8 @@ mod units_migration {
 }
 
 // A group with one column, `badge`: a color in hexadecimal, stored in lower case. A value that
-// is already stored is kept even if it is no longer valid. It reads the database, like a group of
+// is already stored is kept even if it is no longer valid, and its control says which one is
+// stored (`data-stored`) in the form that edits a record. It reads the database, like a group of
 // an address with its municipality: with a pool of one connection (`config/common.toml`), a check
 // made while the transaction of the write holds it would wait until the pool times out.
 struct BadgeColor;
@@ -219,10 +220,14 @@ impl FieldGroup for BadgeColor {
         vec![Field::text("badge", Lc::n("Badge")).with_in_list(true)]
     }
 
-    fn control(&self, values: &[FieldValue]) -> Child {
+    fn control(&self, values: &[FieldValue], previous: Option<&[FieldValue]>) -> Child {
         let value = values[0].as_text().unwrap_or_default().to_owned();
+        let stored = previous.map(|p| p[0].as_text().unwrap_or_default().to_owned());
         Child::with(Html::with(move |_| {
-            html! { input type="color" name="badge" value=(value) data-group="badge"; }
+            html! {
+                input type="color" name="badge" value=(value) data-group="badge"
+                    data-stored=[stored.as_deref()];
+            }
         }))
     }
 
@@ -1592,6 +1597,40 @@ async fn choices_dates_and_groups_are_stored(client: &Client) {
     let reply = client.upload(&format!("{units}/import"), csv).await;
     assert!(
         reply.body.contains("Tags has a value that is not allowed"),
+        "{}",
+        reply.body
+    );
+
+    // The group knows the stored values only in the form that edits the record, also when it comes
+    // back with what was typed: not in a new one, nor in the read-only view.
+    let reply = client.get(&format!("{units}/new"), "manager").await;
+    assert!(!reply.body.contains("data-stored"), "{}", reply.body);
+    let unit = id_of(client, units, "U1").await;
+    let edit = format!("{units}/{unit}/edit");
+    let reply = client.get(&edit, "viewer").await;
+    assert!(
+        reply
+            .body
+            .contains(r##"value="#aabbcc" data-group="badge""##)
+            && !reply.body.contains("data-stored"),
+        "{}",
+        reply.body
+    );
+    let stored = r##"data-group="badge" data-stored="#aabbcc""##;
+    let reply = client.get(&edit, "manager").await;
+    assert!(
+        reply
+            .body
+            .contains(&format!(r##"value="#aabbcc" {stored}"##)),
+        "{}",
+        reply.body
+    );
+    let mut wrong = fields("U1", "red");
+    wrong.push(("row_version", "1"));
+    let reply = client.post(&edit, &wrong, "manager").await;
+    assert!(
+        reply.body.contains("The badge is not a color.")
+            && reply.body.contains(&format!(r#"value="red" {stored}"#)),
         "{}",
         reply.body
     );

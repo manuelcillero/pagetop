@@ -960,7 +960,12 @@ async fn form_page(
     for (index, (field, value)) in catalog.fields().iter().zip(&input.values).enumerate() {
         match catalog.group_of(index) {
             Some((start, len, group)) if start == index => {
-                fields = fields.with_child(group.control(&input.values[start..start + len]));
+                let previous = match &mode {
+                    FormMode::Edit { stored, .. } => Some(&stored.values()[start..start + len]),
+                    _ => None,
+                };
+                let values = &input.values[start..start + len];
+                fields = fields.with_child(group.control(values, previous));
             }
             Some(_) => {}
             None => {
