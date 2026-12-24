@@ -312,6 +312,43 @@ impl Lc {
         matches!(self.op, LcKind::None)
     }
 
+    /// Indica si es una clave de traducción que existe en su conjunto de traducciones.
+    ///
+    /// Busca la clave sólo en el idioma de respaldo del conjunto (`"en-US"` en los que declara
+    /// [`include_locales!`](crate::include_locales)), así que la respuesta no depende del idioma en
+    /// que se vaya a mostrar el texto: una clave que falte en ese idioma no existe, aunque esté
+    /// traducida en otros. A diferencia de [`lookup()`](Self::lookup), no avisa en desarrollo de
+    /// una clave que no existe: sirve para elegir una clave antes de mostrar el texto, como una
+    /// propia de un caso o, si no la hay, la genérica.
+    ///
+    /// Un mensaje con variables se busca con los argumentos del texto, como al traducirlo, y sin
+    /// ellos no tiene traducción. Para un texto fijo ([`n()`](Self::n)) o vacío
+    /// ([`none()`](Self::none)) devuelve siempre `false`.
+    ///
+    /// # Ejemplo
+    ///
+    /// ```rust
+    /// # use pagetop::prelude::*;
+    /// assert!(Lc::l("test_hello_world").has_key());
+    /// assert!(!Lc::l("test_hello_nobody").has_key());
+    /// assert!(Lc::l("test_hello_user").with_arg("userName", "Ana").has_key());
+    /// assert!(!Lc::l("test_hello_user").has_key());
+    /// assert!(!Lc::n("Hello world!").has_key());
+    /// ```
+    pub fn has_key(&self) -> bool {
+        let LcKind::Translate(key) = &self.op else {
+            return false;
+        };
+        let fallback = Locale::Resolved(self.locales.fallback());
+        self.locales
+            .lookup_single_language(
+                fallback.langid(),
+                key.as_ref(),
+                self.fluent_args(&fallback, false).as_ref(),
+            )
+            .is_ok()
+    }
+
     /// Resuelve la traducción usando el idioma por defecto o, si no procede, el de respaldo de la
     /// aplicación.
     ///
@@ -392,13 +429,7 @@ impl Lc {
             LcKind::Text(text) => Some(text.clone().into_owned()),
             LcKind::Translate(key) => {
                 let langid = language.langid();
-                let args = (!self.args.is_empty()).then(|| {
-                    let mut args = HashMap::with_capacity(self.args.len());
-                    for (k, v) in self.args.iter() {
-                        args.insert(k.clone(), v.to_fluent(language, escape));
-                    }
-                    args
-                });
+                let args = self.fluent_args(language, escape);
                 // `try_lookup_complete()` negocia el idioma en cada llamada, con varias reservas de
                 // memoria, aunque `langid` sea casi siempre un idioma disponible. Se prueba antes
                 // el idioma exacto, que es lo primero que elige la negociación, por lo que el
@@ -451,6 +482,21 @@ impl Lc {
     /// ```
     pub fn collation_key(&self, language: &impl LangId) -> String {
         language.collation_key(self.lookup(language).unwrap_or_default())
+    }
+
+    // Los argumentos para Fluent, si los hay. Con `escape`, los de texto se escapan para `using()`.
+    fn fluent_args(
+        &self,
+        language: &impl LangId,
+        escape: bool,
+    ) -> Option<HashMap<CowStr, FluentValue<'_>>> {
+        (!self.args.is_empty()).then(|| {
+            let mut args = HashMap::with_capacity(self.args.len());
+            for (k, v) in self.args.iter() {
+                args.insert(k.clone(), v.to_fluent(language, escape));
+            }
+            args
+        })
     }
 }
 
