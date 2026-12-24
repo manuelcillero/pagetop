@@ -5,11 +5,11 @@ use pagetop_htmx::hx_table::sort_link;
 use pagetop_htmx::{hx, hx_confirm, hx_pager};
 
 use crate::ADMIN_ROLES_PATH;
-use crate::LOCALES_USER;
 use crate::permission::UserPermission;
 use crate::role_path;
 use crate::service::SortField;
 use crate::service::role_admin::RoleListItem;
+use crate::t;
 
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub(crate) struct RoleTable {
@@ -42,29 +42,21 @@ impl Component for RoleTable {
             .with_prop(PropsOp::add_classes("user-admin-table"))
             .with_column(self.sort_column(cx, SortField::MachineName, "col-machine-name"))
             .with_column(self.sort_column(cx, SortField::Label, "col-label"))
-            .with_column(Lc::t("col-type", &LOCALES_USER))
-            .with_column(Lc::t("col-users-count", &LOCALES_USER))
-            .with_column(Lc::t("col-actions", &LOCALES_USER))
-            .with_empty(Lc::t("empty-roles-list", &LOCALES_USER));
+            .with_column(t("col-type"))
+            .with_column(t("col-users-count"))
+            .with_column(t("col-actions"))
+            .with_empty(t("empty-roles-list"));
 
         for role in self.items() {
             let system_badge = if role.locked {
-                Some(
-                    Badge::warning(Lc::t("badge-system-role", &LOCALES_USER))
-                        .render(cx)
-                        .await,
-                )
+                Some(Badge::warning(t("badge-system-role")).render(cx).await)
             } else {
                 None
             };
             let no_permissions_badge = if role.locked || role.has_permissions {
                 None
             } else {
-                Some(
-                    Badge::neutral(Lc::t("badge-no-permissions", &LOCALES_USER))
-                        .render(cx)
-                        .await,
-                )
+                Some(Badge::neutral(t("badge-no-permissions")).render(cx).await)
             };
 
             table.alter_row(
@@ -92,7 +84,7 @@ impl Component for RoleTable {
         let mut list = ListView::new()
             .with_id("role-list")
             .with_action(
-                Button::anchor(Lc::t("btn-create-role", &LOCALES_USER), new_href)
+                Button::anchor(t("btn-create-role"), new_href)
                     .with_style(button::Style::Solid(Intent::Primary)),
             )
             .with_table(table)
@@ -157,11 +149,7 @@ impl RoleTable {
             .alter_param("sort", field.as_str())
             .alter_param("dir", next_dir);
 
-        table::Column::new(Lc::t(label_key, &LOCALES_USER)).with_sort(sort_link(
-            route,
-            "#role-list",
-            active,
-        ))
+        table::Column::new(t(label_key)).with_sort(sort_link(route, "#role-list", active))
     }
 }
 
@@ -205,15 +193,12 @@ async fn actions_cell(
     let permissions_button = if can_manage_permissions {
         let permissions_href = cx.route(role_path(id, "permissions"));
         Some(
-            Button::anchor(
-                Lc::t("btn-manage-permissions", &LOCALES_USER),
-                permissions_href,
-            )
-            .with_style(button::Style::Solid(Intent::Neutral))
-            .with_size(button::Size::Small)
-            .with_hidden_label(Lc::n(name.clone()))
-            .render(cx)
-            .await,
+            Button::anchor(t("btn-manage-permissions"), permissions_href)
+                .with_style(button::Style::Solid(Intent::Neutral))
+                .with_size(button::Size::Small)
+                .with_hidden_label(Lc::n(name.clone()))
+                .render(cx)
+                .await,
         )
     } else {
         None
@@ -237,7 +222,7 @@ async fn actions_cell(
             .alter_param("dir", dir)
             .alter_param("page", page.to_string())
             .to_string();
-        let question = Lc::t("confirm-delete-role", &LOCALES_USER).with_arg("name", name.clone());
+        let question = t("confirm-delete-role").with_arg("name", name.clone());
 
         let delete_button = hx_confirm::confirm_delete(
             Button::delete()

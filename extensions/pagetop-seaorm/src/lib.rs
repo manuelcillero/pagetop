@@ -255,11 +255,11 @@ pub struct SeaORM;
 #[async_trait]
 impl Extension for SeaORM {
     fn name(&self) -> Lc {
-        Lc::t("extension_name", &LOCALES_SEAORM)
+        t("extension_name")
     }
 
     fn description(&self) -> Lc {
-        Lc::t("extension_description", &LOCALES_SEAORM)
+        t("extension_description")
     }
 
     fn settings(&self) -> Option<&'static dyn LoadSettings> {

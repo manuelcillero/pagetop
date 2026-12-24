@@ -5,10 +5,10 @@ use pagetop_htmx::hx_pager;
 use pagetop_htmx::hx_table::sort_link;
 
 use crate::ADMIN_USERS_PATH;
-use crate::LOCALES_USER;
 use crate::account::{self, Account};
 use crate::provider;
 use crate::service::user_admin::{UserListItem, UserSortField};
+use crate::t;
 use crate::user_path;
 
 #[derive(AutoDefault, Clone, Debug, Getters)]
@@ -42,11 +42,11 @@ impl Component for UserTable {
             .with_prop(PropsOp::add_classes("user-admin-table"))
             .with_column(self.sort_column(cx, UserSortField::Username, "col-username"))
             .with_column(self.sort_column(cx, UserSortField::Email, "col-email"))
-            .with_column(Lc::t("col-display-name", &LOCALES_USER))
-            .with_column(Lc::t("col-roles", &LOCALES_USER))
-            .with_column(Lc::t("col-status", &LOCALES_USER))
-            .with_column(Lc::t("col-actions", &LOCALES_USER))
-            .with_empty(Lc::t("empty-users-list", &LOCALES_USER));
+            .with_column(t("col-display-name"))
+            .with_column(t("col-roles"))
+            .with_column(t("col-status"))
+            .with_column(t("col-actions"))
+            .with_empty(t("empty-users-list"));
 
         let viewer_is_admin = cx
             .request()
@@ -62,7 +62,7 @@ impl Component for UserTable {
                     .with_cell(user.email.as_str())
                     .with_cell(user.display_name.as_deref().unwrap_or("-"))
                     .with_cell(roles_cell(user, cx).await)
-                    .with_cell(Lc::t(status_key(status), &LOCALES_USER))
+                    .with_cell(t(status_key(status)))
                     .with_cell(actions_cell(user, viewer_is_admin, cx).await),
             );
         }
@@ -70,7 +70,7 @@ impl Component for UserTable {
         let new_href = cx.route(util::join!(ADMIN_USERS_PATH.as_str(), "/new"));
 
         let mut list = ListView::new().with_id("user-list").with_action(
-            Button::anchor(Lc::t("btn-create-user", &LOCALES_USER), new_href.clone())
+            Button::anchor(t("btn-create-user"), new_href.clone())
                 .with_style(button::Style::Solid(Intent::Primary)),
         );
         // Alta de una cuenta que entrará con un proveedor de autenticación (ver `new_get()`).
@@ -79,7 +79,7 @@ impl Component for UserTable {
             let href = new_href.clone().with_param("provider", provider.id());
             list = list.with_action(
                 Button::anchor(
-                    Lc::t("btn-create-external-user", &LOCALES_USER).with_arg("provider", name),
+                    t("btn-create-external-user").with_arg("provider", name),
                     href,
                 )
                 .with_style(button::Style::Solid(Intent::Neutral)),
@@ -156,11 +156,7 @@ impl UserTable {
             .alter_param("sort", field.as_str())
             .alter_param("dir", next_dir);
 
-        table::Column::new(Lc::t(label_key, &LOCALES_USER)).with_sort(sort_link(
-            route,
-            "#user-list",
-            active,
-        ))
+        table::Column::new(t(label_key)).with_sort(sort_link(route, "#user-list", active))
     }
 }
 
@@ -207,11 +203,7 @@ async fn actions_cell(user: &UserListItem, viewer_is_admin: bool, cx: &mut Conte
 async fn roles_cell(user: &UserListItem, cx: &mut Context) -> Html {
     let mut badges = Vec::with_capacity(user.roles.len().max(1));
     if user.is_admin {
-        badges.push(
-            Badge::severe(Lc::t("badge-admin", &LOCALES_USER))
-                .render(cx)
-                .await,
-        );
+        badges.push(Badge::severe(t("badge-admin")).render(cx).await);
     } else {
         for role in &user.roles {
             badges.push(Badge::neutral(Lc::n(role.clone())).render(cx).await);

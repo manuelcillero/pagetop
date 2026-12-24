@@ -1,11 +1,11 @@
 use pagetop::prelude::*;
 use pagetop_seaorm::db::*;
 
-use crate::LOCALES_CATALOG;
 use crate::field_records::FieldRecords;
 use crate::group::FieldGroup;
 use crate::record::Record;
 use crate::service::choice_input;
+use crate::t;
 
 use std::fmt;
 use std::sync::Arc;
@@ -436,13 +436,11 @@ impl Catalog {
     pub(crate) fn build_permissions(&mut self) {
         self.view = CatalogPermission {
             key: util::join!(self.permission_prefix, ":view_", self.name),
-            label: Lc::t("permission-view", &LOCALES_CATALOG)
-                .with_lc("catalog", self.title.clone()),
+            label: t("permission-view").with_lc("catalog", self.title.clone()),
         };
         self.manage = CatalogPermission {
             key: util::join!(self.permission_prefix, ":manage_", self.name),
-            label: Lc::t("permission-manage", &LOCALES_CATALOG)
-                .with_lc("catalog", self.title.clone()),
+            label: t("permission-manage").with_lc("catalog", self.title.clone()),
         };
     }
 }
@@ -487,7 +485,7 @@ impl Permission for CatalogPermission {
     }
 
     fn group_label(&self) -> Lc {
-        Lc::t("permission-group", &LOCALES_CATALOG)
+        t("permission-group")
     }
 }
 

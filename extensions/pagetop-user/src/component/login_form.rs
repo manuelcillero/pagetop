@@ -5,7 +5,7 @@ use pagetop::prelude::*;
 use crate::component::{error_banner, form_actions};
 use crate::config;
 use crate::provider::{self, HelpLink, ResetLink};
-use crate::{LOCALES_USER, LOGIN_PATH, PASSWORD_RESET_PATH, REGISTER_PATH, SWITCH_PATH};
+use crate::{LOGIN_PATH, PASSWORD_RESET_PATH, REGISTER_PATH, SWITCH_PATH, t};
 
 /// Formulario de inicio de sesión.
 ///
@@ -47,7 +47,7 @@ impl Component for LoginForm {
         if self.switching
             && let Some(name) = cx.current_user().display_name()
         {
-            let notice = Lc::t("msg-switch-user", &LOCALES_USER).with_arg("name", name.to_owned());
+            let notice = t("msg-switch-user").with_arg("name", name.to_owned());
             cx.push_message(MessageLevel::Info, notice);
         }
         let strict = config::SETTINGS.login.strict;
@@ -63,7 +63,7 @@ impl Component for LoginForm {
         }
         .with_name(if strict { "ident" } else { "username" })
         .with_value(self.username())
-        .with_label(Lc::t("field-username", &LOCALES_USER))
+        .with_label(t("field-username"))
         .with_autofocus(true)
         .with_required(true);
 
@@ -73,7 +73,7 @@ impl Component for LoginForm {
             form::input::Field::password().with_autocomplete(form::Autocomplete::current_password())
         }
         .with_name(if strict { "token" } else { "password" })
-        .with_label(Lc::t("field-password", &LOCALES_USER))
+        .with_label(t("field-password"))
         .with_required(true);
 
         let mut form = Form::new()
@@ -88,12 +88,12 @@ impl Component for LoginForm {
             form = form.with_child(
                 form::Checkbox::check()
                     .with_name("remember")
-                    .with_label(Lc::t("field-remember-me", &LOCALES_USER))
-                    .with_help(Lc::t("help-remember-me", &LOCALES_USER)),
+                    .with_label(t("field-remember-me"))
+                    .with_help(t("help-remember-me")),
             );
         }
-        let submit = Button::submit(Lc::t("btn-login", &LOCALES_USER))
-            .with_style(button::Style::Solid(Intent::Primary));
+        let submit =
+            Button::submit(t("btn-login")).with_style(button::Style::Solid(Intent::Primary));
         form = if self.switching {
             form.with_child(form_actions(submit, self.waypoint().or(cx.route("/"))))
         } else {
@@ -128,7 +128,7 @@ fn links(allow_registration: bool, notes: Vec<Lc>, reset: ResetLink) -> Html {
             @if allow_registration {
                 p class="user-register-link" {
                     a href=(cx.route(REGISTER_PATH)) {
-                        (Lc::t("link-register", &LOCALES_USER).using(cx))
+                        (t("link-register").using(cx))
                     }
                 }
             }
@@ -136,7 +136,7 @@ fn links(allow_registration: bool, notes: Vec<Lc>, reset: ResetLink) -> Html {
                 ResetLink::Local => {
                     p class="user-reset-link" {
                         a href=(cx.route(PASSWORD_RESET_PATH)) {
-                            (Lc::t("link-forgot-password", &LOCALES_USER).using(cx))
+                            (t("link-forgot-password").using(cx))
                         }
                     }
                 }
@@ -145,7 +145,7 @@ fn links(allow_registration: bool, notes: Vec<Lc>, reset: ResetLink) -> Html {
                         a href=(help.url()) {
                             @match help.text().lookup(cx) {
                                 Some(text) => (text),
-                                None => (Lc::t("link-forgot-password", &LOCALES_USER).using(cx)),
+                                None => (t("link-forgot-password").using(cx)),
                             }
                         }
                     }

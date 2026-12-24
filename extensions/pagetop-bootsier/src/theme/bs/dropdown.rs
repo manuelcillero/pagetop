@@ -9,7 +9,7 @@
 
 use pagetop::prelude::*;
 
-use crate::LOCALES_BOOTSIER;
+use crate::t;
 
 mod props;
 pub use props::{AutoClose, Direction, MenuAlign, MenuPosition};
@@ -210,7 +210,7 @@ pub(crate) async fn render(
                         aria-expanded="false"
                     {
                         span class="visually-hidden" {
-                            (Lc::t("dropdown_toggle", &LOCALES_BOOTSIER).using(cx))
+                            (t("dropdown_toggle").using(cx))
                         }
                     }
                 };

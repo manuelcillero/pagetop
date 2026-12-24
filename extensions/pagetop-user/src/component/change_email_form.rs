@@ -2,7 +2,7 @@
 
 use pagetop::prelude::*;
 
-use crate::{EMAIL_PATH, LOCALES_USER};
+use crate::{EMAIL_PATH, t};
 
 use crate::component::{error_banner, profile_form_actions};
 use crate::identity::EMAIL_MAX_CHARS;
@@ -32,7 +32,7 @@ impl Component for ChangeEmailForm {
             form = form.with_child(Html::with(move |cx| {
                 html! {
                     p {
-                        (Lc::t("msg-email-change-pending", &LOCALES_USER)
+                        (t("msg-email-change-pending")
                             .with_arg("email", pending.clone())
                             .using(cx))
                     }
@@ -44,7 +44,7 @@ impl Component for ChangeEmailForm {
                 form::input::Field::email()
                     .with_name("email")
                     .with_value(self.email())
-                    .with_label(Lc::t("field-new-email", &LOCALES_USER))
+                    .with_label(t("field-new-email"))
                     .with_autocomplete(form::Autocomplete::email())
                     .with_required(true)
                     .with_maxlength(EMAIL_MAX_CHARS),
@@ -52,12 +52,12 @@ impl Component for ChangeEmailForm {
             .with_child(
                 form::input::Field::password()
                     .with_name("current_password")
-                    .with_label(Lc::t("field-current-password", &LOCALES_USER))
+                    .with_label(t("field-current-password"))
                     .with_autocomplete(form::Autocomplete::current_password())
                     .with_required(true),
             )
             .with_child(profile_form_actions(
-                Button::submit(Lc::t("btn-change-email", &LOCALES_USER))
+                Button::submit(t("btn-change-email"))
                     .with_style(button::Style::Solid(Intent::Primary)),
                 cx,
             ));

@@ -2,7 +2,7 @@
 
 use pagetop::prelude::*;
 
-use crate::LOCALES_USER;
+use crate::t;
 use crate::user_path;
 
 use crate::component::{PasswordConfirm, error_banner, form_actions};
@@ -28,10 +28,7 @@ impl Component for AdminPasswordForm {
             .with_action(action)
             .with_method(form::Method::Post)
             .with_child(error_banner(self.error().cloned()))
-            .with_child(
-                PasswordConfirm::new()
-                    .with_password_label(Lc::t("field-new-password", &LOCALES_USER)),
-            )
+            .with_child(PasswordConfirm::new().with_password_label(t("field-new-password")))
             .with_child(form_actions(
                 Button::save(),
                 cx.route(user_path(self.user_id(), "edit")),

@@ -20,17 +20,13 @@ use crate::service::{
     self, Author, CatalogError, Input, ListParams, RowAction, SortField, StatusFilter,
     column_label, default_lang, translation_input, translation_languages,
 };
-use crate::{LOCALES_CATALOG, config};
+use crate::{config, t};
 
 // Identificador del listado, que actualizan el filtro, el orden, el paginador y las acciones de
 // cada fila.
 const LIST_ID: &str = "catalog-list";
 const LIST_TARGET: &str = "#catalog-list";
 const FILTER_ID: &str = "catalog-filter";
-
-fn t(key: &'static str) -> Lc {
-    Lc::t(key, &LOCALES_CATALOG)
-}
 
 // Ruta completa del catálogo, o de una de sus páginas (`"new"`, `"{id}/edit"`...).
 fn path(catalog: &Catalog, rest: &str) -> String {

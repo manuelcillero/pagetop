@@ -10,7 +10,7 @@ use crate::handlers::auth::login_error_key;
 use crate::signing::{
     self, CodeState, Credential, MAX_LENGTH, Purpose, SigningError, SigningInput,
 };
-use crate::{LOCALES_USER, config};
+use crate::{config, t};
 
 /// Campo de firma de una operación, para el formulario que la guarda.
 ///
@@ -161,23 +161,23 @@ impl Component for SigningField {
 
         let texts = Texts::of(self.purpose());
         let legend = match (&ask, self.meaning().lookup(cx)) {
-            (Ask::Other, _) => Lc::t(texts.other, &LOCALES_USER),
-            (_, Some(meaning)) => Lc::t(texts.as_meaning, &LOCALES_USER)
+            (Ask::Other, _) => t(texts.other),
+            (_, Some(meaning)) => t(texts.as_meaning)
                 .with_arg("name", name.clone())
                 .with_arg("meaning", meaning),
-            (_, None) => Lc::t(texts.as_name, &LOCALES_USER).with_arg("name", name.clone()),
+            (_, None) => t(texts.as_name).with_arg("name", name.clone()),
         };
         let lengths = |key: &'static str| {
-            Lc::t(key, &LOCALES_USER)
+            t(key)
                 .with_arg("min", config::SETTINGS.signing.min_length.to_string())
                 .with_arg("max", MAX_LENGTH.to_string())
         };
         let help = match &ask {
-            Ask::Password if password_required => Lc::t("signing-help-password", &LOCALES_USER),
+            Ask::Password if password_required => t("signing-help-password"),
             Ask::Code | Ask::Password => Lc::none(),
             Ask::NewCode(CodeState::Disabled) => lengths("signing-help-disabled"),
             Ask::NewCode(_) => lengths("signing-help-new"),
-            Ask::Other => Lc::t(texts.help_other, &LOCALES_USER).with_arg("name", name.clone()),
+            Ask::Other => t(texts.help_other).with_arg("name", name.clone()),
         };
         let errors = match &self.problem {
             Problem::None => vec![],
@@ -190,8 +190,7 @@ impl Component for SigningField {
                 name,
                 failed_attempts,
             } => {
-                let mut errors =
-                    vec![Lc::t(texts.not_allowed, &LOCALES_USER).with_arg("name", name.clone())];
+                let mut errors = vec![t(texts.not_allowed).with_arg("name", name.clone())];
                 if *failed_attempts > 0 {
                     errors.push(signing::failures_warning(*failed_attempts));
                 }
@@ -208,8 +207,7 @@ impl Component for SigningField {
         match ask {
             Ask::Code => {
                 fieldset = fieldset.with_child(
-                    secret("signing.code", Lc::t("field-signing-code", &LOCALES_USER))
-                        .with_autofocus(focus),
+                    secret("signing.code", t("field-signing-code")).with_autofocus(focus),
                 );
             }
             Ask::Password => {
@@ -219,21 +217,19 @@ impl Component for SigningField {
                 fieldset = fieldset
                     .with_child(password().with_autofocus(focus))
                     .with_child(
-                        secret(
-                            "signing.new_code",
-                            Lc::t("field-signing-new-code", &LOCALES_USER),
-                        )
-                        .with_minlength(u16::try_from(config::SETTINGS.signing.min_length).ok()),
+                        secret("signing.new_code", t("field-signing-new-code")).with_minlength(
+                            u16::try_from(config::SETTINGS.signing.min_length).ok(),
+                        ),
                     )
                     .with_child(secret(
                         "signing.confirm_code",
-                        Lc::t("field-signing-confirm-code", &LOCALES_USER),
+                        t("field-signing-confirm-code"),
                     ));
             }
             Ask::Other => {
                 let mut username = form::input::Field::text()
                     .with_name("signing.username")
-                    .with_label(Lc::t("field-username", &LOCALES_USER))
+                    .with_label(t("field-username"))
                     .with_autofocus(focus)
                     .with_required(true);
                 if let Some(value) = &self.username {
@@ -249,9 +245,9 @@ impl Component for SigningField {
             Ask::Other => ("btn-sign-cancel", "signing.cancel"),
             _ => ("btn-sign-other", "signing.other"),
         };
-        let switch = Lc::t(switch, &LOCALES_USER).with_arg("name", name);
+        let switch = t(switch).with_arg("name", name);
         let submit = if self.submit().is_none() {
-            Lc::t(texts.submit, &LOCALES_USER)
+            t(texts.submit)
         } else {
             self.submit().clone()
         };
@@ -347,9 +343,7 @@ impl SigningField {
             SigningError::SessionSigner => (Some(false), Problem::None),
             SigningError::WrongCode(remaining) => (
                 None,
-                Problem::Message(
-                    Lc::t("error-signing-code-wrong", &LOCALES_USER).with_number("n", remaining),
-                ),
+                Problem::Message(t("error-signing-code-wrong").with_number("n", remaining)),
             ),
             // El campo ya explica, según el estado de la clave, por qué pide una nueva.
             SigningError::NewCodeRequired => (None, Problem::None),
@@ -366,8 +360,8 @@ impl SigningField {
             SigningError::Auth(AuthError::InvalidCredentials) => (
                 None,
                 Problem::Auth {
-                    session: Lc::t("error-signing-password", &LOCALES_USER),
-                    other: Lc::t("error-invalid-credentials", &LOCALES_USER),
+                    session: t("error-signing-password"),
+                    other: t("error-invalid-credentials"),
                 },
             ),
             SigningError::Auth(err) => {
@@ -380,7 +374,7 @@ impl SigningField {
                     | AuthError::NoSession
                     | AuthError::SessionDataTooLarge(_)
                     | AuthError::SigningFromSafeMethod => session.clone(),
-                    err => Lc::t(login_error_key(err), &LOCALES_USER),
+                    err => t(login_error_key(err)),
                 };
                 (None, Problem::Auth { session, other })
             }
@@ -436,6 +430,6 @@ pub(crate) fn secret(name: &str, label: Lc) -> form::input::Field {
 fn password() -> form::input::Field {
     form::input::Field::password()
         .with_name("signing.password")
-        .with_label(Lc::t("field-password", &LOCALES_USER))
+        .with_label(t("field-password"))
         .with_required(true)
 }

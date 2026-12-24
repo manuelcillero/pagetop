@@ -6,7 +6,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::{HistoryEntry, REDACTED};
-use crate::LOCALES_SEAORM;
+use crate::t;
 
 type FnColumnLabel = Arc<dyn Fn(&str) -> Lc + Send + Sync>;
 type FnValue = Arc<dyn Fn(&str, &Json, &Context) -> Option<Lc> + Send + Sync>;
@@ -159,10 +159,6 @@ impl HistoryTable {
             .and_then(|f| f(column, value, cx))
             .unwrap_or_else(|| display_value(value))
     }
-}
-
-fn t(key: &'static str) -> Lc {
-    Lc::t(key, &LOCALES_SEAORM)
 }
 
 /// El valor de una columna como texto, tal como lo muestra [`HistoryTable`].

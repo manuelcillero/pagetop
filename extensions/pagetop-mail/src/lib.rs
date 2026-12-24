@@ -101,22 +101,23 @@ define sus correos como tipos propios, y el mismo correo se envía a cada destin
 ```rust,no_run
 # use pagetop::prelude::*;
 # use pagetop_mail::prelude::*;
-# include_locales!(LOCALES_SHOP);
+include_locales!(LOCALES_SHOP);
+
 struct Welcome {
     name: String,
 }
 
 impl MailTemplate for Welcome {
     fn subject(&self, cx: &Context) -> String {
-        Lc::t("welcome-subject", &LOCALES_SHOP).lookup(cx).unwrap_or_default()
+        t("welcome-subject").lookup(cx).unwrap_or_default()
     }
 
     fn html(&self, cx: &Context) -> Option<Markup> {
-        let greeting = Lc::t("welcome-greeting", &LOCALES_SHOP).with_arg("name", self.name.clone());
+        let greeting = t("welcome-greeting").with_arg("name", self.name.clone());
         Some(html! {
             p { (greeting.using(cx)) }
             p {
-                a href=(absolute_url("/shop")) { (Lc::t("welcome-visit", &LOCALES_SHOP).using(cx)) }
+                a href=(absolute_url("/shop")) { (t("welcome-visit").using(cx)) }
             }
         })
     }
@@ -310,11 +311,11 @@ pub struct Mail;
 #[async_trait]
 impl Extension for Mail {
     fn name(&self) -> Lc {
-        Lc::t("extension_name", &LOCALES_MAIL)
+        t("extension_name")
     }
 
     fn description(&self) -> Lc {
-        Lc::t("extension_description", &LOCALES_MAIL)
+        t("extension_description")
     }
 
     #[cfg(feature = "queue")]

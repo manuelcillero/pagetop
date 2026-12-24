@@ -5,8 +5,8 @@
 use pagetop::prelude::*;
 
 use crate::ADMIN_ROLES_PATH;
-use crate::LOCALES_USER;
 use crate::role_path;
+use crate::t;
 
 use crate::component::admin::{PermissionGroups, permission_fieldsets};
 use crate::component::{error_banner, form_actions};
@@ -40,7 +40,7 @@ impl Component for RolePermissionsForm {
         if !self.bundles().is_empty() {
             let mut field = form::check::Field::new()
                 .with_name("bundle_ids")
-                .with_help(Lc::t("help-role-bundles", &LOCALES_USER))
+                .with_help(t("help-role-bundles"))
                 .with_values(
                     self.bundles()
                         .iter()
@@ -52,7 +52,7 @@ impl Component for RolePermissionsForm {
             }
             form = form.with_child(
                 form::Fieldset::new()
-                    .with_legend(Lc::t("field-bundles", &LOCALES_USER))
+                    .with_legend(t("field-bundles"))
                     .with_child(field),
             );
         }

@@ -589,20 +589,20 @@ fn declare_admin_pages(bag: &mut AdminPageBag) {
         AdminPage::new(
             ADMIN_USERS,
             "people",
-            Lc::t("title-admin-users", &LOCALES_USER),
+            t("title-admin-users"),
             &permission::UserPermission::AdminUsers,
         )
-        .with_description(Lc::t("description-admin-users", &LOCALES_USER))
+        .with_description(t("description-admin-users"))
         .with_icon(Icon::with(icon::Core::Person)),
     );
     bag.add(
         AdminPage::new(
             ADMIN_ROLES,
             "people",
-            Lc::t("title-admin-roles", &LOCALES_USER),
+            t("title-admin-roles"),
             &permission::UserPermission::AdminRoles,
         )
-        .with_description(Lc::t("description-admin-roles", &LOCALES_USER))
+        .with_description(t("description-admin-roles"))
         .with_weight(10)
         .with_icon(Icon::with(icon::Core::Shield)),
     );
@@ -610,10 +610,10 @@ fn declare_admin_pages(bag: &mut AdminPageBag) {
         AdminPage::new(
             ADMIN_BUNDLES,
             "people",
-            Lc::t("title-admin-bundles", &LOCALES_USER),
+            t("title-admin-bundles"),
             &permission::UserPermission::AdminPermissions,
         )
-        .with_description(Lc::t("description-admin-bundles", &LOCALES_USER))
+        .with_description(t("description-admin-bundles"))
         .with_weight(15)
         .with_icon(Icon::with(icon::Core::Layers)),
     );
@@ -621,10 +621,10 @@ fn declare_admin_pages(bag: &mut AdminPageBag) {
         AdminPage::new(
             ADMIN_PERMISSIONS,
             "people",
-            Lc::t("title-admin-permissions", &LOCALES_USER),
+            t("title-admin-permissions"),
             &permission::UserPermission::AdminPermissions,
         )
-        .with_description(Lc::t("description-admin-permissions", &LOCALES_USER))
+        .with_description(t("description-admin-permissions"))
         .with_weight(20)
         .with_icon(Icon::with(icon::Core::Key)),
     );
@@ -650,8 +650,8 @@ fn is_system_role(role_id: i32) -> bool {
 // inglés y, al estar bloqueados, no se pueden editar.
 fn role_label(role_id: i32, label: &str) -> Lc {
     match role_id {
-        ANONYMOUS_ROLE_ID => Lc::t("role-anonymous", &LOCALES_USER),
-        AUTHENTICATED_ROLE_ID => Lc::t("role-authenticated", &LOCALES_USER),
+        ANONYMOUS_ROLE_ID => t("role-anonymous"),
+        AUTHENTICATED_ROLE_ID => t("role-authenticated"),
         _ => Lc::n(label.to_owned()),
     }
 }
@@ -664,11 +664,11 @@ pub struct User;
 #[async_trait]
 impl Extension for User {
     fn name(&self) -> Lc {
-        Lc::t("extension_name", &LOCALES_USER)
+        t("extension_name")
     }
 
     fn description(&self) -> Lc {
-        Lc::t("extension_description", &LOCALES_USER)
+        t("extension_description")
     }
 
     fn settings(&self) -> Option<&'static dyn LoadSettings> {

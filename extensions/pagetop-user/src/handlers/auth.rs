@@ -18,7 +18,7 @@ use crate::session;
 use crate::signing;
 use crate::throttle;
 use crate::token::{TokenKind, create_token, is_valid_token, revoke_tokens};
-use crate::{LOCALES_USER, LOGIN_PATH, PROFILE_PATH};
+use crate::{LOGIN_PATH, PROFILE_PATH, t};
 
 // **< Tipos de formularios >***********************************************************************
 
@@ -69,7 +69,7 @@ pub async fn login_get(
         return Redirect::see_other(waypoint.or(cx.route(PROFILE_PATH)));
     }
     let login = LoginForm::new().with_waypoint(waypoint);
-    login_page(request, Lc::t("title-login", &LOCALES_USER), login).await
+    login_page(request, t("title-login"), login).await
 }
 
 // **< login_post >*********************************************************************************
@@ -84,7 +84,7 @@ pub async fn login_post(
         Ok(session) => enter(&request, &waypoint, &session).await,
         Err(err) => {
             let login = login_error(LoginForm::new(), form, &err).with_waypoint(waypoint);
-            login_page(request, Lc::t("title-login", &LOCALES_USER), login).await
+            login_page(request, t("title-login"), login).await
         }
     }
 }
@@ -107,7 +107,7 @@ pub async fn switch_get(
         return Redirect::see_other(cx.route(LOGIN_PATH)).into_response();
     }
     let switch = LoginForm::new().switching().with_waypoint(waypoint);
-    login_page(request, Lc::t("title-switch-user", &LOCALES_USER), switch).await
+    login_page(request, t("title-switch-user"), switch).await
 }
 
 /// POST /user/switch - Abre la sesión de otra cuenta y cierra la anterior, como el inicio de
@@ -128,14 +128,14 @@ pub async fn switch_post(
         Ok(session) => enter(&request, &Waypoint::default(), &session).await,
         Err(err) if is_authenticated(&request) => {
             let switch = login_error(LoginForm::new().switching(), form, &err);
-            let title = Lc::t("title-switch-user", &LOCALES_USER);
+            let title = t("title-switch-user");
             login_page(request, title, switch.with_waypoint(waypoint)).await
         }
         // Sin el `waypoint`, como en `switch_get()`: quien entra puede no ser quien abrió el
         // formulario.
         Err(err) => {
             let login = login_error(LoginForm::new(), form, &err);
-            login_page(request, Lc::t("title-login", &LOCALES_USER), login).await
+            login_page(request, t("title-login"), login).await
         }
     }
 }
@@ -233,7 +233,7 @@ fn login_error(login: LoginForm, form: LoginFormData, err: &AuthError) -> LoginF
     };
     login
         .with_username(form.username)
-        .with_error(Lc::t(login_error_key(err), &LOCALES_USER))
+        .with_error(t(login_error_key(err)))
         .with_help_link(help)
 }
 
@@ -291,7 +291,7 @@ pub async fn register_get(request: HttpRequest) -> Result<Markup, ErrorPage> {
         return Err(ErrorPage::NotFound(request));
     }
     Page::new(request)
-        .with_title(Lc::t("title-register", &LOCALES_USER))
+        .with_title(t("title-register"))
         .with_child(RegisterForm::new())
         .render()
         .await
@@ -322,21 +322,16 @@ pub async fn register_post(
     match result {
         Ok(user_id) if config::SETTINGS.require_email_verification => {
             send_verification_mail(&request, user_id).await;
-            let title = Lc::t("title-register", &LOCALES_USER);
-            message_page(
-                request,
-                title,
-                Lc::t("msg-verification-sent", &LOCALES_USER),
-            )
-            .await
+            let title = t("title-register");
+            message_page(request, title, t("msg-verification-sent")).await
         }
         Ok(_) => Redirect::see_other(cx.route(LOGIN_PATH)).with_message(
             &cx,
             MessageLevel::Info,
-            Lc::t("msg-account-created", &LOCALES_USER),
+            t("msg-account-created"),
         ),
         Err(err) => Page::new(request)
-            .with_title(Lc::t("title-register", &LOCALES_USER))
+            .with_title(t("title-register"))
             .with_child(
                 RegisterForm::new()
                     .with_username(form.username)
@@ -354,7 +349,7 @@ pub async fn register_post(
 /// GET /user/password/reset - Formulario de solicitud de restablecimiento.
 pub async fn password_reset_get(request: HttpRequest) -> Result<Markup, ErrorPage> {
     Page::new(request)
-        .with_title(Lc::t("title-password-reset", &LOCALES_USER))
+        .with_title(t("title-password-reset"))
         .with_child(PasswordResetForm::new())
         .render()
         .await
@@ -371,8 +366,8 @@ pub async fn password_reset_post(
     // en el tiempo de respuesta: la búsqueda, el token y el correo se resuelven en segundo plano.
     // Sólo a cuentas activas: una pendiente o bloqueada no podría iniciar sesión con la nueva
     // contraseña. Superado el límite de solicitudes de la dirección IP, tampoco se envía nada.
-    let title = Lc::t("title-password-reset", &LOCALES_USER);
-    let sent = Lc::t("msg-password-reset-sent", &LOCALES_USER);
+    let title = t("title-password-reset");
+    let sent = t("msg-password-reset-sent");
     if !throttle::allow(&request) {
         return message_page(request, title, sent).await;
     }
@@ -438,7 +433,7 @@ pub async fn password_reset_confirm_get(
         return Err(ErrorPage::NotFound(request));
     }
     let page = Page::new(request)
-        .with_title(Lc::t("title-new-password", &LOCALES_USER))
+        .with_title(t("title-new-password"))
         .with_child(PasswordResetConfirmForm::new())
         .render()
         .await?;
@@ -465,16 +460,16 @@ pub async fn password_reset_confirm_post(
         Ok(()) => Redirect::see_other(cx.route(LOGIN_PATH)).with_message(
             &cx,
             MessageLevel::Info,
-            Lc::t("msg-password-reset-done", &LOCALES_USER),
+            t("msg-password-reset-done"),
         ),
         Err(err) => {
             let error = match err {
-                AuthError::InvalidToken => Lc::t("error-token-invalid", &LOCALES_USER),
+                AuthError::InvalidToken => t("error-token-invalid"),
                 err => map_auth_error(&err),
             };
             no_referrer(
                 Page::new(request)
-                    .with_title(Lc::t("title-new-password", &LOCALES_USER))
+                    .with_title(t("title-new-password"))
                     .with_child(PasswordResetConfirmForm::new().with_error(error))
                     .render()
                     .await
@@ -505,9 +500,9 @@ pub async fn verify_email_get(
     Ok(no_referrer(
         confirm_page(
             request,
-            Lc::t("title-verify-email", &LOCALES_USER),
-            Lc::t("msg-verify-email", &LOCALES_USER),
-            Lc::t("btn-verify-email", &LOCALES_USER),
+            t("title-verify-email"),
+            t("msg-verify-email"),
+            t("btn-verify-email"),
         )
         .await,
     ))
@@ -523,7 +518,7 @@ pub async fn verify_email_post(
         Ok(()) => Redirect::see_other(cx.route(LOGIN_PATH)).with_message(
             &cx,
             MessageLevel::Info,
-            Lc::t("msg-email-verified", &LOCALES_USER),
+            t("msg-email-verified"),
         ),
         Err(AuthError::Database(err)) => {
             trace::error!("Cannot verify the email of user {uid}: {err}");

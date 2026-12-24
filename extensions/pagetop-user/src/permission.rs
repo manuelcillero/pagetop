@@ -8,7 +8,7 @@
 
 use pagetop::prelude::*;
 
-use crate::LOCALES_USER;
+use crate::t;
 
 // **< Permisos integrados >************************************************************************
 
@@ -87,7 +87,7 @@ impl Permission for UserPermission {
             Self::AdminPermissions => "perm-admin-permissions",
             Self::BlockAccounts => "perm-block-accounts",
         };
-        Lc::t(key, &LOCALES_USER)
+        t(key)
     }
 
     fn group(&self) -> &'static str {
@@ -117,7 +117,7 @@ fn builtin_group_label(group: &str) -> Lc {
         GROUP_ADMINISTRATION => "group-administration",
         _ => unreachable!("unknown built-in permission group: {group}"),
     };
-    Lc::t(key, &LOCALES_USER)
+    t(key)
 }
 
 /// Registra los permisos propios de la extensión.

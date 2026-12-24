@@ -171,8 +171,7 @@ pub fn catalog_table(
 /// include_locales!(LOCALES_SHOP);
 ///
 /// fn red(insert: &mut InsertStatement) -> Result<(), DbErr> {
-///     let Some([name, name_lang, name_i18n]) = name_values(&Lc::t("color-red", &LOCALES_SHOP))
-///     else {
+///     let Some([name, name_lang, name_i18n]) = name_values(&t("color-red")) else {
 ///         return Err(DbErr::Custom("no name for color-red".to_owned()));
 ///     };
 ///     insert.values_panic(["RED".into(), name, name_lang, name_i18n]);

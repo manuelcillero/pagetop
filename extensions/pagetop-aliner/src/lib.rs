@@ -93,11 +93,11 @@ pub struct Aliner;
 #[async_trait]
 impl Extension for Aliner {
     fn name(&self) -> Lc {
-        Lc::t("extension_name", &LOCALES_ALINER)
+        t("extension_name")
     }
 
     fn description(&self) -> Lc {
-        Lc::t("extension_description", &LOCALES_ALINER)
+        t("extension_description")
     }
 
     fn theme(&self) -> Option<ThemeRef> {

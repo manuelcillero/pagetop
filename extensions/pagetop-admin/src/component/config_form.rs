@@ -1,7 +1,7 @@
 use pagetop::prelude::*;
 
-use crate::LOCALES_ADMIN;
 use crate::settings::{SettingFieldType, SettingsSchema, get_or};
+use crate::t;
 
 /// Formulario de un [`SettingsSchema`], con los valores guardados en la tabla `settings`.
 ///
@@ -176,7 +176,7 @@ impl Component for ConfigForm {
                 }
                 div class="admin-form-actions" {
                     button class="admin-btn admin-btn-primary" type="submit" {
-                        (Lc::t("config-save-label", &LOCALES_ADMIN).using(cx))
+                        (t("config-save-label").using(cx))
                     }
                 }
             }

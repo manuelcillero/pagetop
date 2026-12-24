@@ -23,11 +23,11 @@ async fn layout_responsive(request: HttpRequest) -> Result<Markup, ErrorPage> {
         .with_child(
             Intro::custom()
                 .with_title(Lc::n("PageTop"))
-                .with_slogan(Lc::t("responsive_slogan", &LOC))
+                .with_slogan(t("responsive_slogan"))
                 .with_child(Html::with(|cx| {
                     html! {
                         p class="intro-text-lead" {
-                            (Lc::t("responsive_note", &LOC).using(cx))
+                            (t("responsive_note").using(cx))
                         }
                     }
                 }))
@@ -44,25 +44,25 @@ async fn layout_responsive(request: HttpRequest) -> Result<Markup, ErrorPage> {
 
 fn activation_block() -> Block {
     Block::new()
-        .with_title(Lc::t("responsive_block_title_activation", &LOC))
+        .with_title(t("responsive_block_title_activation"))
         .with_child(caption(
-            Lc::t("responsive_title_activation", &LOC),
+            t("responsive_title_activation"),
             Lc::n("Flex::at(Breakpoint::Md)"),
         ))
         .with_child(
             demo_row(Flex::at(Breakpoint::Md).with_gap(align::Gap::Both(UnitValue::RelRem(0.5))))
-                .with_child(demo_box(Lc::t("responsive_box_nav_home", &LOC)))
-                .with_child(demo_box(Lc::t("responsive_box_nav_products", &LOC)))
-                .with_child(demo_box(Lc::t("responsive_box_nav_about", &LOC)))
-                .with_child(demo_box(Lc::t("responsive_box_nav_contact", &LOC))),
+                .with_child(demo_box(t("responsive_box_nav_home")))
+                .with_child(demo_box(t("responsive_box_nav_products")))
+                .with_child(demo_box(t("responsive_box_nav_about")))
+                .with_child(demo_box(t("responsive_box_nav_contact"))),
         )
 }
 
 fn direction_block() -> Block {
     Block::new()
-        .with_title(Lc::t("responsive_block_title_direction", &LOC))
+        .with_title(t("responsive_block_title_direction"))
         .with_child(caption(
-            Lc::t("responsive_title_direction", &LOC),
+            t("responsive_title_direction"),
             Lc::n(concat!(
                 "Flex::new()",
                 ".with_direction(Direction::Column)",
@@ -76,11 +76,8 @@ fn direction_block() -> Block {
                     .with_direction_at(Breakpoint::Md, flex::Direction::RowReverse)
                     .with_gap(align::Gap::Both(UnitValue::RelRem(0.5))),
             )
-            .with_child(sized_box(
-                Lc::t("responsive_box_image", &LOC),
-                "2.5rem 1rem",
-            ))
-            .with_child(demo_box(Lc::t("responsive_box_text", &LOC))),
+            .with_child(sized_box(t("responsive_box_image"), "2.5rem 1rem"))
+            .with_child(demo_box(t("responsive_box_text"))),
         )
 }
 
@@ -100,9 +97,9 @@ fn grid_block() -> Block {
         );
     }
     Block::new()
-        .with_title(Lc::t("responsive_block_title_grid", &LOC))
+        .with_title(t("responsive_block_title_grid"))
         .with_child(caption(
-            Lc::t("responsive_title_grid", &LOC),
+            t("responsive_title_grid"),
             Lc::n(concat!(
                 "FlexItem::new()",
                 ".with_size(ItemSize::Percent100)",
@@ -115,9 +112,9 @@ fn grid_block() -> Block {
 
 fn justify_align_block() -> Block {
     Block::new()
-        .with_title(Lc::t("responsive_block_title_justify_align", &LOC))
+        .with_title(t("responsive_block_title_justify_align"))
         .with_child(caption(
-            Lc::t("responsive_title_justify_align", &LOC),
+            t("responsive_title_justify_align"),
             Lc::n(concat!(
                 "Flex::new()",
                 ".with_justify(ContentJustify::Center)",
@@ -133,16 +130,16 @@ fn justify_align_block() -> Block {
                     .with_align(align::Items::Center)
                     .with_gap(align::Gap::Both(UnitValue::RelRem(0.5))),
             )
-            .with_child(demo_box(Lc::t("responsive_box_logo", &LOC)))
-            .with_child(demo_box(Lc::t("responsive_box_menu", &LOC))),
+            .with_child(demo_box(t("responsive_box_logo")))
+            .with_child(demo_box(t("responsive_box_menu"))),
         )
 }
 
 fn order_block() -> Block {
     Block::new()
-        .with_title(Lc::t("responsive_block_title_order", &LOC))
+        .with_title(t("responsive_block_title_order"))
         .with_child(caption(
-            Lc::t("responsive_title_order", &LOC),
+            t("responsive_title_order"),
             Lc::n(concat!(
                 "Flex::at(Breakpoint::Lg)",
                 " + FlexItem::new().with_order_at(Breakpoint::Lg, ItemOrder::First)",
@@ -150,8 +147,8 @@ fn order_block() -> Block {
         ))
         .with_child(
             demo_row(Flex::at(Breakpoint::Lg).with_gap(align::Gap::Both(UnitValue::RelRem(0.5))))
-                .with_child(demo_box(Lc::t("responsive_box_content", &LOC)))
-                .with_child(demo_box(Lc::t("responsive_box_sidebar", &LOC)).with_prop(
+                .with_child(demo_box(t("responsive_box_content")))
+                .with_child(demo_box(t("responsive_box_sidebar")).with_prop(
                     FlexItem::new().with_order_at(Breakpoint::Lg, flex::ItemOrder::First),
                 )),
         )
@@ -159,9 +156,9 @@ fn order_block() -> Block {
 
 fn gap_grow_block() -> Block {
     Block::new()
-        .with_title(Lc::t("responsive_block_title_gap_grow", &LOC))
+        .with_title(t("responsive_block_title_gap_grow"))
         .with_child(caption(
-            Lc::t("responsive_title_gap_grow", &LOC),
+            t("responsive_title_gap_grow"),
             Lc::n(concat!(
                 "Flex::new()",
                 ".with_gap(align::Gap::Both(RelRem(0.5)))",
@@ -175,10 +172,10 @@ fn gap_grow_block() -> Block {
                     .with_gap(align::Gap::Both(UnitValue::RelRem(0.5)))
                     .with_gap_at(Breakpoint::Md, align::Gap::Both(UnitValue::RelRem(1.5))),
             )
-            .with_child(demo_box(Lc::t("responsive_box_file", &LOC)))
-            .with_child(demo_box(Lc::t("responsive_box_edit", &LOC)))
+            .with_child(demo_box(t("responsive_box_file")))
+            .with_child(demo_box(t("responsive_box_edit")))
             .with_child(
-                demo_box(Lc::t("responsive_box_search", &LOC))
+                demo_box(t("responsive_box_search"))
                     .with_prop(FlexItem::new().with_grow_at(Breakpoint::Md, flex::ItemGrow::Is1)),
             ),
         )
@@ -234,7 +231,7 @@ fn demo_box(label: Lc) -> Container {
 
 // Etiqueta «Tarjeta N» para las cajas de la rejilla responsive.
 fn card_label(n: usize) -> Lc {
-    Lc::t("responsive_box_card", &LOC).with_arg("n", n.to_string())
+    t("responsive_box_card").with_arg("n", n.to_string())
 }
 
 // Fila de demostracion con fondo gris para visualizar los limites del propio contenedor flex.

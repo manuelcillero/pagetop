@@ -18,7 +18,7 @@ use crate::schema::{
     CODE, CREATED_AT, ID, IS_ACTIVE, NAME, NAME_I18N, NAME_LANG, NAME_MAX_LEN, ROW_VERSION,
     UPDATED_AT, UPDATED_BY, WEIGHT,
 };
-use crate::{LOCALES_CATALOG, config};
+use crate::{config, t};
 
 // **< CatalogError >*******************************************************************************
 
@@ -66,7 +66,7 @@ impl From<DbErr> for CatalogError {
 impl CatalogError {
     // Mensajes para el usuario.
     pub(crate) fn messages(&self) -> Vec<Lc> {
-        let t = |key| vec![Lc::t(key, &LOCALES_CATALOG)];
+        let t = |key| vec![t(key)];
         match self {
             Self::Db(_) => t("error-internal"),
             Self::NotFound => t("error-not-found"),
@@ -92,13 +92,13 @@ impl CatalogError {
     fn from_write(err: DbErr, catalog: &Catalog) -> Self {
         if err.is_unique_violation() {
             let message = if catalog.constraint_message().is_none() {
-                Lc::t("error-duplicate-any", &LOCALES_CATALOG)
+                t("error-duplicate-any")
             } else {
                 catalog.constraint_message().clone()
             };
             Self::Duplicate(vec![message])
         } else if err.is_foreign_key_violation() {
-            Self::Invalid(vec![Lc::t("error-missing-reference", &LOCALES_CATALOG)])
+            Self::Invalid(vec![t("error-missing-reference")])
         } else {
             err.into()
         }
@@ -108,7 +108,7 @@ impl CatalogError {
     // es una extensión que el catálogo no conoce.
     fn from_delete(err: DbErr) -> Self {
         if err.is_foreign_key_violation() {
-            Self::InUse(vec![Lc::t("error-in-use", &LOCALES_CATALOG)])
+            Self::InUse(vec![t("error-in-use")])
         } else {
             err.into()
         }
@@ -660,12 +660,10 @@ impl Input {
                 .chars()
                 .any(|c| c.is_control() && !(multiline && matches!(c, '\n' | '\r' | '\t')))
         };
-        let invalid = |key: &'static str, label: &Lc| {
-            Lc::t(key, &LOCALES_CATALOG).with_lc("field", label.clone())
-        };
+        let invalid = |key: &'static str, label: &Lc| t(key).with_lc("field", label.clone());
 
         let code = get(CODE).to_owned();
-        let code_label = Lc::t("field-code", &LOCALES_CATALOG);
+        let code_label = t("field-code");
         if creating && catalog.has_code() {
             if code.is_empty() {
                 errors.push(invalid("error-required", &code_label));
@@ -675,7 +673,7 @@ impl Input {
                         .with_number("max", catalog.code_max_len() as u32),
                 );
             } else if code.chars().any(char::is_whitespace) {
-                errors.push(Lc::t("error-code-spaces", &LOCALES_CATALOG));
+                errors.push(t("error-code-spaces"));
             }
         }
 
@@ -684,7 +682,7 @@ impl Input {
         }
 
         let name = get(NAME).to_owned();
-        let name_label = Lc::t("field-name", &LOCALES_CATALOG);
+        let name_label = t("field-name");
         if bad(&name, false) {
             errors.push(invalid("error-invalid-characters", &name_label));
         }
@@ -702,10 +700,7 @@ impl Input {
         let weight = match get(WEIGHT) {
             "" => 0,
             value => value.parse().unwrap_or_else(|_| {
-                errors.push(invalid(
-                    "error-not-a-number",
-                    &Lc::t("field-weight", &LOCALES_CATALOG),
-                ));
+                errors.push(invalid("error-not-a-number", &t("field-weight")));
                 0
             }),
         };
@@ -935,10 +930,7 @@ async fn validate(
             Err(err) => return Err(err),
         };
         if !valid {
-            errors.push(
-                Lc::t("error-invalid-option", &LOCALES_CATALOG)
-                    .with_lc("field", field.label().clone()),
-            );
+            errors.push(t("error-invalid-option").with_lc("field", field.label().clone()));
         }
     }
     if errors.is_empty() {
@@ -979,7 +971,7 @@ async fn check_tree(
     let Some(index) = parent_index(catalog) else {
         return Ok(Vec::new());
     };
-    let t = |key| Lc::t(key, &LOCALES_CATALOG);
+    let t = |key| t(key);
     let label = || catalog.fields()[index].label().clone();
     let scope = catalog
         .parent_scope()
@@ -1065,8 +1057,7 @@ async fn inactive_parent(
     };
     match find_locked(db, catalog, parent_id).await {
         Ok(parent) if !parent.is_active() => Ok(Some(
-            Lc::t("error-parent-inactive", &LOCALES_CATALOG)
-                .with_lc("field", catalog.fields()[index].label().clone()),
+            t("error-parent-inactive").with_lc("field", catalog.fields()[index].label().clone()),
         )),
         Ok(_) | Err(CatalogError::NotFound) => Ok(None),
         Err(err) => Err(err),
@@ -1095,10 +1086,9 @@ async fn inactive_references(
             continue;
         };
         match find_in(db, target, id).await {
-            Ok(record) if !record.is_active() => reasons.push(
-                Lc::t("error-reference-inactive", &LOCALES_CATALOG)
-                    .with_lc("field", field.label().clone()),
-            ),
+            Ok(record) if !record.is_active() => {
+                reasons.push(t("error-reference-inactive").with_lc("field", field.label().clone()))
+            }
             Ok(_) | Err(CatalogError::NotFound) => {}
             Err(err) => return Err(err),
         }
@@ -1152,8 +1142,7 @@ async fn count_children(
 // `id`: que tenga otros activos por debajo.
 pub(crate) async fn children_reason(catalog: &Catalog, id: i32) -> Result<Option<Lc>, DbErr> {
     let total = count_children(dbconn(), catalog, id, true).await?;
-    Ok((total > 0)
-        .then(|| Lc::t("error-has-children", &LOCALES_CATALOG).with_number("count", total as u32)))
+    Ok((total > 0).then(|| t("error-has-children").with_number("count", total as u32)))
 }
 
 // Comprueba que el registro no repite el código (al darlo de alta) ni ninguno de los conjuntos de
@@ -1218,7 +1207,7 @@ const NAME_PREFIX: &str = "name:";
 
 // Etiqueta de una columna (común o propia), para los mensajes y el historial.
 pub(crate) fn column_label(catalog: &Catalog, column: &str) -> Lc {
-    let t = |key| Lc::t(key, &LOCALES_CATALOG);
+    let t = |key| t(key);
     if let Some(langid) = column.strip_prefix(NAME_PREFIX) {
         if langid == default_lang() {
             return t("field-name");
@@ -1244,14 +1233,11 @@ pub(crate) fn column_label(catalog: &Catalog, column: &str) -> Lc {
 // «Ya hay otro registro con el mismo valor en Código», o «... con la misma combinación de Sede y
 // Nombre».
 fn duplicate_message(catalog: &Catalog, columns: &[&str]) -> Lc {
-    let mut message = Lc::t(
-        if columns.len() == 1 {
-            "error-duplicate"
-        } else {
-            "error-duplicate-combination"
-        },
-        &LOCALES_CATALOG,
-    );
+    let mut message = t(if columns.len() == 1 {
+        "error-duplicate"
+    } else {
+        "error-duplicate-combination"
+    });
     for (i, column) in columns.iter().take(3).enumerate() {
         message = message.with_lc(
             util::join!("field", (i + 1).to_string()),
@@ -1302,10 +1288,7 @@ pub(crate) async fn check(
     if let Some(current) = &current
         && diff(catalog, Some(&Input::from_record(current)), &input).is_empty()
     {
-        return Err(CatalogError::Unchanged(Lc::t(
-            "error-unchanged",
-            &LOCALES_CATALOG,
-        )));
+        return Err(CatalogError::Unchanged(t("error-unchanged")));
     }
     validate(dbconn(), catalog, &input, current.as_ref()).await
 }
@@ -1348,7 +1331,7 @@ pub(crate) async fn check_row_action(
         _ => None,
     };
     if let Some(key) = done {
-        return Err(CatalogError::Unchanged(Lc::t(key, &LOCALES_CATALOG)));
+        return Err(CatalogError::Unchanged(t(key)));
     }
     if row_version.is_some_and(|version| version != record.row_version()) {
         return Err(CatalogError::Conflict);
@@ -1707,7 +1690,7 @@ async fn set_active(
         let total = count_children(&txn, catalog, id, true).await?;
         if total > 0 {
             return Err(CatalogError::InUse(vec![
-                Lc::t("error-has-children", &LOCALES_CATALOG).with_number("count", total as u32),
+                t("error-has-children").with_number("count", total as u32),
             ]));
         }
     }
@@ -2092,7 +2075,7 @@ pub(crate) async fn plan_import(
     cx: &Context,
 ) -> Result<ImportPlan, DbErr> {
     let mut plan = ImportPlan::default();
-    let t = |key| Lc::t(key, &LOCALES_CATALOG);
+    let t = |key| t(key);
     let rows = match crate::csv::decode(text) {
         Ok(rows) => rows,
         Err(err) => {
@@ -2406,13 +2389,11 @@ async fn tree_errors_in_import(
     {
         let total = count_children(txn, catalog, previous.id(), true).await?;
         if total > 0 {
-            errors.push(
-                Lc::t("error-has-children", &LOCALES_CATALOG).with_number("count", total as u32),
-            );
+            errors.push(t("error-has-children").with_number("count", total as u32));
         }
     }
     Ok(errors.into_iter().next().map(|error| {
-        Lc::t("import-error-line", &LOCALES_CATALOG)
+        t("import-error-line")
             .with_number("line", line as u32)
             .with_lc("error", error)
     }))

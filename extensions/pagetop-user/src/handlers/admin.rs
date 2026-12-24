@@ -15,13 +15,13 @@ use pagetop_seaorm::db::*;
 
 use std::collections::HashMap;
 
-use crate::LOCALES_USER;
 use crate::account::Account;
 use crate::component::admin::{PermissionGroups, PermissionItem};
 use crate::error::AuthError;
 use crate::fields::FormFields;
 use crate::service::MACHINE_NAME_MAX_CHARS;
 use crate::service::role_admin::RoleBundle;
+use crate::t;
 
 // Cuenta de quien hace la petición, para auditar lo que cambia. Las rutas del panel sólo llegan a
 // sus handlers con sesión, así que sin ella se deniega el acceso.
@@ -71,8 +71,7 @@ pub(crate) fn fields_error(request: HttpRequest, err: DbErr) -> ErrorPage {
 // historial (ver `pagetop_seaorm::db::audit`); sin ella no hay historial que mostrar.
 pub(crate) fn history_button(path: String) -> Option<Button> {
     audit::history_source().map(|_| {
-        Button::anchor(Lc::t("btn-history", &LOCALES_USER), path)
-            .with_style(button::Style::Outline(Intent::Neutral))
+        Button::anchor(t("btn-history"), path).with_style(button::Style::Outline(Intent::Neutral))
     })
 }
 
@@ -151,17 +150,15 @@ pub(crate) fn permission_blocks(
     empty: Lc,
     cx: &Context,
 ) -> Vec<Block> {
-    let own = Lc::t("value-permission-own", &LOCALES_USER)
-        .lookup(cx)
-        .unwrap_or_default();
+    let own = t("value-permission-own").lookup(cx).unwrap_or_default();
     let blocks: Vec<Block> = groups
         .iter()
         .filter_map(|(group_label, permissions)| {
             let mut table = Table::new().with_prop(PropsOp::add_classes("user-admin-table"));
             if origin {
                 table = table
-                    .with_column(Lc::t("col-permission", &LOCALES_USER))
-                    .with_column(Lc::t("col-origin", &LOCALES_USER));
+                    .with_column(t("col-permission"))
+                    .with_column(t("col-origin"));
             }
             let mut any = false;
             for permission in permissions {
@@ -196,7 +193,7 @@ pub(crate) fn permission_blocks(
     if blocks.is_empty() {
         return vec![
             Block::new()
-                .with_title(Lc::t("title-admin-permissions", &LOCALES_USER))
+                .with_title(t("title-admin-permissions"))
                 .with_child(Table::new().with_empty(empty)),
         ];
     }
@@ -208,70 +205,61 @@ pub(crate) fn permission_blocks(
 pub(crate) fn map_auth_error(err: &AuthError) -> Lc {
     match err {
         AuthError::PasswordTooShort(n) => {
-            Lc::t("error-password-too-short", &LOCALES_USER).with_arg("n", n.to_string())
+            t("error-password-too-short").with_arg("n", n.to_string())
         }
-        AuthError::PasswordMismatch => Lc::t("error-password-mismatch", &LOCALES_USER),
-        AuthError::InvalidSigningCode { min, max } => {
-            Lc::t("error-signing-code-invalid", &LOCALES_USER)
-                .with_arg("min", min.to_string())
-                .with_arg("max", max.to_string())
-        }
-        AuthError::SigningCodeMismatch => Lc::t("error-signing-code-mismatch", &LOCALES_USER),
-        AuthError::InvalidTimezone => Lc::t("error-invalid-timezone", &LOCALES_USER),
-        AuthError::InvalidLanguage => Lc::t("error-invalid-language", &LOCALES_USER),
-        AuthError::InvalidTheme => Lc::t("error-invalid-theme", &LOCALES_USER),
-        AuthError::AboutTooLong(n) => {
-            Lc::t("error-about-too-long", &LOCALES_USER).with_arg("n", n.to_string())
-        }
+        AuthError::PasswordMismatch => t("error-password-mismatch"),
+        AuthError::InvalidSigningCode { min, max } => t("error-signing-code-invalid")
+            .with_arg("min", min.to_string())
+            .with_arg("max", max.to_string()),
+        AuthError::SigningCodeMismatch => t("error-signing-code-mismatch"),
+        AuthError::InvalidTimezone => t("error-invalid-timezone"),
+        AuthError::InvalidLanguage => t("error-invalid-language"),
+        AuthError::InvalidTheme => t("error-invalid-theme"),
+        AuthError::AboutTooLong(n) => t("error-about-too-long").with_arg("n", n.to_string()),
         AuthError::DisplayNameTooLong(n) => {
-            Lc::t("error-display-name-too-long", &LOCALES_USER).with_arg("n", n.to_string())
+            t("error-display-name-too-long").with_arg("n", n.to_string())
         }
-        AuthError::UsernameTaken => Lc::t("error-username-taken", &LOCALES_USER),
-        AuthError::InvalidUsername => Lc::t("error-invalid-username", &LOCALES_USER),
-        AuthError::InvalidEmail => Lc::t("error-invalid-email", &LOCALES_USER),
-        AuthError::EmailTaken => Lc::t("error-email-taken", &LOCALES_USER),
-        AuthError::SameEmail => Lc::t("error-same-email", &LOCALES_USER),
-        AuthError::TooManyRequests => Lc::t("error-too-many-requests", &LOCALES_USER),
-        AuthError::AccountLocked => Lc::t("error-account-locked", &LOCALES_USER),
-        AuthError::UserNotFound => Lc::t("error-user-not-found", &LOCALES_USER),
-        AuthError::RoleNotFound => Lc::t("error-role-not-found", &LOCALES_USER),
-        AuthError::RoleMachineNameTaken => Lc::t("error-role-machine-name-taken", &LOCALES_USER),
-        AuthError::InvalidMachineName => Lc::t("error-invalid-machine-name", &LOCALES_USER)
-            .with_number("n", u32::from(MACHINE_NAME_MAX_CHARS)),
+        AuthError::UsernameTaken => t("error-username-taken"),
+        AuthError::InvalidUsername => t("error-invalid-username"),
+        AuthError::InvalidEmail => t("error-invalid-email"),
+        AuthError::EmailTaken => t("error-email-taken"),
+        AuthError::SameEmail => t("error-same-email"),
+        AuthError::TooManyRequests => t("error-too-many-requests"),
+        AuthError::AccountLocked => t("error-account-locked"),
+        AuthError::UserNotFound => t("error-user-not-found"),
+        AuthError::RoleNotFound => t("error-role-not-found"),
+        AuthError::RoleMachineNameTaken => t("error-role-machine-name-taken"),
+        AuthError::InvalidMachineName => {
+            t("error-invalid-machine-name").with_number("n", u32::from(MACHINE_NAME_MAX_CHARS))
+        }
         AuthError::InvalidRoleLabel(n) => {
-            Lc::t("error-invalid-role-label", &LOCALES_USER).with_arg("n", n.to_string())
+            t("error-invalid-role-label").with_arg("n", n.to_string())
         }
-        AuthError::RoleLocked => Lc::t("error-role-locked", &LOCALES_USER),
-        AuthError::RoleInUse => Lc::t("error-role-in-use", &LOCALES_USER),
-        AuthError::BundleNotFound => Lc::t("error-bundle-not-found", &LOCALES_USER),
-        AuthError::BundleMachineNameTaken => {
-            Lc::t("error-bundle-machine-name-taken", &LOCALES_USER)
-        }
+        AuthError::RoleLocked => t("error-role-locked"),
+        AuthError::RoleInUse => t("error-role-in-use"),
+        AuthError::BundleNotFound => t("error-bundle-not-found"),
+        AuthError::BundleMachineNameTaken => t("error-bundle-machine-name-taken"),
         AuthError::InvalidBundleLabel(n) => {
-            Lc::t("error-invalid-bundle-label", &LOCALES_USER).with_arg("n", n.to_string())
+            t("error-invalid-bundle-label").with_arg("n", n.to_string())
         }
-        AuthError::BundleInUse => Lc::t("error-bundle-in-use", &LOCALES_USER),
-        AuthError::LastAdministrator => Lc::t("error-last-administrator", &LOCALES_USER),
-        AuthError::CannotBlockSelf => Lc::t("error-cannot-block-self", &LOCALES_USER),
-        AuthError::CannotModifyOwnAdminFlag => {
-            Lc::t("error-cannot-modify-own-admin-flag", &LOCALES_USER)
-        }
-        AuthError::UnknownPermission(_) => Lc::t("error-unknown-permission", &LOCALES_USER),
-        AuthError::AccountAwaitingApproval => {
-            Lc::t("error-account-awaiting-approval", &LOCALES_USER)
-        }
-        AuthError::ExternalUnavailable => Lc::t("error-external-unavailable", &LOCALES_USER),
-        AuthError::PasswordManagedExternally => Lc::t("error-password-managed", &LOCALES_USER),
-        AuthError::IdentityTaken => Lc::t("error-identity-taken", &LOCALES_USER),
-        AuthError::ProtectedAccount => Lc::t("error-protected-account", &LOCALES_USER),
-        AuthError::AdministratorAccount => Lc::t("error-administrator-account", &LOCALES_USER),
-        AuthError::NotPendingIdentity => Lc::t("error-not-pending-identity", &LOCALES_USER),
+        AuthError::BundleInUse => t("error-bundle-in-use"),
+        AuthError::LastAdministrator => t("error-last-administrator"),
+        AuthError::CannotBlockSelf => t("error-cannot-block-self"),
+        AuthError::CannotModifyOwnAdminFlag => t("error-cannot-modify-own-admin-flag"),
+        AuthError::UnknownPermission(_) => t("error-unknown-permission"),
+        AuthError::AccountAwaitingApproval => t("error-account-awaiting-approval"),
+        AuthError::ExternalUnavailable => t("error-external-unavailable"),
+        AuthError::PasswordManagedExternally => t("error-password-managed"),
+        AuthError::IdentityTaken => t("error-identity-taken"),
+        AuthError::ProtectedAccount => t("error-protected-account"),
+        AuthError::AdministratorAccount => t("error-administrator-account"),
+        AuthError::NotPendingIdentity => t("error-not-pending-identity"),
         // Quien usa la aplicación sólo ve el mensaje genérico; el motivo (también el de un auditor
         // que falla, que deshace el cambio) queda en las trazas para quien la opera.
         AuthError::Database(err) => {
             trace::error!("Account operation failed: {err}");
-            Lc::t("error-internal", &LOCALES_USER)
+            t("error-internal")
         }
-        _ => Lc::t("error-internal", &LOCALES_USER),
+        _ => t("error-internal"),
     }
 }

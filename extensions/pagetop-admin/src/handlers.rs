@@ -3,10 +3,10 @@ use std::collections::HashMap;
 use pagetop::prelude::*;
 use serde_json::Value as Json;
 
-use crate::LOCALES_ADMIN;
 use crate::action::config_forms;
 use crate::component::ConfigForm;
 use crate::settings::{self, SettingFieldType, SettingsSchema};
+use crate::t;
 
 // **< Config form >********************************************************************************
 
@@ -72,10 +72,6 @@ pub async fn config_form_post(
         .with_child(ConfigForm::with_schema(schema.clone()))
         .render()
         .await
-}
-
-fn t(key: &'static str) -> Lc {
-    Lc::t(key, &LOCALES_ADMIN)
 }
 
 // Clave y valor de cada campo del esquema en el envío, o el mensaje para el usuario si falta un

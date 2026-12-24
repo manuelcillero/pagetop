@@ -348,7 +348,6 @@ use thiserror::Error;
 
 use std::collections::HashMap;
 
-use crate::LOCALES_USER;
 use crate::account::Account;
 use crate::auth::NewSession;
 use crate::config;
@@ -359,6 +358,7 @@ use crate::mail::{Notice, send_external_notice, send_notice};
 use crate::password;
 use crate::provider;
 use crate::session;
+use crate::t;
 use crate::trail::{self, UserState};
 
 // Longitud máxima de una clave de firma, y el mayor valor de `[user.signing] min_length`.
@@ -639,7 +639,7 @@ async fn close_session(session: NewSession) {
 
 // Aviso de los fallos que tiene la clave de firma desde la última vez que se acertó con ella.
 pub(crate) fn failures_warning(failed_attempts: u32) -> Lc {
-    Lc::t("msg-signing-code-failures", &LOCALES_USER).with_number("n", failed_attempts)
+    t("msg-signing-code-failures").with_number("n", failed_attempts)
 }
 
 // Aviso para `user` al abrir una sesión suya: los fallos que tiene su clave de firma o, si la han
@@ -649,7 +649,7 @@ pub(crate) fn sign_in_warning(user: &user::Model) -> Lc {
         return Lc::none();
     }
     match (CodeState::of_user(user), user.signing_code_failures) {
-        (CodeState::Disabled, _) => Lc::t("msg-signing-code-disabled", &LOCALES_USER),
+        (CodeState::Disabled, _) => t("msg-signing-code-disabled"),
         (CodeState::Usable, failures @ 1..) => failures_warning(failures.unsigned_abs()),
         _ => Lc::none(),
     }

@@ -31,16 +31,15 @@ use pagetop::prelude::*;
 ///
 /// impl MailTemplate for OrderShipped {
 ///     fn subject(&self, cx: &Context) -> String {
-///         Lc::t("mail-shipped-subject", &LOCALES_SHOP)
+///         t("mail-shipped-subject")
 ///             .with_arg("order", self.order.to_string())
 ///             .lookup(cx)
 ///             .unwrap_or_default()
 ///     }
 ///
 ///     fn html(&self, cx: &Context) -> Option<Markup> {
-///         let greeting =
-///             Lc::t("mail-greeting", &LOCALES_SHOP).with_arg("name", self.customer.clone());
-///         let track = Lc::t("mail-track", &LOCALES_SHOP);
+///         let greeting = t("mail-greeting").with_arg("name", self.customer.clone());
+///         let track = t("mail-track");
 ///         Some(html! {
 ///             p { (greeting.using(cx)) }
 ///             p { a href=(self.tracking_url) { (track.using(cx)) } }
@@ -48,7 +47,7 @@ use pagetop::prelude::*;
 ///     }
 ///
 ///     fn text(&self, cx: &Context) -> Option<String> {
-///         let greeting = Lc::t("mail-greeting", &LOCALES_SHOP)
+///         let greeting = t("mail-greeting")
 ///             .with_arg("name", self.customer.clone())
 ///             .lookup(cx)
 ///             .unwrap_or_default();

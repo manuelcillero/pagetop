@@ -27,8 +27,8 @@ use crate::session;
 use crate::signing::{self, CodeState};
 use crate::throttle;
 use crate::{
-    EMAIL_PATH, LOCALES_USER, LOGIN_PATH, PROFILE_EDIT_PATH, PROFILE_PASSWORD_PATH, PROFILE_PATH,
-    PROFILE_SIGNING_PATH,
+    EMAIL_PATH, LOGIN_PATH, PROFILE_EDIT_PATH, PROFILE_PASSWORD_PATH, PROFILE_PATH,
+    PROFILE_SIGNING_PATH, t,
 };
 
 // **< current_user_id / login_redirect >***********************************************************
@@ -64,11 +64,7 @@ pub(crate) fn offer_login(request: &HttpRequest) -> Option<Response> {
     Some(if request.method().is_safe() {
         response
     } else {
-        response.with_message(
-            &cx,
-            MessageLevel::Warning,
-            Lc::t("msg-login-required", &LOCALES_USER),
-        )
+        response.with_message(&cx, MessageLevel::Warning, t("msg-login-required"))
     })
 }
 
@@ -114,7 +110,7 @@ pub(crate) async fn profile_get(request: HttpRequest) -> Response {
         page.context(),
     );
 
-    page.with_title(Lc::t("title-profile", &LOCALES_USER))
+    page.with_title(t("title-profile"))
         .with_child(details_block)
         .with_child(managed_note(policy.as_ref()))
         .with_child(actions)
@@ -132,8 +128,8 @@ fn managed_note(policy: Option<&AccountPolicy>) -> Html {
         let Some((label, help)) = &note else {
             return html! {};
         };
-        let text = Lc::t("help-account-managed", &LOCALES_USER)
-            .with_arg("provider", label.lookup(cx).unwrap_or_default());
+        let text =
+            t("help-account-managed").with_arg("provider", label.lookup(cx).unwrap_or_default());
         html! {
             p class="user-managed-note" {
                 (text.using(cx))
@@ -187,38 +183,26 @@ fn profile_actions(
     let mut actions = Flex::buttons();
     if can_edit {
         actions = actions.with_child(
-            Button::anchor(
-                Lc::t("btn-edit-profile", &LOCALES_USER),
-                cx.route(PROFILE_EDIT_PATH),
-            )
-            .with_style(button::Style::Solid(Intent::Primary)),
+            Button::anchor(t("btn-edit-profile"), cx.route(PROFILE_EDIT_PATH))
+                .with_style(button::Style::Solid(Intent::Primary)),
         );
     }
     if can_change_email {
         actions = actions.with_child(
-            Button::anchor(
-                Lc::t("btn-change-email", &LOCALES_USER),
-                cx.route(EMAIL_PATH),
-            )
-            .with_style(button::Style::Solid(Intent::Neutral)),
+            Button::anchor(t("btn-change-email"), cx.route(EMAIL_PATH))
+                .with_style(button::Style::Solid(Intent::Neutral)),
         );
     }
     if can_change_password {
         actions = actions.with_child(
-            Button::anchor(
-                Lc::t("btn-set-password", &LOCALES_USER),
-                cx.route(PROFILE_PASSWORD_PATH),
-            )
-            .with_style(button::Style::Solid(Intent::Neutral)),
+            Button::anchor(t("btn-set-password"), cx.route(PROFILE_PASSWORD_PATH))
+                .with_style(button::Style::Solid(Intent::Neutral)),
         );
     }
     if let Some(state) = signing_code {
         actions = actions.with_child(
-            Button::anchor(
-                Lc::t(signing_button_key(state), &LOCALES_USER),
-                cx.route(PROFILE_SIGNING_PATH),
-            )
-            .with_style(button::Style::Solid(Intent::Neutral)),
+            Button::anchor(t(signing_button_key(state)), cx.route(PROFILE_SIGNING_PATH))
+                .with_style(button::Style::Solid(Intent::Neutral)),
         );
     }
     actions
@@ -234,13 +218,10 @@ fn signing_button_key(state: CodeState) -> &'static str {
 
 // Título de la página de la clave de firma, como el botón que lleva a ella.
 fn signing_title(state: CodeState) -> Lc {
-    Lc::t(
-        match state {
-            CodeState::Missing => "title-profile-signing-new",
-            _ => "title-profile-signing",
-        },
-        &LOCALES_USER,
-    )
+    t(match state {
+        CodeState::Missing => "title-profile-signing-new",
+        _ => "title-profile-signing",
+    })
 }
 
 // Bloque de sólo lectura con los roles del usuario autenticado. A diferencia de la vista de
@@ -255,11 +236,7 @@ async fn profile_roles(roles: &[role::Model], cx: &mut Context) -> Block {
     let mut items: Vec<(Lc, Option<Markup>)> = Vec::with_capacity(roles.len());
     for r in roles {
         let system_badge = if r.locked {
-            Some(
-                Badge::warning(Lc::t("badge-system-role", &LOCALES_USER))
-                    .render(cx)
-                    .await,
-            )
+            Some(Badge::warning(t("badge-system-role")).render(cx).await)
         } else {
             None
         };
@@ -267,7 +244,7 @@ async fn profile_roles(roles: &[role::Model], cx: &mut Context) -> Block {
     }
 
     Block::new()
-        .with_title(Lc::t("field-roles", &LOCALES_USER))
+        .with_title(t("field-roles"))
         .with_child(Html::with(move |cx| {
             html! {
                 ul class="user-profile-roles" {
@@ -336,24 +313,24 @@ fn public_profile_details(user: &user::Model, cx: &Context) -> Block {
         .with_prop(PropsOp::add_classes("user-details-table"))
         .with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-username-admin", &LOCALES_USER))
+                .with_cell(t("field-username-admin"))
                 .with_cell(user.username.as_str()),
         )
         .with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-display-name", &LOCALES_USER))
+                .with_cell(t("field-display-name"))
                 .with_cell(user.display_name.as_deref().unwrap_or("-")),
         )
         .with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-about", &LOCALES_USER))
+                .with_cell(t("field-about"))
                 .with_cell(multiline_text(
                     user.about.clone().unwrap_or_else(|| "-".into()),
                 )),
         )
         .with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-member-since", &LOCALES_USER))
+                .with_cell(t("field-member-since"))
                 .with_cell(member_since),
         );
     Block::new().with_child(table)
@@ -469,7 +446,7 @@ async fn render_profile_edit(request: HttpRequest, form: UserForm) -> Response {
     let form = form
         .with_mode(UserFormMode::Profile)
         .with_allow_username_field(can_change_username);
-    render_profile_page(request, Lc::t("title-profile-edit", &LOCALES_USER), form).await
+    render_profile_page(request, t("title-profile-edit"), form).await
 }
 
 // **< password_get / password_post >***************************************************************
@@ -479,7 +456,7 @@ pub(crate) async fn password_get(request: HttpRequest) -> Result<Response, Error
     let Some(id) = current_user_id(&request) else {
         return Ok(login_redirect(request, PROFILE_PASSWORD_PATH));
     };
-    let title = Lc::t("title-profile-password", &LOCALES_USER);
+    let title = t("title-profile-password");
     if let Some(policy) = locked_by_policy(id, AccountPolicy::password).await {
         return Ok(managed_page(request, title, &policy).await);
     }
@@ -503,7 +480,7 @@ pub(crate) async fn password_post(
         return Ok(login_redirect(request, PROFILE_PASSWORD_PATH));
     };
     if let Some(policy) = locked_by_policy(id, AccountPolicy::password).await {
-        let title = Lc::t("title-profile-password", &LOCALES_USER);
+        let title = t("title-profile-password");
         return Ok(managed_page(request, title, &policy).await);
     }
 
@@ -524,10 +501,10 @@ pub(crate) async fn password_post(
         }
         Err(err) => {
             let error = match err {
-                AuthError::InvalidCredentials => Lc::t("error-current-password", &LOCALES_USER),
+                AuthError::InvalidCredentials => t("error-current-password"),
                 err => map_auth_error(&err),
             };
-            let title = Lc::t("title-profile-password", &LOCALES_USER);
+            let title = t("title-profile-password");
             let form = ChangePasswordForm::new().with_error(error);
             Ok(render_profile_page(request, title, form).await)
         }
@@ -584,7 +561,7 @@ pub(crate) async fn signing_post(
             Ok(Redirect::see_other(cx.route(PROFILE_PATH)).with_message(
                 &cx,
                 MessageLevel::Info,
-                Lc::t("msg-signing-code-saved", &LOCALES_USER),
+                t("msg-signing-code-saved"),
             ))
         }
         Err(err) => {
@@ -592,7 +569,7 @@ pub(crate) async fn signing_post(
                 return Err(ErrorPage::InternalError(request));
             };
             let error = match err {
-                AuthError::InvalidCredentials => Lc::t("error-current-password", &LOCALES_USER),
+                AuthError::InvalidCredentials => t("error-current-password"),
                 err => map_auth_error(&err),
             };
             let form = SigningCodeForm::new().with_error(error);
@@ -611,7 +588,7 @@ pub(crate) async fn email_get(request: HttpRequest) -> Result<Response, ErrorPag
     let Ok(user) = user_admin::find_user(id).await else {
         return Err(ErrorPage::NotFound(request));
     };
-    let title = Lc::t("title-profile-email", &LOCALES_USER);
+    let title = t("title-profile-email");
     if let Some(policy) = provider::account_policy(&user)
         .await
         .filter(|policy| !policy.email().is_editable())
@@ -639,7 +616,7 @@ pub(crate) async fn email_post(
         return Ok(login_redirect(request, EMAIL_PATH));
     };
     if let Some(policy) = locked_by_policy(id, AccountPolicy::email).await {
-        let title = Lc::t("title-profile-email", &LOCALES_USER);
+        let title = t("title-profile-email");
         return Ok(managed_page(request, title, &policy).await);
     }
 
@@ -652,24 +629,19 @@ pub(crate) async fn email_post(
         Ok((user, new_email, token)) => {
             send_email_change_mail(&request, &user, &new_email, &token);
             send_notice(&request, Notice::EmailChangeRequested, &user);
-            let title = Lc::t("title-profile-email", &LOCALES_USER);
-            Ok(message_page(
-                request,
-                title,
-                Lc::t("msg-email-change-sent", &LOCALES_USER),
-            )
-            .await)
+            let title = t("title-profile-email");
+            Ok(message_page(request, title, t("msg-email-change-sent")).await)
         }
         Err(err) => {
             let error = match err {
-                AuthError::InvalidCredentials => Lc::t("error-current-password", &LOCALES_USER),
+                AuthError::InvalidCredentials => t("error-current-password"),
                 err => map_auth_error(&err),
             };
             let pending = user_admin::find_user(id)
                 .await
                 .ok()
                 .and_then(|user| user.pending_email);
-            let title = Lc::t("title-profile-email", &LOCALES_USER);
+            let title = t("title-profile-email");
             let form = ChangeEmailForm::new()
                 .with_email(form.email)
                 .with_pending_email(pending)
@@ -700,9 +672,9 @@ pub(crate) async fn email_confirm_get(
     Ok(no_referrer(
         confirm_page(
             request,
-            Lc::t("title-confirm-email-change", &LOCALES_USER),
-            Lc::t("msg-confirm-email-change", &LOCALES_USER),
-            Lc::t("btn-confirm-email-change", &LOCALES_USER),
+            t("title-confirm-email-change"),
+            t("msg-confirm-email-change"),
+            t("btn-confirm-email-change"),
         )
         .await,
     ))
@@ -719,14 +691,12 @@ pub(crate) async fn email_confirm_post(
             Redirect::see_other(cx.route(PROFILE_PATH)).with_message(
                 &cx,
                 MessageLevel::Info,
-                Lc::t("msg-email-changed", &LOCALES_USER),
+                t("msg-email-changed"),
             )
         }
         Err(AuthError::EmailTaken) => {
-            let title = Lc::t("title-confirm-email-change", &LOCALES_USER);
-            no_referrer(
-                message_page(request, title, Lc::t("error-email-taken", &LOCALES_USER)).await,
-            )
+            let title = t("title-confirm-email-change");
+            no_referrer(message_page(request, title, t("error-email-taken")).await)
         }
         Err(AuthError::Database(err)) => {
             trace::error!("Cannot apply the new email of user {uid}: {err}");

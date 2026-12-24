@@ -22,7 +22,7 @@ async fn layout_flex(request: HttpRequest) -> Result<Markup, ErrorPage> {
         .with_child(
             Intro::custom()
                 .with_title(Lc::n("PageTop"))
-                .with_slogan(Lc::t("flex_slogan", &LOC))
+                .with_slogan(t("flex_slogan"))
                 .with_child(direction_block())
                 .with_child(justify_block())
                 .with_child(align_block())
@@ -36,7 +36,7 @@ async fn layout_flex(request: HttpRequest) -> Result<Markup, ErrorPage> {
 }
 
 fn direction_block() -> Block {
-    let mut block = Block::new().with_title(Lc::t("flex_block_title_direction", &LOC));
+    let mut block = Block::new().with_title(t("flex_block_title_direction"));
 
     let direction_variants: [(&str, Flex, &str); 4] = [
         ("flex_title_direction_row", Flex::new(), "Flex::new()"),
@@ -58,7 +58,7 @@ fn direction_block() -> Block {
     ];
     for (title_key, flex, code) in direction_variants {
         block = block
-            .with_child(caption(Lc::t(title_key, &LOC), Lc::n(code)))
+            .with_child(caption(t(title_key), Lc::n(code)))
             .with_child(
                 demo_row(flex)
                     .with_child(demo_box(flex_item("1")))
@@ -70,7 +70,7 @@ fn direction_block() -> Block {
 }
 
 fn justify_block() -> Block {
-    let mut block = Block::new().with_title(Lc::t("flex_block_title_justify", &LOC));
+    let mut block = Block::new().with_title(t("flex_block_title_justify"));
 
     let justify_variants: [(&str, flex::ContentJustify, &str); 6] = [
         (
@@ -106,7 +106,7 @@ fn justify_block() -> Block {
     ];
     for (title_key, justify, code) in justify_variants {
         block = block
-            .with_child(caption(Lc::t(title_key, &LOC), Lc::n(code)))
+            .with_child(caption(t(title_key), Lc::n(code)))
             .with_child(
                 demo_row(
                     Flex::new()
@@ -122,7 +122,7 @@ fn justify_block() -> Block {
 }
 
 fn align_block() -> Block {
-    let mut block = Block::new().with_title(Lc::t("flex_block_title_align", &LOC));
+    let mut block = Block::new().with_title(t("flex_block_title_align"));
 
     let align_variants: [(&str, align::Items, &str); 4] = [
         (
@@ -148,21 +148,21 @@ fn align_block() -> Block {
     ];
     for (title_key, align, code) in align_variants {
         block = block
-            .with_child(caption(Lc::t(title_key, &LOC), Lc::n(code)))
+            .with_child(caption(t(title_key), Lc::n(code)))
             .with_child(
                 demo_row(
                     Flex::new()
                         .with_align(align)
                         .with_gap(align::Gap::Both(UnitValue::RelRem(0.5))),
                 )
-                .with_child(sized_box(Lc::t("flex_box_tall", &LOC), "2.5rem 1rem"))
-                .with_child(demo_box(Lc::t("flex_box_medium", &LOC)))
-                .with_child(sized_box(Lc::t("flex_box_short", &LOC), "0.15rem 1rem")),
+                .with_child(sized_box(t("flex_box_tall"), "2.5rem 1rem"))
+                .with_child(demo_box(t("flex_box_medium")))
+                .with_child(sized_box(t("flex_box_short"), "0.15rem 1rem")),
             );
     }
     block
         .with_child(caption(
-            Lc::t("flex_title_align_baseline", &LOC),
+            t("flex_title_align_baseline"),
             Lc::n("Flex::new().with_align(align::Items::Baseline)"),
         ))
         .with_child(
@@ -172,16 +172,16 @@ fn align_block() -> Block {
                     .with_gap(align::Gap::Both(UnitValue::RelRem(0.5))),
             )
             .with_child(
-                sized_box(Lc::t("flex_box_tall", &LOC), "2.5rem 1rem")
+                sized_box(t("flex_box_tall"), "2.5rem 1rem")
                     .with_prop(PropsOp::add_style("font-size", "1.75rem")),
             )
-            .with_child(demo_box(Lc::t("flex_box_medium", &LOC)))
-            .with_child(sized_box(Lc::t("flex_box_short", &LOC), "0.15rem 1rem")),
+            .with_child(demo_box(t("flex_box_medium")))
+            .with_child(sized_box(t("flex_box_short"), "0.15rem 1rem")),
         )
 }
 
 fn align_self_block() -> Block {
-    let mut block = Block::new().with_title(Lc::t("flex_block_title_align_self", &LOC));
+    let mut block = Block::new().with_title(t("flex_block_title_align_self"));
 
     let align_self_variants: [(&str, align::ItemSelf, &str); 4] = [
         (
@@ -207,23 +207,23 @@ fn align_self_block() -> Block {
     ];
     for (title_key, align_self, code) in align_self_variants {
         block = block
-            .with_child(caption(Lc::t(title_key, &LOC), Lc::n(code)))
+            .with_child(caption(t(title_key), Lc::n(code)))
             .with_child(
                 demo_row(
                     Flex::new()
                         .with_align(align::Items::Start)
                         .with_gap(align::Gap::Both(UnitValue::RelRem(0.5))),
                 )
-                .with_child(sized_box(Lc::t("flex_box_tall", &LOC), "2.5rem 1rem"))
+                .with_child(sized_box(t("flex_box_tall"), "2.5rem 1rem"))
                 .with_child(
                     demo_box(flex_item("1")).with_prop(FlexItem::new().with_align_self(align_self)),
                 )
-                .with_child(sized_box(Lc::t("flex_box_tall", &LOC), "2.5rem 1rem")),
+                .with_child(sized_box(t("flex_box_tall"), "2.5rem 1rem")),
             );
     }
     block
         .with_child(caption(
-            Lc::t("flex_title_align_self_baseline", &LOC),
+            t("flex_title_align_self_baseline"),
             Lc::n("FlexItem::new().with_align_self(align::ItemSelf::Baseline)"),
         ))
         .with_child(
@@ -233,19 +233,19 @@ fn align_self_block() -> Block {
                     .with_gap(align::Gap::Both(UnitValue::RelRem(0.5))),
             )
             .with_child(
-                sized_box(Lc::t("flex_box_tall", &LOC), "2.5rem 1rem")
+                sized_box(t("flex_box_tall"), "2.5rem 1rem")
                     .with_prop(PropsOp::add_style("font-size", "1.75rem")),
             )
             .with_child(
                 demo_box(flex_item("1"))
                     .with_prop(FlexItem::new().with_align_self(align::ItemSelf::Baseline)),
             )
-            .with_child(sized_box(Lc::t("flex_box_tall", &LOC), "2.5rem 1rem")),
+            .with_child(sized_box(t("flex_box_tall"), "2.5rem 1rem")),
         )
 }
 
 fn align_content_block() -> Block {
-    let mut block = Block::new().with_title(Lc::t("flex_block_title_align_content", &LOC));
+    let mut block = Block::new().with_title(t("flex_block_title_align_content"));
 
     let align_content_variants: [(&str, align::Content, &str); 7] = [
         (
@@ -300,7 +300,7 @@ fn align_content_block() -> Block {
             );
         }
         block = block
-            .with_child(caption(Lc::t(title_key, &LOC), Lc::n(code)))
+            .with_child(caption(t(title_key), Lc::n(code)))
             .with_child(row);
     }
     block
@@ -308,22 +308,22 @@ fn align_content_block() -> Block {
 
 fn grow_shrink_block() -> Block {
     Block::new()
-        .with_title(Lc::t("flex_block_title_grow_shrink", &LOC))
+        .with_title(t("flex_block_title_grow_shrink"))
         .with_child(caption(
-            Lc::t("flex_title_grow", &LOC),
+            t("flex_title_grow"),
             Lc::n("FlexItem::new().with_grow(flex::ItemGrow::Is1)"),
         ))
         .with_child(
             demo_row(Flex::new().with_gap(align::Gap::Both(UnitValue::RelRem(0.5))))
-                .with_child(demo_box(Lc::t("flex_box_fixed", &LOC)))
+                .with_child(demo_box(t("flex_box_fixed")))
                 .with_child(
-                    demo_box(Lc::t("flex_box_grows", &LOC))
+                    demo_box(t("flex_box_grows"))
                         .with_prop(FlexItem::new().with_grow(flex::ItemGrow::Is1)),
                 )
-                .with_child(demo_box(Lc::t("flex_box_fixed", &LOC))),
+                .with_child(demo_box(t("flex_box_fixed"))),
         )
         .with_child(caption(
-            Lc::t("flex_title_shrink", &LOC),
+            t("flex_title_shrink"),
             Lc::n("FlexItem::new().with_shrink(flex::ItemShrink::Is0)"),
         ))
         .with_child(
@@ -344,18 +344,18 @@ fn grow_shrink_block() -> Block {
 }
 
 fn other_block() -> Block {
-    let mut block = Block::new().with_title(Lc::t("flex_block_title_other", &LOC));
+    let mut block = Block::new().with_title(t("flex_block_title_other"));
 
     block = block
         .with_child(caption(
-            Lc::t("flex_title_push_end", &LOC),
+            t("flex_title_push_end"),
             Lc::n("FlexItem::push_end()"),
         ))
         .with_child(
             demo_row(Flex::new().with_gap(align::Gap::Both(UnitValue::RelRem(0.5))))
-                .with_child(demo_box(Lc::t("flex_box_start_1", &LOC)))
-                .with_child(demo_box(Lc::t("flex_box_start_2", &LOC)))
-                .with_child(demo_box(Lc::t("flex_box_end", &LOC)).with_prop(FlexItem::push_end())),
+                .with_child(demo_box(t("flex_box_start_1")))
+                .with_child(demo_box(t("flex_box_start_2")))
+                .with_child(demo_box(t("flex_box_end")).with_prop(FlexItem::push_end())),
         );
 
     let mut wrap_row = demo_row(
@@ -374,7 +374,7 @@ fn other_block() -> Block {
     }
     block
         .with_child(caption(
-            Lc::t("flex_title_wrap", &LOC),
+            t("flex_title_wrap"),
             Lc::n(concat!(
                 "Flex::new()",
                 ".with_wrap(Behavior::Wrap)",
@@ -383,7 +383,7 @@ fn other_block() -> Block {
         ))
         .with_child(wrap_row)
         .with_child(caption(
-            Lc::t("flex_title_order", &LOC),
+            t("flex_title_order"),
             Lc::n("FlexItem::new().with_order(ItemOrder::First) / .with_order(ItemOrder::Last)"),
         ))
         .with_child(
@@ -401,7 +401,7 @@ fn other_block() -> Block {
                 ),
         )
         .with_child(caption(
-            Lc::t("flex_title_gap_none", &LOC),
+            t("flex_title_gap_none"),
             Lc::n("Flex::new() (align::Gap::None por defecto)"),
         ))
         .with_child(
@@ -411,7 +411,7 @@ fn other_block() -> Block {
                 .with_child(demo_box(flex_item("3"))),
         )
         .with_child(caption(
-            Lc::t("flex_title_gap_some", &LOC),
+            t("flex_title_gap_some"),
             Lc::n("Flex::new().with_gap(align::Gap::Both(UnitValue::RelRem(1.5)))"),
         ))
         .with_child(
@@ -421,7 +421,7 @@ fn other_block() -> Block {
                 .with_child(demo_box(flex_item("3"))),
         )
         .with_child(caption(
-            Lc::t("flex_title_grid_thirds", &LOC),
+            t("flex_title_grid_thirds"),
             Lc::n("FlexItem::new().with_size(flex::ItemSize::Percent33)"),
         ))
         .with_child(
@@ -440,7 +440,7 @@ fn other_block() -> Block {
                 ),
         )
         .with_child(caption(
-            Lc::t("flex_title_grid_offset", &LOC),
+            t("flex_title_grid_offset"),
             Lc::n(concat!(
                 "FlexItem::new()",
                 ".with_size(ItemSize::Percent50)",
@@ -449,28 +449,25 @@ fn other_block() -> Block {
         ))
         .with_child(
             demo_row(Flex::new()).with_child(
-                demo_box(Lc::t("flex_box_half_centered", &LOC)).with_prop(
+                demo_box(t("flex_box_half_centered")).with_prop(
                     FlexItem::new()
                         .with_size(flex::ItemSize::Percent50)
                         .with_offset(flex::ItemOffset::Percent25),
                 ),
             ),
         )
-        .with_child(caption(
-            Lc::t("flex_title_toolbar", &LOC),
-            Lc::t("flex_desc_toolbar", &LOC),
-        ))
+        .with_child(caption(t("flex_title_toolbar"), t("flex_desc_toolbar")))
         .with_child(
             demo_row(
                 Flex::new()
                     .with_align(align::Items::Center)
                     .with_gap(align::Gap::Both(UnitValue::RelRem(0.5))),
             )
-            .with_child(demo_box(Lc::t("flex_box_file", &LOC)))
-            .with_child(demo_box(Lc::t("flex_box_edit", &LOC)))
-            .with_child(demo_box(Lc::t("flex_box_view", &LOC)))
-            .with_child(demo_box(Lc::t("flex_box_profile", &LOC)).with_prop(FlexItem::push_end()))
-            .with_child(demo_box(Lc::t("flex_box_logout", &LOC))),
+            .with_child(demo_box(t("flex_box_file")))
+            .with_child(demo_box(t("flex_box_edit")))
+            .with_child(demo_box(t("flex_box_view")))
+            .with_child(demo_box(t("flex_box_profile")).with_prop(FlexItem::push_end()))
+            .with_child(demo_box(t("flex_box_logout"))),
         )
 }
 
@@ -519,7 +516,7 @@ fn demo_box(label: Lc) -> Container {
 
 // Etiqueta «Flex item N» para las cajas que sólo se distinguen por su posición.
 fn flex_item(n: impl Into<CowStr>) -> Lc {
-    Lc::t("flex_item_label", &LOC).with_arg("n", n)
+    t("flex_item_label").with_arg("n", n)
 }
 
 // Fila de demostracion con fondo gris para visualizar los limites del propio contenedor flex.

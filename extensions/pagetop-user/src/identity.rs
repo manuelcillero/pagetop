@@ -22,10 +22,10 @@ use unicode_security::{GeneralSecurityProfile, MixedScript, skeleton};
 
 use sha2::{Digest, Sha256};
 
-use crate::LOCALES_USER;
 use crate::config;
 use crate::entity::user;
 use crate::error::AuthError;
+use crate::t;
 
 // Longitud mínima del nombre de usuario, con cualquier política. `u16` porque también limita el
 // campo del formulario (`minlength`), igual que las máximas de `username_max_chars()`.
@@ -202,7 +202,7 @@ pub(crate) fn username_help(policy: config::IdentityPolicy) -> Lc {
         config::IdentityPolicy::Unicode => "help-username-unicode",
         config::IdentityPolicy::Permissive => "help-username-permissive",
     };
-    Lc::t(key, &LOCALES_USER)
+    t(key)
         .with_number("min", u32::from(USERNAME_MIN_CHARS))
         .with_number("max", u32::from(username_max_chars(policy)))
 }

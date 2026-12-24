@@ -151,11 +151,11 @@ pub struct Admin;
 #[async_trait]
 impl Extension for Admin {
     fn name(&self) -> Lc {
-        Lc::t("extension_name", &LOCALES_ADMIN)
+        t("extension_name")
     }
 
     fn description(&self) -> Lc {
-        Lc::t("extension_description", &LOCALES_ADMIN)
+        t("extension_description")
     }
 
     fn dependencies(&self) -> Vec<ExtensionRef> {

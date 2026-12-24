@@ -221,11 +221,11 @@ pub struct Bootsier;
 #[async_trait]
 impl Extension for Bootsier {
     fn name(&self) -> Lc {
-        Lc::t("extension_name", &LOCALES_BOOTSIER)
+        t("extension_name")
     }
 
     fn description(&self) -> Lc {
-        Lc::t("extension_description", &LOCALES_BOOTSIER)
+        t("extension_description")
     }
 
     fn theme(&self) -> Option<ThemeRef> {
@@ -344,14 +344,8 @@ impl Theme for Bootsier {
             )
             // Etiquetas de los botones del modal de confirmación que sustituye al `confirm()` nativo
             // de htmx (ver `bootsier.confirm.js`).
-            .alter_body_props(PropsOp::set(
-                "data-confirm-ok",
-                Lc::t("confirm_ok", &LOCALES_BOOTSIER),
-            ))
-            .alter_body_props(PropsOp::set(
-                "data-confirm-cancel",
-                Lc::t("confirm_cancel", &LOCALES_BOOTSIER),
-            ))
+            .alter_body_props(PropsOp::set("data-confirm-ok", t("confirm_ok")))
+            .alter_body_props(PropsOp::set("data-confirm-cancel", t("confirm_cancel")))
             .alter_child_in(
                 &CoreRegions::Footer,
                 ChildOp::AddIfEmpty(PoweredBy::new().into()),

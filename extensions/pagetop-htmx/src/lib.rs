@@ -180,11 +180,11 @@ pub struct Htmx;
 #[async_trait]
 impl Extension for Htmx {
     fn name(&self) -> Lc {
-        Lc::t("extension_name", &LOCALES_HTMX)
+        t("extension_name")
     }
 
     fn description(&self) -> Lc {
-        Lc::t("extension_description", &LOCALES_HTMX)
+        t("extension_description")
     }
 
     fn actions(&self) -> Vec<ActionBox> {

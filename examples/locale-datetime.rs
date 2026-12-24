@@ -20,7 +20,7 @@ async fn locale_datetime(request: HttpRequest) -> Result<Markup, ErrorPage> {
         .with_child(
             Intro::custom()
                 .with_title(Lc::n("PageTop"))
-                .with_slogan(Lc::t("datetime_slogan", &LOC))
+                .with_slogan(t("datetime_slogan"))
                 .with_child(world_block())
                 .with_child(formats_block())
                 .with_child(relative_block())
@@ -43,7 +43,7 @@ const ZONES: [(&str, &str); 4] = [
 // cada zona.
 fn world_block() -> Block {
     Block::new()
-        .with_title(Lc::t("datetime_block_world", &LOC))
+        .with_title(t("datetime_block_world"))
         .with_child(Html::with(|cx| {
             let now = Utc::now();
             let rows: Vec<(Lc, String, String)> = ZONES
@@ -52,7 +52,7 @@ fn world_block() -> Block {
                     let tz: Tz = zone.parse().expect("valid IANA timezone");
                     let zone_cx = Context::default().with_langid(cx).with_timezone(tz);
                     (
-                        Lc::t(label_key, &LOC),
+                        t(label_key),
                         zone_cx.format_datetime(now, DateFormat::Medium, TimeFormat::Short),
                         zone_cx.format_iso_datetime(now),
                     )
@@ -76,7 +76,7 @@ fn world_block() -> Block {
 // añadir un nuevo formato basta con ampliar el array correspondiente.
 fn formats_block() -> Block {
     Block::new()
-        .with_title(Lc::t("datetime_block_formats", &LOC))
+        .with_title(t("datetime_block_formats"))
         .with_child(Html::with(|cx| {
             let now = Utc::now();
             let today = now.with_timezone(&cx.timezone()).date_naive();
@@ -113,26 +113,26 @@ fn formats_block() -> Block {
             .collect();
 
             html! {
-                h3 { (Lc::t("datetime_formats_date", &LOC).using(cx)) }
+                h3 { (t("datetime_formats_date").using(cx)) }
                 ul {
                     @for (label, value) in &dates {
                         li { code { (label) } ": " (value) }
                     }
                 }
-                h3 { (Lc::t("datetime_formats_time", &LOC).using(cx)) }
+                h3 { (t("datetime_formats_time").using(cx)) }
                 ul {
                     @for (label, value) in &times {
                         li { code { (label) } ": " (value) }
                     }
                 }
-                h3 { (Lc::t("datetime_formats_combos", &LOC).using(cx)) }
+                h3 { (t("datetime_formats_combos").using(cx)) }
                 ul {
                     @for (label, value) in &combos {
                         li { code { (label) } ": " (value) }
                     }
                 }
                 p {
-                    (Lc::t("datetime_formats_iso", &LOC).using(cx))
+                    (t("datetime_formats_iso").using(cx))
                     " " code { (cx.format_iso_datetime(now)) }
                 }
             }
@@ -147,7 +147,7 @@ fn formats_block() -> Block {
 // corresponde cada resultado relativo.
 fn relative_block() -> Block {
     Block::new()
-        .with_title(Lc::t("datetime_block_relative", &LOC))
+        .with_title(t("datetime_block_relative"))
         .with_child(Html::with(|cx| {
             let today = Utc::now().date_naive();
 
@@ -188,7 +188,7 @@ fn relative_block() -> Block {
                 table style="width: 100%; border: 1px solid black;" {
                     thead {
                         tr {
-                            th { (Lc::t("datetime_relative_col_date", &LOC).using(cx)) }
+                            th { (t("datetime_relative_col_date").using(cx)) }
                             th { "Short" }
                             th { "Medium" }
                             th { "Long" }
@@ -222,7 +222,7 @@ const PRECISIONS: [(&str, DatePrecision); 3] = [
 // y año, o fecha completa).
 fn since_until_block() -> Block {
     Block::new()
-        .with_title(Lc::t("datetime_block_since_until", &LOC))
+        .with_title(t("datetime_block_since_until"))
         .with_child(Html::with(|cx| {
             let date = NaiveDate::from_ymd_opt(2026, 6, 3).unwrap();
 
@@ -241,9 +241,9 @@ fn since_until_block() -> Block {
                 table style="width: 100%; border: 1px solid black;" {
                     thead {
                         tr {
-                            th { (Lc::t("datetime_since_until_col_precision", &LOC).using(cx)) }
-                            th { (Lc::t("datetime_since_until_col_since", &LOC).using(cx)) }
-                            th { (Lc::t("datetime_since_until_col_until", &LOC).using(cx)) }
+                            th { (t("datetime_since_until_col_precision").using(cx)) }
+                            th { (t("datetime_since_until_col_since").using(cx)) }
+                            th { (t("datetime_since_until_col_until").using(cx)) }
                         }
                     }
                     tbody {

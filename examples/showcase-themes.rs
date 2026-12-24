@@ -29,48 +29,42 @@ impl Extension for ShowcaseThemes {
             .with_layout(nav::Layout::Center)
             .with_prop(FlexItem::new().with_grow(flex::ItemGrow::Is1))
             .with_item(
-                nav::Item::link(Lc::t("showcase_menu_home", &LOC), "/")
+                nav::Item::link(t("showcase_menu_home"), "/")
                     .with_active(true)
                     .with_icon_start(Icon::with(icon::Core::Home)),
             )
             .with_item(nav::Item::dropdown(
                 Dropdown::new()
-                    .with_title(Lc::t("showcase_menu_components", &LOC))
-                    .with_item(dropdown::Item::header(Lc::t("showcase_menu_forms", &LOC)))
+                    .with_title(t("showcase_menu_components"))
+                    .with_item(dropdown::Item::header(t("showcase_menu_forms")))
                     .with_item(
-                        dropdown::Item::link(Lc::t("showcase_menu_fields", &LOC), "#")
+                        dropdown::Item::link(t("showcase_menu_fields"), "#")
                             .with_icon_start(Icon::with(ShowcaseIcon::Pencil)),
                     )
-                    .with_item(dropdown::Item::link(
-                        Lc::t("showcase_menu_buttons", &LOC),
-                        "#",
-                    ))
+                    .with_item(dropdown::Item::link(t("showcase_menu_buttons"), "#"))
                     .with_item(dropdown::Item::divider())
-                    .with_item(dropdown::Item::header(Lc::t("showcase_menu_others", &LOC)))
+                    .with_item(dropdown::Item::header(t("showcase_menu_others")))
                     .with_item(
-                        dropdown::Item::link(Lc::t("showcase_menu_messages", &LOC), "#")
+                        dropdown::Item::link(t("showcase_menu_messages"), "#")
                             .with_icon_start(Icon::with(ShowcaseIcon::Chat))
                             .with_icon_end(Icon::with(icon::Core::ChevronRight)),
                     )
                     .with_item(
-                        dropdown::Item::link(Lc::t("showcase_menu_disabled", &LOC), "#")
-                            .with_disabled(true),
+                        dropdown::Item::link(t("showcase_menu_disabled"), "#").with_disabled(true),
                     ),
             ))
             .with_item(
-                nav::Item::link_blank(Lc::t("showcase_menu_docs", &LOC), "https://docs.rs/pagetop")
+                nav::Item::link_blank(t("showcase_menu_docs"), "https://docs.rs/pagetop")
                     .with_icon_end(Icon::with(ShowcaseIcon::External)),
             )
-            .with_item(
-                nav::Item::link(Lc::t("showcase_menu_disabled", &LOC), "#").with_disabled(true),
-            );
+            .with_item(nav::Item::link(t("showcase_menu_disabled"), "#").with_disabled(true));
 
         // Menú de la cuenta al final de la barra y, con Bootsier, el selector de modo de color
         // (claro, oscuro o automático).
         let mut user_menu = Nav::new()
             .with_prop(FlexItem::push_end())
-            .with_item(nav::Item::link(Lc::t("showcase_menu_sign_up", &LOC), "#"))
-            .with_item(nav::Item::link(Lc::t("showcase_menu_login", &LOC), "#"));
+            .with_item(nav::Item::link(t("showcase_menu_sign_up"), "#"))
+            .with_item(nav::Item::link(t("showcase_menu_login"), "#"));
         if is_bootsier() {
             user_menu = user_menu.with_item(bs::theme_toggle());
         }
@@ -91,7 +85,7 @@ impl Extension for ShowcaseThemes {
 
 async fn showcase_themes(request: HttpRequest) -> Result<Markup, ErrorPage> {
     let mut page = Page::new(request)
-        .with_title(Lc::t("showcase_title", &LOC))
+        .with_title(t("showcase_title"))
         .with_child(fields_block())
         .with_child(checks_block())
         .with_child(tables_block())
@@ -102,9 +96,9 @@ async fn showcase_themes(request: HttpRequest) -> Result<Markup, ErrorPage> {
 
     // Un mensaje de cada nivel, que muestra el listado del bloque de tablas entre su botón y la
     // tabla, como haría con el aviso de un borrado.
-    page.push_message(MessageLevel::Info, Lc::t("showcase_msg_info", &LOC));
-    page.push_message(MessageLevel::Warning, Lc::t("showcase_msg_warning", &LOC));
-    page.push_message(MessageLevel::Error, Lc::t("showcase_msg_error", &LOC));
+    page.push_message(MessageLevel::Info, t("showcase_msg_info"));
+    page.push_message(MessageLevel::Warning, t("showcase_msg_warning"));
+    page.push_message(MessageLevel::Error, t("showcase_msg_error"));
 
     page.render().await
 }
@@ -135,28 +129,28 @@ fn fields_block() -> Block {
         .with_child(
             form::input::Field::text()
                 .with_name("name")
-                .with_label(Lc::t("showcase_name", &LOC))
+                .with_label(t("showcase_name"))
                 .with_value("Ana García")
-                .with_help(Lc::t("showcase_name_help", &LOC))
+                .with_help(t("showcase_name_help"))
                 .with_required(true),
         )
         .with_child(
             form::input::Field::email()
                 .with_name("email")
-                .with_label(Lc::t("showcase_email", &LOC))
-                .with_placeholder(Lc::t("showcase_email_placeholder", &LOC)),
+                .with_label(t("showcase_email"))
+                .with_placeholder(t("showcase_email_placeholder")),
         )
         .with_child(
             form::input::Field::text()
                 .with_name("focus")
-                .with_label(Lc::t("showcase_focus", &LOC))
+                .with_label(t("showcase_focus"))
                 .with_value("1200")
                 .with_autofocus(true),
         )
         .with_child(
             form::select::Field::new()
                 .with_name("font")
-                .with_label(Lc::t("showcase_font", &LOC))
+                .with_label(t("showcase_font"))
                 .with_list([
                     ("playfair", Lc::n("Playfair Display")),
                     ("source", Lc::n("Source Sans 3")),
@@ -166,35 +160,35 @@ fn fields_block() -> Block {
         .with_child(
             form::input::Field::text()
                 .with_name("disabled")
-                .with_label(Lc::t("showcase_disabled", &LOC))
+                .with_label(t("showcase_disabled"))
                 .with_value("Ana García")
                 .with_disabled(true),
         )
         .with_child(
             form::input::Field::email()
                 .with_name("readonly")
-                .with_label(Lc::t("showcase_readonly", &LOC))
+                .with_label(t("showcase_readonly"))
                 .with_value("ana@example.com")
                 .with_readonly(true),
         )
         .with_child(
             form::select::Field::new()
                 .with_name("disabled_font")
-                .with_label(Lc::t("showcase_disabled_select", &LOC))
+                .with_label(t("showcase_disabled_select"))
                 .with_item(("playfair", Lc::n("Playfair Display")))
                 .with_disabled(true),
         )
         .with_child(
             form::Textarea::new()
                 .with_name("comment")
-                .with_label(Lc::t("showcase_comment", &LOC))
-                .with_placeholder(Lc::t("showcase_comment_placeholder", &LOC)),
+                .with_label(t("showcase_comment"))
+                .with_placeholder(t("showcase_comment_placeholder")),
         );
     if is_bootsier() {
         grid = grid.with_child(
             form::input::Field::text()
                 .with_name("floating")
-                .with_label(Lc::t("showcase_floating", &LOC))
+                .with_label(t("showcase_floating"))
                 .with_value("Ana García")
                 .with_floating_label(true),
         );
@@ -204,77 +198,74 @@ fn fields_block() -> Block {
     // su borde. El margen de la rejilla repone ese espacio, como el que dejan debajo los demás
     // bloques.
     Block::new()
-        .with_title(Lc::t("showcase_block_fields", &LOC))
+        .with_title(t("showcase_block_fields"))
         .with_child(grid.with_prop(Margin::new().with_bottom(UnitValue::RelRem(1.0))))
 }
 
 // Casillas, interruptores y botones de opción, marcados, sin marcar y deshabilitados.
 fn checks_block() -> Block {
     Block::new()
-        .with_title(Lc::t("showcase_block_checks", &LOC))
+        .with_title(t("showcase_block_checks"))
         .with_child(
             columns()
                 .with_child(
                     form::Fieldset::new()
-                        .with_legend(Lc::t("showcase_checks", &LOC))
+                        .with_legend(t("showcase_checks"))
                         .with_child(
                             form::Checkbox::new()
                                 .with_name("check_off")
-                                .with_label(Lc::t("showcase_check_off", &LOC)),
+                                .with_label(t("showcase_check_off")),
                         )
                         .with_child(
                             form::Checkbox::new()
                                 .with_name("check_on")
-                                .with_label(Lc::t("showcase_check_on", &LOC))
+                                .with_label(t("showcase_check_on"))
                                 .with_checked(true),
                         )
                         .with_child(
                             form::Checkbox::new()
                                 .with_name("check_disabled")
-                                .with_label(Lc::t("showcase_check_disabled", &LOC))
+                                .with_label(t("showcase_check_disabled"))
                                 .with_disabled(true),
                         ),
                 )
                 .with_child(
                     form::Fieldset::new()
-                        .with_legend(Lc::t("showcase_switches", &LOC))
+                        .with_legend(t("showcase_switches"))
                         .with_child(
                             form::Checkbox::switch()
                                 .with_name("switch_off")
-                                .with_label(Lc::t("showcase_switch_off", &LOC)),
+                                .with_label(t("showcase_switch_off")),
                         )
                         .with_child(
                             form::Checkbox::switch()
                                 .with_name("switch_on")
-                                .with_label(Lc::t("showcase_switch_on", &LOC))
+                                .with_label(t("showcase_switch_on"))
                                 .with_checked(true),
                         )
                         .with_child(
                             form::Checkbox::switch()
                                 .with_name("switch_disabled")
-                                .with_label(Lc::t("showcase_switch_disabled", &LOC))
+                                .with_label(t("showcase_switch_disabled"))
                                 .with_disabled(true),
                         ),
                 )
                 .with_child(
                     form::Fieldset::new()
-                        .with_legend(Lc::t("showcase_options", &LOC))
+                        .with_legend(t("showcase_options"))
                         .with_child(
                             form::radio::Field::new()
                                 .with_name("size")
                                 .with_list([
-                                    ("small", Lc::t("showcase_option_small", &LOC)),
-                                    ("medium", Lc::t("showcase_option_medium", &LOC)),
+                                    ("small", t("showcase_option_small")),
+                                    ("medium", t("showcase_option_medium")),
                                 ])
                                 .with_item(
-                                    form::radio::Item::new(
-                                        "large",
-                                        Lc::t("showcase_option_large", &LOC),
-                                    )
-                                    .with_disabled(true),
+                                    form::radio::Item::new("large", t("showcase_option_large"))
+                                        .with_disabled(true),
                                 )
                                 .with_value("medium")
-                                .with_help(Lc::t("showcase_options_help", &LOC)),
+                                .with_help(t("showcase_options_help")),
                         ),
                 ),
         )
@@ -285,16 +276,16 @@ fn checks_block() -> Block {
 fn tables_block() -> Block {
     // Columna ordenable; `dir` marca la que determina el orden vigente.
     let sortable = |key: &'static str, sort: &str, dir: Option<SortDir>| {
-        table::Column::new(Lc::t(key, &LOC))
+        table::Column::new(t(key))
             .with_sort(table::SortLink::new(util::join!("/?sort=", sort)).with_dir(dir))
     };
 
     let mut users = Table::new()
         .with_column(sortable("showcase_col_user", "user", Some(SortDir::Asc)))
         .with_column(sortable("showcase_col_email", "email", None))
-        .with_column(Lc::t("showcase_col_status", &LOC))
+        .with_column(t("showcase_col_status"))
         .with_column(sortable("showcase_col_last_access", "access", None))
-        .with_column(Lc::t("showcase_col_actions", &LOC));
+        .with_column(t("showcase_col_actions"));
     for (user, email, status, access) in [
         ("ana", "ana@example.com", "active", "2026-11-14 09:12"),
         ("bruno", "bruno@example.com", "pending", "-"),
@@ -302,9 +293,9 @@ fn tables_block() -> Block {
         ("david", "david@example.com", "blocked", "2026-10-02 11:05"),
     ] {
         let badge = match status {
-            "active" => Badge::success(Lc::t("showcase_status_active", &LOC)),
-            "pending" => Badge::warning(Lc::t("showcase_status_pending", &LOC)),
-            _ => Badge::severe(Lc::t("showcase_status_blocked", &LOC)),
+            "active" => Badge::success(t("showcase_status_active")),
+            "pending" => Badge::warning(t("showcase_status_pending")),
+            _ => Badge::severe(t("showcase_status_blocked")),
         };
         users.alter_row(
             table::Row::new()
@@ -313,8 +304,7 @@ fn tables_block() -> Block {
                 .with_cell(table::Cell::new(badge))
                 .with_cell(access)
                 .with_cell(table::Cell::new(
-                    Button::anchor(Lc::t("showcase_edit", &LOC), "#")
-                        .with_style(button::Style::Link),
+                    Button::anchor(t("showcase_edit"), "#").with_style(button::Style::Link),
                 )),
         );
     }
@@ -322,7 +312,7 @@ fn tables_block() -> Block {
     let list = ListView::new()
         .with_id("showcase-users")
         .with_action(
-            Button::anchor(Lc::t("showcase_new_user", &LOC), "#")
+            Button::anchor(t("showcase_new_user"), "#")
                 .with_style(button::Style::Solid(Intent::Primary)),
         )
         .with_table(users)
@@ -336,15 +326,15 @@ fn tables_block() -> Block {
 
     // Sin filas, la tabla muestra su mensaje predeterminado.
     let empty = Table::new()
-        .with_column(Lc::t("showcase_col_user", &LOC))
-        .with_column(Lc::t("showcase_col_email", &LOC))
-        .with_column(Lc::t("showcase_col_status", &LOC));
+        .with_column(t("showcase_col_user"))
+        .with_column(t("showcase_col_email"))
+        .with_column(t("showcase_col_status"));
 
     Block::new()
-        .with_title(Lc::t("showcase_block_tables", &LOC))
+        .with_title(t("showcase_block_tables"))
         .with_child(Html::with(|cx| {
             html! {
-                p { (Lc::t("showcase_filter_hint", &LOC).using(cx)) }
+                p { (t("showcase_filter_hint").using(cx)) }
             }
         }))
         // El filtro va fuera del listado: si se reemplazara con él, el campo de búsqueda perdería
@@ -355,29 +345,29 @@ fn tables_block() -> Block {
                 .with_field(
                     form::input::Field::search()
                         .with_name("q")
-                        .with_label(Lc::t("showcase_search", &LOC))
-                        .with_placeholder(Lc::t("showcase_search_placeholder", &LOC)),
+                        .with_label(t("showcase_search"))
+                        .with_placeholder(t("showcase_search_placeholder")),
                 )
                 .with_field(
                     form::select::Field::new()
                         .with_name("status")
-                        .with_label(Lc::t("showcase_status", &LOC))
+                        .with_label(t("showcase_status"))
                         .with_list([
-                            ("", Lc::t("showcase_status_any", &LOC)),
-                            ("active", Lc::t("showcase_status_active", &LOC)),
-                            ("blocked", Lc::t("showcase_status_blocked", &LOC)),
+                            ("", t("showcase_status_any")),
+                            ("active", t("showcase_status_active")),
+                            ("blocked", t("showcase_status_blocked")),
                         ]),
                 )
                 .with_field(
                     form::Checkbox::new()
                         .with_name("admins")
-                        .with_label(Lc::t("showcase_only_admins", &LOC)),
+                        .with_label(t("showcase_only_admins")),
                 ),
         )
         .with_child(list)
         .with_child(Html::with(|cx| {
             html! {
-                p { (Lc::t("showcase_empty_table", &LOC).using(cx)) }
+                p { (t("showcase_empty_table").using(cx)) }
             }
         }))
         .with_child(empty)
@@ -386,7 +376,7 @@ fn tables_block() -> Block {
 // Botones macizos y de contorno de todas las intenciones.
 fn buttons_block() -> Block {
     Block::new()
-        .with_title(Lc::t("showcase_block_buttons", &LOC))
+        .with_title(t("showcase_block_buttons"))
         .with_child(
             Flex::new()
                 .with_direction(flex::Direction::Column)
@@ -558,7 +548,7 @@ fn icons_block() -> Block {
     let caption = |key: &'static str| {
         Html::with(move |cx| {
             html! {
-                p { (Lc::t(key, &LOC).using(cx)) }
+                p { (t(key).using(cx)) }
             }
         })
     };
@@ -567,8 +557,8 @@ fn icons_block() -> Block {
     let icon_button = |source: icon::Source, key: &'static str, style: button::Style| {
         Button::plain(Lc::none())
             .with_style(style)
-            .with_title(Lc::t(key, &LOC))
-            .with_icon_start(Icon::with(source).with_label(Lc::t(key, &LOC)))
+            .with_title(t(key))
+            .with_icon_start(Icon::with(source).with_label(t(key)))
     };
 
     // El tamaño sigue al de la fuente; el color, a la intención.
@@ -604,7 +594,7 @@ fn icons_block() -> Block {
                     .with_size(UnitValue::RelRem(2.5))
                     .with_intent(intent),
             )
-            .with_child(Lc::t(title, &LOC))
+            .with_child(t(title))
             .with_child(badge)
     };
     let cards = columns()
@@ -612,7 +602,7 @@ fn icons_block() -> Block {
             Lightbulb,
             Intent::Warning,
             "showcase_card_switch",
-            Badge::success(Lc::t("showcase_card_active", &LOC)),
+            Badge::success(t("showcase_card_active")),
         ))
         .with_child(card(
             Plug,
@@ -624,7 +614,7 @@ fn icons_block() -> Block {
             AlertCircle,
             Intent::Severe,
             "showcase_card_battery",
-            Badge::severe(Lc::t("showcase_card_low", &LOC)),
+            Badge::severe(t("showcase_card_low")),
         ));
 
     // Barra de acciones de una nota, con botones de estilo enlace. Su propio relleno ya los separa,
@@ -723,7 +713,7 @@ fn icons_block() -> Block {
         ),
     ] {
         buttons = buttons.with_child(
-            Button::plain(Lc::t(key, &LOC))
+            Button::plain(t(key))
                 .with_style(style)
                 .with_icon_start(start.map(Icon::with))
                 .with_icon_end(end.map(Icon::with)),
@@ -736,44 +726,37 @@ fn icons_block() -> Block {
         .with_layout(nav::Layout::Vertical)
         .with_prop(FlexItem::new().with_size(flex::ItemSize::Custom(UnitValue::RelRem(14.0))))
         .with_item(
-            nav::Item::link(Lc::t("showcase_nav_start", &LOC), "#")
-                .with_icon_start(Icon::with(Lightbulb)),
+            nav::Item::link(t("showcase_nav_start"), "#").with_icon_start(Icon::with(Lightbulb)),
         )
         .with_item(
-            nav::Item::link(Lc::t("showcase_nav_styles", &LOC), "#")
-                .with_icon_start(Icon::with(Pencil)),
+            nav::Item::link(t("showcase_nav_styles"), "#").with_icon_start(Icon::with(Pencil)),
         )
-        .with_item(nav::Item::link(Lc::t("showcase_nav_grid", &LOC), "#"))
+        .with_item(nav::Item::link(t("showcase_nav_grid"), "#"))
         .with_item(
-            nav::Item::link(Lc::t("showcase_nav_folders", &LOC), "#")
+            nav::Item::link(t("showcase_nav_folders"), "#")
                 .with_icon_start(Icon::with(Folder))
                 .with_icon_end(Icon::with(icon::Core::ChevronRight)),
         )
         .with_item(
-            nav::Item::link(Lc::t("showcase_nav_templates", &LOC), "#")
+            nav::Item::link(t("showcase_nav_templates"), "#")
                 .with_disabled(true)
                 .with_icon_start(Icon::with(File))
                 .with_icon_end(Icon::with(Pin)),
         );
     let actions_menu = Dropdown::new()
-        .with_title(Lc::t("showcase_actions", &LOC))
+        .with_title(t("showcase_actions"))
         .with_button_style(button::Style::Outline(Intent::Neutral))
+        .with_item(dropdown::Item::button(t("showcase_edit")).with_icon_start(Icon::with(Pencil)))
+        .with_item(dropdown::Item::button(t("showcase_tag")).with_icon_start(Icon::with(Tag)))
+        .with_item(dropdown::Item::button(t("showcase_duplicate")))
         .with_item(
-            dropdown::Item::button(Lc::t("showcase_edit", &LOC))
-                .with_icon_start(Icon::with(Pencil)),
-        )
-        .with_item(
-            dropdown::Item::button(Lc::t("showcase_tag", &LOC)).with_icon_start(Icon::with(Tag)),
-        )
-        .with_item(dropdown::Item::button(Lc::t("showcase_duplicate", &LOC)))
-        .with_item(
-            dropdown::Item::button(Lc::t("showcase_pin", &LOC))
+            dropdown::Item::button(t("showcase_pin"))
                 .with_icon_start(Icon::with(Pin))
                 .with_icon_end(Icon::with(icon::Core::Check)),
         )
         .with_item(dropdown::Item::divider())
         .with_item(
-            dropdown::Item::button(Lc::t("showcase_delete", &LOC))
+            dropdown::Item::button(t("showcase_delete"))
                 .with_icon_start(Icon::with(icon::Core::Close).with_intent(Intent::Severe)),
         );
     let menus = Flex::new()
@@ -786,9 +769,9 @@ fn icons_block() -> Block {
 
     // Tabla con el tipo de cada fila en un icono y las acciones como botones sólo con icono.
     let mut files = Table::new()
-        .with_column(Lc::t("showcase_col_name", &LOC))
-        .with_column(Lc::t("showcase_col_type", &LOC))
-        .with_column(Lc::t("showcase_col_actions", &LOC));
+        .with_column(t("showcase_col_name"))
+        .with_column(t("showcase_col_type"))
+        .with_column(t("showcase_col_actions"));
     for (name, folder) in [
         ("Backgrounds", true),
         ("Shadows", true),
@@ -808,7 +791,7 @@ fn icons_block() -> Block {
                         .with_child(Icon::with(source).with_intent(Intent::Neutral))
                         .with_child(Lc::n(name)),
                 ))
-                .with_cell(Lc::t(kind, &LOC))
+                .with_cell(t(kind))
                 .with_cell(table::Cell::new(
                     Flex::new()
                         .with_child(icon_button(
@@ -831,7 +814,7 @@ fn icons_block() -> Block {
     }
 
     Block::new()
-        .with_title(Lc::t("showcase_block_icons", &LOC))
+        .with_title(t("showcase_block_icons"))
         .with_child(caption("showcase_icons_sizes"))
         .with_child(sizes)
         .with_child(colors)
@@ -881,26 +864,26 @@ fn tiles_block() -> Block {
             .with_accent(accent);
         grid = grid.with_child(match i % 3 {
             0 => tile
-                .with_description(Lc::t("showcase_tile_image", &LOC))
+                .with_description(t("showcase_tile_image"))
                 .with_image(image::Source::plain("/pagetop/img/intro-header-sm.jpg")),
-            1 => tile.with_description(Lc::t("showcase_tile_color", &LOC)),
+            1 => tile.with_description(t("showcase_tile_color")),
             _ => tile,
         });
     }
     grid = grid.with_child(
         Tile::link(Lc::n("Gray"), "#")
-            .with_description(Lc::t("showcase_tile_no_icon", &LOC))
+            .with_description(t("showcase_tile_no_icon"))
             .with_accent(Gray),
     );
     grid = grid.with_child(
         Tile::link(Lc::n("Disabled"), "#")
-            .with_description(Lc::t("showcase_tile_disabled", &LOC))
+            .with_description(t("showcase_tile_disabled"))
             .with_icon(Icon::with(ShowcaseIcon::EyeOff))
             .with_disabled(true),
     );
 
     Block::new()
-        .with_title(Lc::t("showcase_block_tiles", &LOC))
+        .with_title(t("showcase_block_tiles"))
         .with_child(grid)
 }
 
@@ -921,10 +904,10 @@ fn misc_block() -> Block {
     }
 
     Block::new()
-        .with_title(Lc::t("showcase_block_misc", &LOC))
+        .with_title(t("showcase_block_misc"))
         .with_child(Html::with(|cx| {
             html! {
-                p { (Lc::t("showcase_link_text", &LOC).using(cx)) }
+                p { (t("showcase_link_text").using(cx)) }
             }
         }))
         .with_child(badges)

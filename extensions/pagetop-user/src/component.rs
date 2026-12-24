@@ -31,7 +31,7 @@ use pagetop::prelude::*;
 use crate::account;
 use crate::component::admin::status_key;
 use crate::entity::user;
-use crate::{LOCALES_USER, PROFILE_PATH};
+use crate::{PROFILE_PATH, t};
 use crate::{config, provider};
 
 // Texto libre de varias líneas como contenido seguro: cada salto de línea se convierte en `<br>`,
@@ -71,7 +71,7 @@ pub(crate) fn theme_name(theme: Option<&str>) -> table::Cell {
                 .name()
                 .lookup(cx)
                 .unwrap_or_else(|| theme.short_name().to_owned());
-            Lc::t("value-theme-site-default", &LOCALES_USER)
+            t("value-theme-site-default")
                 .with_arg("theme", name)
                 .using(cx)
         })
@@ -130,22 +130,22 @@ pub(crate) async fn user_details(
         .with_prop(PropsOp::add_classes("user-details-table"))
         .with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-username-admin", &LOCALES_USER))
+                .with_cell(t("field-username-admin"))
                 .with_cell(user.username.as_str()),
         )
         .with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-email", &LOCALES_USER))
+                .with_cell(t("field-email"))
                 .with_cell(user.email.as_str()),
         )
         .with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-display-name", &LOCALES_USER))
+                .with_cell(t("field-display-name"))
                 .with_cell(user.display_name.as_deref().unwrap_or("-")),
         )
         .with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-about", &LOCALES_USER))
+                .with_cell(t("field-about"))
                 .with_cell(multiline_text(
                     user.about.clone().unwrap_or_else(|| "-".into()),
                 )),
@@ -154,33 +154,33 @@ pub(crate) async fn user_details(
     if config::user_language_applies() {
         table = table.with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-language", &LOCALES_USER))
+                .with_cell(t("field-language"))
                 .with_cell(language_name(user.language.as_deref())),
         );
     }
     if config::user_timezone_applies() {
         table = table.with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-timezone", &LOCALES_USER))
+                .with_cell(t("field-timezone"))
                 .with_cell(user.timezone.as_deref().unwrap_or("-")),
         );
     }
     if config::user_theme_applies() {
         table = table.with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-theme", &LOCALES_USER))
+                .with_cell(t("field-theme"))
                 .with_cell(theme_name(user.theme.as_deref())),
         );
     }
     table = table
         .with_row(
             table::Row::new()
-                .with_cell(Lc::t("col-status", &LOCALES_USER))
-                .with_cell(Lc::t(status_key(status), &LOCALES_USER)),
+                .with_cell(t("col-status"))
+                .with_cell(t(status_key(status))),
         )
         .with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-member-since", &LOCALES_USER))
+                .with_cell(t("field-member-since"))
                 .with_cell(cx.format_date(
                     user.created_at.with_timezone(&cx.timezone()).date_naive(),
                     DateFormat::Long,
@@ -191,7 +191,7 @@ pub(crate) async fn user_details(
     if provider::active_providers().next().is_some() {
         table = table.with_row(
             table::Row::new()
-                .with_cell(Lc::t("field-origin", &LOCALES_USER))
+                .with_cell(t("field-origin"))
                 .with_cell(account_origin(user.id, cx).await),
         );
     }
@@ -201,9 +201,7 @@ pub(crate) async fn user_details(
     }
 
     if user.is_admin {
-        let badge = Badge::severe(Lc::t("badge-admin", &LOCALES_USER))
-            .render(cx)
-            .await;
+        let badge = Badge::severe(t("badge-admin")).render(cx).await;
         table = table.with_row(
             table::Row::new()
                 .with_cell("")
@@ -212,7 +210,7 @@ pub(crate) async fn user_details(
     }
 
     Block::new()
-        .with_title(Lc::t("title-user-details", &LOCALES_USER))
+        .with_title(t("title-user-details"))
         .with_child(table)
 }
 
@@ -233,10 +231,10 @@ async fn account_origin(user_id: i32, cx: &Context) -> Lc {
     }
     match identities.first() {
         // Los argumentos de `Lc` son texto fijo: la etiqueta del proveedor se traduce ya.
-        Some(pending) => Lc::t("value-origin-pending", &LOCALES_USER).with_arg(
+        Some(pending) => t("value-origin-pending").with_arg(
             "provider",
             label(&pending.provider).lookup(cx).unwrap_or_default(),
         ),
-        None => Lc::t("value-origin-local", &LOCALES_USER),
+        None => t("value-origin-local"),
     }
 }

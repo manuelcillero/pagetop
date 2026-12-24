@@ -123,10 +123,18 @@ fn needs_escape(text: &str) -> bool {
 ///     .get();
 /// ```
 ///
-/// También sirve para traducciones contra un conjunto de recursos concreto.
+/// También sirve para traducciones contra un conjunto de recursos concreto. Dentro del *crate* que
+/// los declara se escribe con la función `t()` que crea
+/// [`include_locales!`](crate::include_locales), atajo de `Lc::t()` para ese conjunto.
 ///
-/// ```rust,ignore
+/// ```rust,no_run
+/// # use pagetop::prelude::*;
+/// include_locales!(LOCALES_CUSTOM);
+///
 /// // Traducción con clave, conjunto de traducciones y fuente de idioma.
+/// let bye = t("goodbye").lookup(&Locale::resolve("it"));
+///
+/// // Lo mismo sin el atajo.
 /// let bye = Lc::t("goodbye", &LOCALES_CUSTOM).lookup(&Locale::resolve("it"));
 /// ```
 #[derive(AutoDefault, Clone)]
@@ -168,6 +176,9 @@ impl Lc {
 
     /// **t** = «translate». Crea una instancia con una clave de un conjunto de traducciones
     /// específico.
+    ///
+    /// Dentro del *crate* que declara las traducciones se usa el atajo `t(key)` que crea
+    /// [`include_locales!`](crate::include_locales), sin repetir el conjunto en cada llamada.
     pub fn t(key: impl Into<CowStr>, locales: &'static Locales) -> Self {
         Self {
             op: LcKind::Translate(key.into()),

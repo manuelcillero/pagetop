@@ -11,7 +11,7 @@ use crate::config;
 use crate::entity::user;
 use crate::provider::HelpLink;
 use crate::token::TokenKind;
-use crate::{EMAIL_PATH, LOCALES_USER, PASSWORD_RESET_PATH, VERIFY_PATH};
+use crate::{EMAIL_PATH, PASSWORD_RESET_PATH, VERIFY_PATH, t};
 
 // Estilo del enlace principal, con aspecto de botón.
 const BUTTON_STYLE: &str = concat!(
@@ -157,7 +157,7 @@ impl UserMail {
 
 impl MailTemplate for UserMail {
     fn subject(&self, cx: &Context) -> String {
-        Lc::t(self.keys[0], &LOCALES_USER)
+        t(self.keys[0])
             .with_arg("app", &global::SETTINGS.app.name)
             .lookup(cx)
             .unwrap_or_default()
@@ -168,15 +168,13 @@ impl MailTemplate for UserMail {
         let greeting = match &self.username {
             // El nombre de usuario lo elige quien creó la cuenta: va con `with_arg()`, que lo
             // escapa, nunca con `with_markup()`.
-            Some(username) => {
-                Lc::t("mail-greeting", &LOCALES_USER).with_arg("username", username.clone())
-            }
-            None => Lc::t("mail-greeting-plain", &LOCALES_USER),
+            Some(username) => t("mail-greeting").with_arg("username", username.clone()),
+            None => t("mail-greeting-plain"),
         };
         let expires = self
             .expires_hours
-            .map(|hours| Lc::t("mail-link-expires", &LOCALES_USER).with_number("hours", hours));
-        let mut intro = Lc::t(intro, &LOCALES_USER);
+            .map(|hours| t("mail-link-expires").with_number("hours", hours));
+        let mut intro = t(intro);
         if let Some(provider) = &self.provider {
             intro = intro.with_arg("provider", provider.clone());
         }
@@ -185,13 +183,13 @@ impl MailTemplate for UserMail {
             p { (intro.using(cx)) }
             @if let Some(link) = &self.link {
                 p style="margin: 24px 0;" {
-                    a href=(link) style=(BUTTON_STYLE) { (Lc::t(action, &LOCALES_USER).using(cx)) }
+                    a href=(link) style=(BUTTON_STYLE) { (t(action).using(cx)) }
                 }
             }
             @if let Some(expires) = expires {
                 p { (expires.using(cx)) }
             }
-            p style="color: #6b7280;" { (Lc::t(note, &LOCALES_USER).using(cx)) }
+            p style="color: #6b7280;" { (t(note).using(cx)) }
         })
     }
 }
@@ -330,49 +328,43 @@ fn notice_email(cx: &Context, notice: Notice, username: Option<String>, to: Mail
 
 // Declara las vistas previas de los correos de la extensión, con datos de ejemplo.
 pub(crate) fn declare_previews(previews: &mut MailPreviews) {
-    previews.add(
-        "user.email_verification",
-        Lc::t("mail-preview-verify", &LOCALES_USER),
-        |cx| sample_token(cx, TokenKind::EmailVerification),
-    );
-    previews.add(
-        "user.password_reset",
-        Lc::t("mail-preview-reset", &LOCALES_USER),
-        |cx| sample_token(cx, TokenKind::PasswordReset),
-    );
-    previews.add(
-        "user.email_change",
-        Lc::t("mail-preview-email-change", &LOCALES_USER),
-        |cx| sample_token(cx, TokenKind::EmailChange),
-    );
+    previews.add("user.email_verification", t("mail-preview-verify"), |cx| {
+        sample_token(cx, TokenKind::EmailVerification)
+    });
+    previews.add("user.password_reset", t("mail-preview-reset"), |cx| {
+        sample_token(cx, TokenKind::PasswordReset)
+    });
+    previews.add("user.email_change", t("mail-preview-email-change"), |cx| {
+        sample_token(cx, TokenKind::EmailChange)
+    });
     previews.add(
         "user.email_change_requested",
-        Lc::t("mail-preview-email-change-requested", &LOCALES_USER),
+        t("mail-preview-email-change-requested"),
         |cx| sample_notice(cx, Notice::EmailChangeRequested),
     );
     previews.add(
         "user.password_changed",
-        Lc::t("mail-preview-password-changed", &LOCALES_USER),
+        t("mail-preview-password-changed"),
         |cx| sample_notice(cx, Notice::PasswordChanged),
     );
     previews.add(
         "user.password_managed_externally",
-        Lc::t("mail-preview-reset-external", &LOCALES_USER),
+        t("mail-preview-reset-external"),
         |cx| sample_external_notice(cx, Notice::PasswordManagedExternally),
     );
     previews.add(
         "user.password_changed_by_admin",
-        Lc::t("mail-preview-password-changed-admin", &LOCALES_USER),
+        t("mail-preview-password-changed-admin"),
         |cx| sample_notice(cx, Notice::PasswordChangedByAdmin),
     );
     previews.add(
         "user.signing_code_saved",
-        Lc::t("mail-preview-signing-code-saved", &LOCALES_USER),
+        t("mail-preview-signing-code-saved"),
         |cx| sample_notice(cx, Notice::SigningCodeSaved),
     );
     previews.add(
         "user.signing_code_saved_externally",
-        Lc::t("mail-preview-signing-code-saved-external", &LOCALES_USER),
+        t("mail-preview-signing-code-saved-external"),
         |cx| sample_external_notice(cx, Notice::SigningCodeSavedExternally),
     );
 }

@@ -23,7 +23,7 @@ async fn layout_mosaic(request: HttpRequest) -> Result<Markup, ErrorPage> {
         .with_child(
             Intro::custom()
                 .with_title(Lc::n("PageTop"))
-                .with_slogan(Lc::t("mosaic_slogan", &LOC))
+                .with_slogan(t("mosaic_slogan"))
                 .with_child(columns_block())
                 .with_child(gap_block())
                 .with_child(items_block())
@@ -42,14 +42,14 @@ const NEAR_HEIGHTS: [f32; 9] = [4.0, 4.1, 3.9, 4.0, 4.15, 3.85, 4.0, 4.1, 3.9];
 
 fn columns_block() -> Block {
     Block::new()
-        .with_title(Lc::t("mosaic_block_title_columns", &LOC))
+        .with_title(t("mosaic_block_title_columns"))
         .with_child(caption(
-            Lc::t("mosaic_title_columns_auto", &LOC),
+            t("mosaic_title_columns_auto"),
             Lc::n("Mosaic::new()"),
         ))
         .with_child(boxes(demo_mosaic(Mosaic::new()), &HEIGHTS))
         .with_child(caption(
-            Lc::t("mosaic_title_columns_width", &LOC),
+            t("mosaic_title_columns_width"),
             Lc::n(
                 r#"Mosaic::new().with_prop(PropsOp::add_style("--mosaic-column-width", "9rem"))"#,
             ),
@@ -61,7 +61,7 @@ fn columns_block() -> Block {
             &HEIGHTS,
         ))
         .with_child(caption(
-            Lc::t("mosaic_title_columns_breakpoints", &LOC),
+            t("mosaic_title_columns_breakpoints"),
             Lc::n(concat!(
                 "Mosaic::new().with_columns(1)",
                 ".with_columns_at(Breakpoint::Md, 2)",
@@ -81,9 +81,9 @@ fn columns_block() -> Block {
 
 fn gap_block() -> Block {
     Block::new()
-        .with_title(Lc::t("mosaic_block_title_gap", &LOC))
+        .with_title(t("mosaic_block_title_gap"))
         .with_child(caption(
-            Lc::t("mosaic_title_gap_both", &LOC),
+            t("mosaic_title_gap_both"),
             Lc::n("Mosaic::new().with_gap(align::Gap::Both(UnitValue::RelRem(2.0)))"),
         ))
         .with_child(boxes(
@@ -91,7 +91,7 @@ fn gap_block() -> Block {
             &HEIGHTS[..6],
         ))
         .with_child(caption(
-            Lc::t("mosaic_title_gap_distinct", &LOC),
+            t("mosaic_title_gap_distinct"),
             Lc::n(concat!(
                 "Mosaic::new().with_gap(align::Gap::Distinct {",
                 " row: UnitValue::RelRem(2.0), column: UnitValue::RelRem(0.25) })",
@@ -105,7 +105,7 @@ fn gap_block() -> Block {
             &HEIGHTS[..6],
         ))
         .with_child(caption(
-            Lc::t("mosaic_title_gap_breakpoints", &LOC),
+            t("mosaic_title_gap_breakpoints"),
             Lc::n(concat!(
                 "Mosaic::new().with_gap(align::Gap::Both(UnitValue::RelRem(0.25)))",
                 ".with_gap_at(Breakpoint::Lg, align::Gap::Both(UnitValue::RelRem(2.0)))",
@@ -123,61 +123,61 @@ fn gap_block() -> Block {
 
 fn items_block() -> Block {
     Block::new()
-        .with_title(Lc::t("mosaic_block_title_items", &LOC))
+        .with_title(t("mosaic_block_title_items"))
         .with_child(caption(
-            Lc::t("mosaic_title_items_span", &LOC),
+            t("mosaic_title_items_span"),
             Lc::n("mosaic::Item::new().with_span(2)"),
         ))
         .with_child(boxes(
             demo_mosaic(Mosaic::new().with_columns(3)).with_child(
                 mosaic::Item::new()
                     .with_span(2)
-                    .with_child(demo_box(Lc::t("mosaic_box_span_2", &LOC), 5.0)),
+                    .with_child(demo_box(t("mosaic_box_span_2"), 5.0)),
             ),
             &HEIGHTS[..6],
         ))
         .with_child(caption(
-            Lc::t("mosaic_title_items_full", &LOC),
+            t("mosaic_title_items_full"),
             Lc::n("mosaic::Item::new().with_span(mosaic::Span::Full)"),
         ))
         .with_child(boxes(
             demo_mosaic(Mosaic::new()).with_child(
                 mosaic::Item::new()
                     .with_span(mosaic::Span::Full)
-                    .with_child(demo_box(Lc::t("mosaic_box_full", &LOC), 3.0)),
+                    .with_child(demo_box(t("mosaic_box_full"), 3.0)),
             ),
             &HEIGHTS[..6],
         ))
         .with_child(caption(
-            Lc::t("mosaic_title_items_span_breakpoints", &LOC),
+            t("mosaic_title_items_span_breakpoints"),
             Lc::n("mosaic::Item::new().with_span_at(Breakpoint::Xl, 2)"),
         ))
         .with_child(boxes(
             demo_mosaic(Mosaic::new().with_columns(3)).with_child(
                 mosaic::Item::new()
                     .with_span_at(Breakpoint::Xl, 2)
-                    .with_child(demo_box(Lc::t("mosaic_box_span_xl", &LOC), 5.0)),
+                    .with_child(demo_box(t("mosaic_box_span_xl"), 5.0)),
             ),
             &HEIGHTS[..6],
         ))
         .with_child(caption(
-            Lc::t("mosaic_title_items_pinned", &LOC),
+            t("mosaic_title_items_pinned"),
             Lc::n("mosaic::Item::new().with_column(-1)"),
         ))
         .with_child(
             boxes(demo_mosaic(Mosaic::new()), &HEIGHTS[..6]).with_child(
                 mosaic::Item::new()
                     .with_column(-1)
-                    .with_child(demo_box(Lc::t("mosaic_box_pinned", &LOC), 3.0)),
+                    .with_child(demo_box(t("mosaic_box_pinned"), 3.0)),
             ),
         )
 }
 
 fn order_block() -> Block {
     Block::new()
-        .with_title(Lc::t("mosaic_block_title_order", &LOC))
+        .with_title(t("mosaic_block_title_order"))
         .with_child(caption(
-            Lc::t("mosaic_title_order_tolerance", &LOC),
+            t("mosaic_title_order_tolerance"),
             Lc::n("Mosaic::new()"),
         ))
         .with_child(boxes(
@@ -185,7 +185,7 @@ fn order_block() -> Block {
             &NEAR_HEIGHTS,
         ))
         .with_child(caption(
-            Lc::t("mosaic_title_order_shortest", &LOC),
+            t("mosaic_title_order_shortest"),
             Lc::n(r#"Mosaic::new().with_prop(PropsOp::add_style("--mosaic-tolerance", "0px"))"#),
         ))
         .with_child(boxes(
@@ -197,7 +197,7 @@ fn order_block() -> Block {
             &NEAR_HEIGHTS,
         ))
         .with_child(caption(
-            Lc::t("mosaic_title_order_sequential", &LOC),
+            t("mosaic_title_order_sequential"),
             Lc::n(r#"Mosaic::new().with_prop(PropsOp::add_style("--mosaic-tolerance", "9999px"))"#),
         ))
         .with_child(boxes(
@@ -212,9 +212,9 @@ fn order_block() -> Block {
 
 fn nested_block() -> Block {
     Block::new()
-        .with_title(Lc::t("mosaic_block_title_nested", &LOC))
+        .with_title(t("mosaic_block_title_nested"))
         .with_child(caption(
-            Lc::t("mosaic_title_nested", &LOC),
+            t("mosaic_title_nested"),
             Lc::n(concat!(
                 "mosaic::Item::new().with_span(mosaic::Span::Full)",
                 ".with_child(Mosaic::new().with_prop(",
@@ -293,7 +293,7 @@ fn demo_box(label: Lc, height: f32) -> Container {
 // Añade al mosaico una caja numerada por cada altura, en orden.
 fn boxes(mut mosaic: Mosaic, heights: &[f32]) -> Mosaic {
     for (i, height) in heights.iter().enumerate() {
-        let label = Lc::t("mosaic_box_label", &LOC).with_arg("n", (i + 1).to_string());
+        let label = t("mosaic_box_label").with_arg("n", (i + 1).to_string());
         mosaic = mosaic.with_child(demo_box(label, *height));
     }
     mosaic
@@ -302,7 +302,7 @@ fn boxes(mut mosaic: Mosaic, heights: &[f32]) -> Mosaic {
 // Como `boxes()`, con las cajas del color del mosaico anidado.
 fn nested_boxes(mut mosaic: Mosaic, heights: &[f32]) -> Mosaic {
     for (i, height) in heights.iter().enumerate() {
-        let label = Lc::t("mosaic_box_label", &LOC).with_arg("n", (i + 1).to_string());
+        let label = t("mosaic_box_label").with_arg("n", (i + 1).to_string());
         let item =
             demo_box(label, *height).with_prop(PropsOp::add_classes("mosaic-demo-box-nested"));
         mosaic = mosaic.with_child(item);

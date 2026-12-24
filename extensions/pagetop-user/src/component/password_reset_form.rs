@@ -3,7 +3,7 @@
 use pagetop::prelude::*;
 
 use crate::component::error_banner;
-use crate::{LOCALES_USER, LOGIN_PATH, PASSWORD_RESET_PATH};
+use crate::{LOGIN_PATH, PASSWORD_RESET_PATH, t};
 
 /// Formulario para pedir la recuperación de la contraseña.
 ///
@@ -30,13 +30,13 @@ impl Component for PasswordResetForm {
             .with_child(
                 form::input::Field::email()
                     .with_name("email")
-                    .with_label(Lc::t("field-email", &LOCALES_USER))
+                    .with_label(t("field-email"))
                     .with_autocomplete(form::Autocomplete::email())
                     .with_autofocus(true)
                     .with_required(true),
             )
             .with_child(
-                Button::submit(Lc::t("btn-send-reset-link", &LOCALES_USER))
+                Button::submit(t("btn-send-reset-link"))
                     .with_style(button::Style::Solid(Intent::Primary)),
             )
             .with_child(back_to_login());
@@ -50,7 +50,7 @@ fn back_to_login() -> Html {
         html! {
             p {
                 a href=(cx.route(LOGIN_PATH)) {
-                    (Lc::t("link-back-to-login", &LOCALES_USER).using(cx))
+                    (t("link-back-to-login").using(cx))
                 }
             }
         }

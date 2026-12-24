@@ -3,8 +3,8 @@
 
 use pagetop::prelude::*;
 
-use crate::LOCALES_USER;
 use crate::config;
+use crate::t;
 
 /// Campos de contraseña y confirmación, compuestos a partir de
 /// [`form::input::Field::password()`] del core. No valida en ningún momento que ambos valores
@@ -26,8 +26,8 @@ impl Component for PasswordConfirm {
     // (restablecimientos y cambio de la contraseña propia).
     fn new() -> Self {
         Self {
-            password_label: Lc::t("field-password", &LOCALES_USER),
-            confirm_label: Lc::t("field-confirm-password", &LOCALES_USER),
+            password_label: t("field-password"),
+            confirm_label: t("field-confirm-password"),
         }
     }
 
@@ -40,7 +40,7 @@ impl Component for PasswordConfirm {
             .with_name("password")
             .with_label(self.password_label().clone())
             .with_help(
-                Lc::t("help-password-min-length", &LOCALES_USER)
+                t("help-password-min-length")
                     .with_number("n", u32::try_from(min_length).unwrap_or(u32::MAX)),
             )
             .with_autocomplete(form::Autocomplete::new_password())

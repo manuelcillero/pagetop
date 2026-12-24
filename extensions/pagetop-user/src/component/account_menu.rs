@@ -5,7 +5,7 @@ use pagetop_htmx::prelude::*;
 
 use crate::config;
 use crate::handlers::return_path;
-use crate::{LOCALES_USER, LOGIN_PATH, LOGOUT_PATH, PROFILE_PATH, REGISTER_PATH, SWITCH_PATH};
+use crate::{LOGIN_PATH, LOGOUT_PATH, PROFILE_PATH, REGISTER_PATH, SWITCH_PATH, t};
 
 /// Construye el menú de cuenta como un [`Nav`] justificado al final de su contenedor.
 ///
@@ -34,44 +34,38 @@ pub fn account_menu(cx: &Context) -> Nav {
     if user.is_authenticated() {
         let title = match user.display_name() {
             Some(name) => Lc::n(name.to_string()),
-            None => Lc::t("menu-account", &LOCALES_USER),
+            None => t("menu-account"),
         };
         // El cierre de sesión requiere POST; el atributo `hx-post` viaja en el `<li>` del elemento
         // (ver `logout_post`, que responde con `HX-Redirect` a las peticiones htmx).
-        let logout = dropdown::Item::button(Lc::t("btn-logout", &LOCALES_USER))
+        let logout = dropdown::Item::button(t("btn-logout"))
             .with_icon_start(Icon::with(icon::Core::SignOut))
             .with_prop(PropsOp::set(hx::POST, cx.route(LOGOUT_PATH).to_string()));
         let mut menu = Dropdown::new()
             .with_title(title)
             .with_menu_end(true)
             .with_item(
-                dropdown::Item::link(Lc::t("menu-profile", &LOCALES_USER), cx.route(PROFILE_PATH))
+                dropdown::Item::link(t("menu-profile"), cx.route(PROFILE_PATH))
                     .with_icon_start(Icon::with(icon::Core::Person)),
             );
         if can_access_admin(cx) {
             menu = menu.with_item(
-                dropdown::Item::link(Lc::t("menu-admin", &LOCALES_USER), cx.route(admin_path("")))
+                dropdown::Item::link(t("menu-admin"), cx.route(admin_path("")))
                     .with_icon_start(Icon::with(icon::Core::Gear)),
             );
         }
         menu = menu.with_item(dropdown::Item::divider());
         if let Some(switch) = switch_route(cx) {
             menu = menu.with_item(
-                dropdown::Item::link(Lc::t("menu-switch-user", &LOCALES_USER), switch)
+                dropdown::Item::link(t("menu-switch-user"), switch)
                     .with_icon_start(Icon::with(icon::Core::People)),
             );
         }
         nav.with_item(nav::Item::dropdown(menu.with_item(logout)))
     } else {
-        let nav = nav.with_item(nav::Item::link(
-            Lc::t("menu-login", &LOCALES_USER),
-            cx.route(LOGIN_PATH),
-        ));
+        let nav = nav.with_item(nav::Item::link(t("menu-login"), cx.route(LOGIN_PATH)));
         if config::SETTINGS.allow_registration {
-            nav.with_item(nav::Item::link(
-                Lc::t("link-register", &LOCALES_USER),
-                cx.route(REGISTER_PATH),
-            ))
+            nav.with_item(nav::Item::link(t("link-register"), cx.route(REGISTER_PATH)))
         } else {
             nav
         }

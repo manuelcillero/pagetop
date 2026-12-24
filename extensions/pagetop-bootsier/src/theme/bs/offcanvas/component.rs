@@ -1,6 +1,6 @@
 use pagetop::prelude::*;
 
-use crate::LOCALES_BOOTSIER;
+use crate::t;
 use crate::theme::*;
 
 /// Componente para crear un **panel lateral deslizante**.
@@ -118,7 +118,7 @@ impl Component for Offcanvas {
                         class="btn-close"
                         data-bs-dismiss="offcanvas"
                         data-bs-target=(util::join!("#", &id))
-                        aria-label=[Lc::t("offcanvas_close", &LOCALES_BOOTSIER).lookup(cx)]
+                        aria-label=[t("offcanvas_close").lookup(cx)]
                     {}
                 }
                 div class="offcanvas-body" {

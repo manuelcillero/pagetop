@@ -1,6 +1,6 @@
 use pagetop::prelude::*;
 
-use crate::LOCALES_BOOTSIER;
+use crate::t;
 use crate::theme::*;
 
 const TOGGLE_COLLAPSE: &str = "collapse";
@@ -230,7 +230,7 @@ pub(crate) async fn render(navbar: &Navbar, cx: &mut Context) -> Result<Markup, 
                 data-bs-target=(id_content_target)
                 aria-controls=(id_content)
                 aria-expanded=[aria_expanded]
-                aria-label=[Lc::t("toggle", &LOCALES_BOOTSIER).lookup(cx)]
+                aria-label=[t("toggle").lookup(cx)]
             {
                 span class="navbar-toggler-icon" {}
             }

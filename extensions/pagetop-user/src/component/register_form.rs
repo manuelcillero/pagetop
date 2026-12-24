@@ -2,11 +2,11 @@
 
 use pagetop::prelude::*;
 
-use crate::LOCALES_USER;
 use crate::REGISTER_PATH;
 use crate::component::{PasswordConfirm, error_banner};
 use crate::config;
 use crate::identity::{EMAIL_MAX_CHARS, USERNAME_MIN_CHARS, username_help, username_max_chars};
+use crate::t;
 
 /// Formulario de registro de una cuenta nueva.
 ///
@@ -36,7 +36,7 @@ impl Component for RegisterForm {
                 form::input::Field::text()
                     .with_name("username")
                     .with_value(&self.username)
-                    .with_label(Lc::t("field-username-admin", &LOCALES_USER))
+                    .with_label(t("field-username-admin"))
                     .with_help(username_help(config::SETTINGS.identity_policy))
                     .with_minlength(USERNAME_MIN_CHARS)
                     .with_maxlength(username_max_chars(config::SETTINGS.identity_policy))
@@ -48,15 +48,14 @@ impl Component for RegisterForm {
                 form::input::Field::email()
                     .with_name("email")
                     .with_value(&self.email)
-                    .with_label(Lc::t("field-email", &LOCALES_USER))
+                    .with_label(t("field-email"))
                     .with_maxlength(EMAIL_MAX_CHARS)
                     .with_autocomplete(form::Autocomplete::email())
                     .with_required(true),
             )
             .with_child(PasswordConfirm::new())
             .with_child(
-                Button::submit(Lc::t("btn-register", &LOCALES_USER))
-                    .with_style(button::Style::Solid(Intent::Primary)),
+                Button::submit(t("btn-register")).with_style(button::Style::Solid(Intent::Primary)),
             );
 
         Ok(form.render(cx).await)

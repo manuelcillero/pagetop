@@ -2,7 +2,7 @@
 
 use pagetop::prelude::*;
 
-use crate::{LOCALES_USER, PROFILE_PASSWORD_PATH};
+use crate::{PROFILE_PASSWORD_PATH, t};
 
 use crate::component::{PasswordConfirm, error_banner, profile_form_actions};
 
@@ -28,16 +28,13 @@ impl Component for ChangePasswordForm {
             .with_child(
                 form::input::Field::password()
                     .with_name("current_password")
-                    .with_label(Lc::t("field-current-password", &LOCALES_USER))
+                    .with_label(t("field-current-password"))
                     .with_autocomplete(form::Autocomplete::current_password())
                     .with_required(true),
             )
-            .with_child(
-                PasswordConfirm::new()
-                    .with_password_label(Lc::t("field-new-password", &LOCALES_USER)),
-            )
+            .with_child(PasswordConfirm::new().with_password_label(t("field-new-password")))
             .with_child(profile_form_actions(
-                Button::submit(Lc::t("btn-set-password", &LOCALES_USER))
+                Button::submit(t("btn-set-password"))
                     .with_style(button::Style::Solid(Intent::Primary)),
                 cx,
             ));

@@ -6,7 +6,7 @@
 
 use pagetop::prelude::*;
 
-use crate::LOCALES_USER;
+use crate::t;
 
 /// GET /admin/user/permissions - Catálogo de permisos agrupado.
 pub(crate) async fn list_get(request: HttpRequest) -> Result<Response, ErrorPage> {
@@ -14,7 +14,7 @@ pub(crate) async fn list_get(request: HttpRequest) -> Result<Response, ErrorPage
 
     let registry = PermissionRegistry::global();
     let groups = registry.groups_sorted(page.context());
-    let mut page = page.with_title(Lc::t("title-admin-permissions", &LOCALES_USER));
+    let mut page = page.with_title(t("title-admin-permissions"));
 
     // Todas las tablas reservan el mismo ancho a la primera columna, para que los permisos de cada
     // grupo queden alineados con los de los demás.
