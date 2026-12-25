@@ -165,6 +165,8 @@ max_files        = 20                  # Número máximo de archivos de un mismo
 db_type         = ""                   # Motor: "mysql" (o "mariadb"), "postgres" (o "postgresql")
                                        # o "sqlite". Obligatorio: sin él la aplicación no arranca.
 db_name         = ""                   # Nombre (mysql/postgres) o referencia (sqlite) de la BD.
+                                       # Con sqlite, "app?mode=memory" -> en memoria, vacía en
+                                       # cada arranque y con una sola conexión.
 db_user         = ""                   # Usuario de conexión (mysql/postgres).
 db_pass         = ""                   # Contraseña de conexión (mysql/postgres).
 #migration_user = "owner"              # Usuario que aplica las migraciones (mysql/postgres),
@@ -174,7 +176,8 @@ db_pass         = ""                   # Contraseña de conexión (mysql/postgre
 db_host         = "localhost"          # Servidor de la base de datos (mysql/postgres).
 #db_port        = 5432                 # Puerto (mysql/postgres). Sin valor -> 3306 para MySQL y
                                        # 5432 para PostgreSQL.
-max_pool_size   = 5                    # Número máximo de conexiones simultáneas.
+max_pool_size   = 5                    # Número máximo de conexiones simultáneas. Con sqlite en
+                                       # memoria, siempre 1 (avisa al arrancar si no se fija así).
 #lock_timeout_secs = 10                # Espera máxima por un bloqueo de otra transacción, en
                                        # segundos (0 a 86400); pasada, la sentencia falla como un
                                        # conflicto que se puede repetir. PostgreSQL (lock_timeout) y

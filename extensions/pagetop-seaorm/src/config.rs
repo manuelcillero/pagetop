@@ -45,6 +45,10 @@ pub struct DatabaseSettings {
     /// `"sqlite"`. Si se omite, la aplicación terminará con un error al arrancar.
     pub db_type: DbType,
     /// Nombre (para mysql/postgres) o referencia (para sqlite) de la base de datos.
+    ///
+    /// Con sqlite, el parámetro `mode=memory` (`"app?mode=memory"`) la guarda en memoria: empieza
+    /// vacía en cada arranque y dura lo que la aplicación, con una sola conexión que el pool nunca
+    /// cierra por inactividad ni por antigüedad (ver `max_pool_size`).
     pub db_name: String,
     /// Usuario de conexión a la base de datos (para mysql/postgres).
     pub db_user: String,
@@ -69,9 +73,12 @@ pub struct DatabaseSettings {
     /// Puerto de conexión a la base de datos (para mysql/postgres). Si se omite, se usa el puerto
     /// predeterminado para el motor: 3306 para MySQL y 5432 para PostgreSQL.
     pub db_port: Option<u16>,
-    /// Número máximo de conexiones habilitadas.
-    #[default = 5]
-    pub max_pool_size: u32,
+    /// Número máximo de conexiones habilitadas. Si se omite, 5.
+    ///
+    /// Con una base de datos SQLite en memoria (`mode=memory` en `db_name`) es siempre 1, porque
+    /// cada conexión tendría la suya y cada consulta vería la de la conexión que le tocara. Si se
+    /// omite o tiene otro valor, se avisa al arrancar.
+    pub max_pool_size: Option<u32>,
     /// Segundos que una sentencia espera, como mucho, a que otra transacción suelte un bloqueo
     /// (entre 0 y 86400); pasado ese tiempo falla como un conflicto que se puede repetir
     /// ([`DbErrExt::is_lock_conflict()`](crate::db::DbErrExt::is_lock_conflict)). En PostgreSQL

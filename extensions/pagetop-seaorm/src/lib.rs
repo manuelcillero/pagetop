@@ -271,15 +271,17 @@ impl Extension for SeaORM {
         // la conexión ya abierta.
         let settings = &*config::SETTINGS;
         if DBCONN.get().is_none() {
+            let pool_size = pool_size(settings);
             trace::info!(
                 "Connecting to database \"{}\" using a pool of {} connections",
                 settings.db_name,
-                settings.max_pool_size
+                pool_size
             );
             let mut options =
                 ConnectOptions::new(db_uri(&settings.db_user, settings.db_pass.expose())?);
-            options.max_connections(settings.max_pool_size);
+            options.max_connections(pool_size);
             wait_limits(&mut options, settings)?;
+            keep_memory_database(&mut options, settings);
             // Si otra preparación simultánea se adelanta, se queda la suya y se descarta ésta.
             let _ = DBCONN.set(connect(options).await?);
             db::create_write_lock_table(db::dbconn())
@@ -381,6 +383,48 @@ fn wait_limits(
     Ok(())
 }
 
+// Conexiones del pool: las de `max_pool_size` o, si se omite, 5. Con SQLite en memoria, siempre
+// una, porque cada conexión tendría su propia base de datos.
+fn pool_size(settings: &config::DatabaseSettings) -> u32 {
+    if !sqlite_in_memory(settings) {
+        return settings.max_pool_size.unwrap_or(5);
+    }
+    match settings.max_pool_size {
+        Some(1) => {}
+        None => trace::warn!(
+            "database.max_pool_size is not set, so it is 1: with an in-memory SQLite database, \
+             each connection would have its own database"
+        ),
+        Some(size) => trace::warn!(
+            "database.max_pool_size = {size} is forced to 1: with an in-memory SQLite database, \
+             each connection would have its own database"
+        ),
+    }
+    1
+}
+
+// Una base de datos SQLite en memoria vive en su conexión: si el pool la cerrara (por defecto, tras
+// diez minutos sin usarla o treinta desde que se abrió), la siguiente empezaría vacía. SeaORM 1.1
+// sólo admite límites con duración, así que se fijan tan largos que nunca se alcanzan (sqlx suma el
+// menor al instante actual, y con `Duration::MAX` provocaría un `panic!`).
+fn keep_memory_database(options: &mut ConnectOptions, settings: &config::DatabaseSettings) {
+    const NEVER: Duration = Duration::from_secs(u32::MAX as u64);
+    if sqlite_in_memory(settings) {
+        options.idle_timeout(NEVER).max_lifetime(NEVER);
+    }
+}
+
+// Si la base de datos es SQLite en memoria: `db_name` lleva el parámetro `mode=memory`. sqlx
+// reconoce también `:memory:`, pero con él no se llega a conectar: SeaORM no admite
+// `sqlite://:memory:`.
+fn sqlite_in_memory(settings: &config::DatabaseSettings) -> bool {
+    matches!(settings.db_type, config::DbType::Sqlite)
+        && settings
+            .db_name
+            .split_once('?')
+            .is_some_and(|(_, query)| query.split('&').any(|param| param == "mode=memory"))
+}
+
 // Conexión con la que se aplican las migraciones: la del usuario de migración si se configura, si
 // no, la de la aplicación.
 pub(crate) fn migration_conn() -> &'static DatabaseConnection {
@@ -479,6 +523,50 @@ mod tests {
                 "{err}"
             );
             assert!(err.to_string().starts_with("database."), "{err}");
+        }
+    }
+
+    fn database_settings(db_type: &str, db_name: &str, pool: &str) -> config::DatabaseSettings {
+        pagetop::config::load_from_str(&format!(
+            "[database]\ndb_type = \"{db_type}\"\ndb_name = \"{db_name}\"\n{pool}"
+        ))
+        .unwrap()
+    }
+
+    // Each connection to an in-memory database has its own, so the pool has a single one whatever
+    // the settings say; any other database keeps the configured size or the default.
+    #[pagetop::test]
+    async fn in_memory_sqlite_uses_one_connection() {
+        for (db_type, db_name, pool, size) in [
+            ("sqlite", "app?mode=memory", "", 1),
+            ("sqlite", "app?mode=memory", "max_pool_size = 1", 1),
+            ("sqlite", "app?mode=memory", "max_pool_size = 4", 1),
+            ("sqlite", "app.db?mode=rwc", "", 5),
+            ("sqlite", "app.db?mode=rwc", "max_pool_size = 4", 4),
+            ("postgres", "app?mode=memory", "max_pool_size = 4", 4),
+        ] {
+            let settings = database_settings(db_type, db_name, pool);
+            assert_eq!(pool_size(&settings), size, "{db_type} {db_name} {pool}");
+        }
+    }
+
+    // An in-memory database is lost if the pool closes its connection, so only then are the idle
+    // timeout and the maximum lifetime set out of reach.
+    #[pagetop::test]
+    async fn in_memory_sqlite_keeps_its_connection() {
+        for (db_type, db_name, kept) in [
+            ("sqlite", "app-tests?mode=memory", true),
+            ("sqlite", "app?cache=shared&mode=memory", true),
+            ("sqlite", "app.db", false),
+            ("sqlite", "app.db?mode=rwc", false),
+            ("sqlite", "memory.db", false),
+            ("postgres", "app?mode=memory", false),
+        ] {
+            let settings = database_settings(db_type, db_name, "");
+            let mut options = ConnectOptions::new("sqlite::memory:");
+            keep_memory_database(&mut options, &settings);
+            assert_eq!(options.get_idle_timeout().is_some(), kept, "{db_name}");
+            assert_eq!(options.get_max_lifetime().is_some(), kept, "{db_name}");
         }
     }
 }
