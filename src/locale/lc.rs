@@ -184,7 +184,9 @@ impl Lc {
     /// específico.
     ///
     /// Dentro del *crate* que declara las traducciones se usa el atajo `t(key)` que crea
-    /// [`include_locales!`](crate::include_locales), sin repetir el conjunto en cada llamada.
+    /// [`include_locales!`], sin repetir el conjunto en cada llamada.
+    ///
+    /// [`include_locales!`]: crate::include_locales
     pub fn t(key: impl Into<CowStr>, locales: &'static Locales) -> Self {
         Self {
             op: LcKind::Translate(key.into()),
@@ -230,8 +232,11 @@ impl Lc {
     }
 
     /// Añade varios argumentos de texto a la traducción de una vez (p. ej. usando la macro
-    /// [`util::kv!`](crate::util::kv) o también `vec![("k", "v")]`, incluso un array de duplas u
-    /// otras colecciones). Aplica sólo a texto, como [`with_arg()`](Self::with_arg).
+    /// [`util::kv!`] o también `vec![("k", "v")]`, incluso un array de duplas u otras colecciones).
+    /// Aplica sólo a texto, como [`with_arg()`].
+    ///
+    /// [`with_arg()`]: Self::with_arg
+    /// [`util::kv!`]: crate::util::kv
     pub fn with_args<I, K, V>(mut self, args: I) -> Self
     where
         I: IntoIterator<Item = (K, V)>,
@@ -247,8 +252,8 @@ impl Lc {
 
     /// Añade un argumento numérico `{$arg}` => `n` a la traducción.
     ///
-    /// A diferencia de [`with_arg()`](Self::with_arg), `n` se interpola como un número real, el
-    /// único tipo en el que Fluent aplica las reglas de plural del idioma para que un selector
+    /// A diferencia de [`with_arg()`], `n` se interpola como un número real, el único tipo en el
+    /// que Fluent aplica las reglas de plural del idioma para que un selector
     /// `{ $n -> [one] ... *[other] ... }` elija correctamente entre singular y plural.
     ///
     /// # Ejemplo
@@ -258,6 +263,8 @@ impl Lc {
     /// // "1 año" / "3 años", según el idioma y el valor de `n`.
     /// let text = Lc::l("years_count").with_number("n", 3).get();
     /// ```
+    ///
+    /// [`with_arg()`]: Self::with_arg
     pub fn with_number(mut self, arg: impl Into<CowStr>, n: u32) -> Self {
         self.args.push((arg.into(), LcArg::Number(n)));
         self
@@ -298,9 +305,9 @@ impl Lc {
     ///
     /// Sirve para componer un texto con otro que todavía no se puede traducir porque aún no se
     /// conoce el idioma, como una etiqueta formada con el título de un elemento que declara otra
-    /// extensión. Con [`markup()`](Self::markup) se trata como si se insertara por sí solo: un
-    /// texto fijo (`n()`) se escapa, como los argumentos de [`with_arg()`](Self::with_arg), y una
-    /// traducción se inserta como texto de confianza, con sus propios argumentos escapados.
+    /// extensión. Con [`markup()`] se trata como si se insertara por sí solo: un texto fijo (`n()`)
+    /// se escapa, como los argumentos de [`with_arg()`], y una traducción se inserta como texto de
+    /// confianza, con sus propios argumentos escapados.
     ///
     /// # Ejemplo
     ///
@@ -310,6 +317,9 @@ impl Lc {
     /// let label = Lc::l("greeting").with_lc("name", title);
     /// let text = label.lookup(&Locale::resolve("es"));
     /// ```
+    ///
+    /// [`markup()`]: Self::markup
+    /// [`with_arg()`]: Self::with_arg
     pub fn with_lc(mut self, arg: impl Into<CowStr>, lc: Lc) -> Self {
         self.args.push((arg.into(), LcArg::Lc(Box::new(lc))));
         self
@@ -320,13 +330,15 @@ impl Lc {
     /// Indica si la instancia está **sin contenido** ([`Lc::none()`]).
     ///
     /// Que no lo esté no garantiza que haya traducción: una clave sin traducir también devuelve
-    /// `None` con [`lookup()`](Self::lookup).
+    /// `None` con [`lookup()`].
     ///
     /// ```rust
     /// # use pagetop::prelude::*;
     /// assert!(Lc::none().is_none());
     /// assert!(!Lc::n("Hello").is_none());
     /// ```
+    ///
+    /// [`lookup()`]: Self::lookup
     pub fn is_none(&self) -> bool {
         matches!(self.op, LcKind::None)
     }
@@ -334,15 +346,15 @@ impl Lc {
     /// Indica si es una clave de traducción que existe en su conjunto de traducciones.
     ///
     /// Busca la clave sólo en el idioma de respaldo del conjunto (`"en-US"` en los que declara
-    /// [`include_locales!`](crate::include_locales)), así que la respuesta no depende del idioma en
-    /// que se vaya a mostrar el texto: una clave que falte en ese idioma no existe, aunque esté
-    /// traducida en otros. A diferencia de [`lookup()`](Self::lookup), no avisa en desarrollo de
-    /// una clave que no existe: sirve para elegir una clave antes de mostrar el texto, como una
-    /// propia de un caso o, si no la hay, la genérica.
+    /// [`include_locales!`]), así que la respuesta no depende del idioma en que se vaya a mostrar
+    /// el texto: una clave que falte en ese idioma no existe, aunque esté traducida en otros. A
+    /// diferencia de [`lookup()`], no avisa en desarrollo de una clave que no existe: sirve para
+    /// elegir una clave antes de mostrar el texto, como una propia de un caso o, si no la hay, la
+    /// genérica.
     ///
     /// Un mensaje con variables se busca con los argumentos del texto, como al traducirlo, y sin
-    /// ellos no tiene traducción. Para un texto fijo ([`n()`](Self::n)) o vacío
-    /// ([`none()`](Self::none)) devuelve siempre `false`.
+    /// ellos no tiene traducción. Para un texto fijo ([`n()`]) o vacío ([`none()`]) devuelve
+    /// siempre `false`.
     ///
     /// # Ejemplo
     ///
@@ -354,6 +366,11 @@ impl Lc {
     /// assert!(!Lc::l("test_hello_user").has_key());
     /// assert!(!Lc::n("Hello world!").has_key());
     /// ```
+    ///
+    /// [`n()`]: Self::n
+    /// [`none()`]: Self::none
+    /// [`lookup()`]: Self::lookup
+    /// [`include_locales!`]: crate::include_locales
     pub fn has_key(&self) -> bool {
         let LcKind::Translate(key) = &self.op else {
             return false;
@@ -387,10 +404,9 @@ impl Lc {
     ///
     /// Devuelve `None` si no aplica o no encuentra una traducción válida.
     ///
-    /// Es la opción adecuada para cualquier valor de atributo (`attr=[...]` en
-    /// [`html!`](crate::html::html)). Para insertar el resultado directamente en el contenido de
-    /// una plantilla, utiliza [`markup()`](Self::markup) en su lugar, que ya devuelve [`Markup`]
-    /// con el escapado adecuado y nunca `None`.
+    /// Es la opción adecuada para cualquier valor de atributo (`attr=[...]` en [`html!`]). Para
+    /// insertar el resultado directamente en el contenido de una plantilla, utiliza [`markup()`] en
+    /// su lugar, que ya devuelve [`Markup`] con el escapado adecuado y nunca `None`.
     ///
     /// # Ejemplo
     ///
@@ -407,6 +423,9 @@ impl Lc {
     /// let r = ResourceLang;
     /// let text = Lc::l("greeting").with_arg("name", "Usuario").lookup(&r);
     /// ```
+    ///
+    /// [`markup()`]: Self::markup
+    /// [`html!`]: crate::html::html
     pub fn lookup(&self, language: &impl LangId) -> Option<String> {
         self.resolve(language, false)
     }
@@ -417,16 +436,15 @@ impl Lc {
     ///
     /// Las claves de traducción (`l()`/`t()`) son texto de confianza, con traducciones en ficheros
     /// `.ftl` que pueden incluir marcado HTML (p. ej. `<strong>`, enlaces, etc.) que se insertan
-    /// tal cual. El texto literal (`n()`) y los argumentos de texto
-    /// ([`with_arg()`](Self::with_arg)), en cambio, suelen venir de datos en tiempo de ejecución
-    /// que no deben interpretarse como marcado, por lo que se escapan igual que cualquier otro
-    /// valor interpolado con [`html!`](crate::html::html). El marcado de confianza que se pasa como
-    /// argumento con [`with_markup()`](Self::with_markup) se inserta sin escapar.
+    /// tal cual. El texto literal (`n()`) y los argumentos de texto ([`with_arg()`]), en cambio,
+    /// suelen venir de datos en tiempo de ejecución que no deben interpretarse como marcado, por lo
+    /// que se escapan igual que cualquier otro valor interpolado con [`html!`]. El marcado de
+    /// confianza que se pasa como argumento con [`with_markup()`] se inserta sin escapar.
     ///
-    /// No debe usarse para un valor de atributo (`attr=(...)` en [`html!`](crate::html::html)): el
-    /// marcado de confianza que se aplica en `l()`/`t()` no tiene sentido ahí, y podría romper el
-    /// delimitador del atributo si la traducción contuviera una comilla. Para atributos, usa
-    /// siempre [`lookup()`](Self::lookup) en su lugar.
+    /// No debe usarse para un valor de atributo (`attr=(...)` en [`html!`]): el marcado de
+    /// confianza que se aplica en `l()`/`t()` no tiene sentido ahí, y podría romper el delimitador
+    /// del atributo si la traducción contuviera una comilla. Para atributos, usa siempre
+    /// [`lookup()`] en su lugar.
     ///
     /// # Ejemplo
     ///
@@ -434,6 +452,11 @@ impl Lc {
     /// # use pagetop::prelude::*;
     /// let html = Lc::l("welcome.message").markup(&Locale::resolve("es"));
     /// ```
+    ///
+    /// [`with_arg()`]: Self::with_arg
+    /// [`with_markup()`]: Self::with_markup
+    /// [`lookup()`]: Self::lookup
+    /// [`html!`]: crate::html::html
     pub fn markup(&self, language: &impl LangId) -> Markup {
         match &self.op {
             LcKind::Text(text) => text.render(),
