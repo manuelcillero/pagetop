@@ -27,7 +27,7 @@ async fn layout_spacing(request: HttpRequest) -> Result<Markup, ErrorPage> {
                 .with_child(Html::with(|cx| {
                     html! {
                         p class="intro-text-lead" {
-                            (t("spacing_note").using(cx))
+                            (t("spacing_note").markup(cx))
                         }
                     }
                 }))
@@ -212,7 +212,7 @@ fn demo_code_styles() -> AssetsOp {
 fn demo_box(label: Lc) -> Container {
     Container::new()
         .with_prop(PropsOp::add_classes("spacing-demo-box"))
-        .with_child(Html::with(move |cx| html! { (label.using(cx)) }))
+        .with_child(Html::with(move |cx| html! { (label.markup(cx)) }))
 }
 
 // Etiqueta genérica reutilizada en la mayoría de cajas de muestra.
@@ -229,8 +229,8 @@ fn demo_row(flex: Flex) -> Flex {
 fn caption(title: Lc, code: Lc) -> Html {
     Html::with(move |cx| {
         html! {
-            h3 { (title.using(cx)) }
-            p { code class="spacing-demo-code" { (code.using(cx)) } }
+            h3 { (title.markup(cx)) }
+            p { code class="spacing-demo-code" { (code.markup(cx)) } }
         }
     })
 }

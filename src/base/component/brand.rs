@@ -54,7 +54,7 @@ impl Component for Brand {
 
     async fn prepare(&self, cx: &mut Context) -> Result<Markup, ComponentError> {
         let image = self.image().render(cx).await;
-        let title = self.title().using(cx);
+        let title = self.title().markup(cx);
         let inner_brand = html! {
             (image)
             @if !title.is_empty() {

@@ -28,7 +28,7 @@ async fn showcase_navbar(request: HttpRequest) -> Result<Markup, ErrorPage> {
         .with_slogan(t("menus_slogan"))
         .with_child(Html::with(|cx| {
             html! {
-                p class="intro-text-lead" { (t("menus_note").using(cx)) }
+                p class="intro-text-lead" { (t("menus_note").markup(cx)) }
             }
         }))
         .with_child(menus_block())
@@ -400,7 +400,7 @@ fn position_block() -> Block {
         .with_title(t("menus_block_title_position"))
         .with_child(Html::with(|cx| {
             html! {
-                p { (t("menus_position_note").using(cx)) }
+                p { (t("menus_position_note").markup(cx)) }
             }
         }));
     for (title_key, position, code) in fixed_variants {
@@ -681,7 +681,7 @@ fn add_demo(block: Block, title: Lc, code: &'static str, demo: impl Into<ChildOp
 fn filler() -> Html {
     Html::with(|cx| {
         html! {
-            p { (t("menus_filler").using(cx)) }
+            p { (t("menus_filler").markup(cx)) }
         }
     })
 }
@@ -690,8 +690,8 @@ fn filler() -> Html {
 fn caption(title: Lc, code: Lc) -> Html {
     Html::with(move |cx| {
         html! {
-            h3 class="menus-demo-title" { (title.using(cx)) }
-            p { code class="menus-demo-code" { (code.using(cx)) } }
+            h3 class="menus-demo-title" { (title.markup(cx)) }
+            p { code class="menus-demo-code" { (code.markup(cx)) } }
         }
     })
 }

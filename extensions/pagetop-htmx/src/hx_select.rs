@@ -320,7 +320,7 @@ impl Options {
                                 selected[update.value.as_deref() == Some(value)]
                                 disabled[*item.disabled()]
                             {
-                                (item.label().using(cx))
+                                (item.label().markup(cx))
                             }
                         }
                     }

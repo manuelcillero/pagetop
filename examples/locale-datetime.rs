@@ -63,7 +63,7 @@ fn world_block() -> Block {
                 ul {
                     @for (label, combined, iso) in &rows {
                         li {
-                            strong { (label.using(cx)) ": " } (combined)
+                            strong { (label.markup(cx)) ": " } (combined)
                             " (ISO " code { (iso) } ")"
                         }
                     }
@@ -113,26 +113,26 @@ fn formats_block() -> Block {
             .collect();
 
             html! {
-                h3 { (t("datetime_formats_date").using(cx)) }
+                h3 { (t("datetime_formats_date").markup(cx)) }
                 ul {
                     @for (label, value) in &dates {
                         li { code { (label) } ": " (value) }
                     }
                 }
-                h3 { (t("datetime_formats_time").using(cx)) }
+                h3 { (t("datetime_formats_time").markup(cx)) }
                 ul {
                     @for (label, value) in &times {
                         li { code { (label) } ": " (value) }
                     }
                 }
-                h3 { (t("datetime_formats_combos").using(cx)) }
+                h3 { (t("datetime_formats_combos").markup(cx)) }
                 ul {
                     @for (label, value) in &combos {
                         li { code { (label) } ": " (value) }
                     }
                 }
                 p {
-                    (t("datetime_formats_iso").using(cx))
+                    (t("datetime_formats_iso").markup(cx))
                     " " code { (cx.format_iso_datetime(now)) }
                 }
             }
@@ -188,7 +188,7 @@ fn relative_block() -> Block {
                 table style="width: 100%; border: 1px solid black;" {
                     thead {
                         tr {
-                            th { (t("datetime_relative_col_date").using(cx)) }
+                            th { (t("datetime_relative_col_date").markup(cx)) }
                             th { "Short" }
                             th { "Medium" }
                             th { "Long" }
@@ -241,9 +241,9 @@ fn since_until_block() -> Block {
                 table style="width: 100%; border: 1px solid black;" {
                     thead {
                         tr {
-                            th { (t("datetime_since_until_col_precision").using(cx)) }
-                            th { (t("datetime_since_until_col_since").using(cx)) }
-                            th { (t("datetime_since_until_col_until").using(cx)) }
+                            th { (t("datetime_since_until_col_precision").markup(cx)) }
+                            th { (t("datetime_since_until_col_since").markup(cx)) }
+                            th { (t("datetime_since_until_col_until").markup(cx)) }
                         }
                     }
                     tbody {

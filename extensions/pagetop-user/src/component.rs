@@ -73,7 +73,7 @@ pub(crate) fn theme_name(theme: Option<&str>) -> table::Cell {
                 .unwrap_or_else(|| theme.short_name().to_owned());
             t("value-theme-site-default")
                 .with_arg("theme", name)
-                .using(cx)
+                .markup(cx)
         })
         .into();
     };
@@ -90,13 +90,13 @@ pub(crate) fn error_banner(errors: impl IntoIterator<Item = Lc>) -> Html {
     Html::with(move |cx| match errors.as_slice() {
         [] => html! {},
         [error] => html! {
-            div class="user-form-error" role="alert" { (error.clone().using(cx)) }
+            div class="user-form-error" role="alert" { (error.clone().markup(cx)) }
         },
         errors => html! {
             div class="user-form-error" role="alert" {
                 ul {
                     @for error in errors {
-                        li { (error.clone().using(cx)) }
+                        li { (error.clone().markup(cx)) }
                     }
                 }
             }

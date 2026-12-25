@@ -192,7 +192,7 @@ impl Component for SectionCard {
                 h2 class="admin-dashboard-section-title" {
                     a href=(cx.route(admin_path(section.path()))) {
                         (icon)
-                        span { (section.title().using(cx)) }
+                        span { (section.title().markup(cx)) }
                     }
                 }
                 (links)
@@ -238,7 +238,7 @@ impl Component for SubsectionLinks {
         let title = html! {
             a href=(cx.route(admin_path(subsection.path()))) {
                 (icon)
-                span { (subsection.title().using(cx)) }
+                span { (subsection.title().markup(cx)) }
             }
         };
         Ok(html! {
@@ -283,10 +283,10 @@ impl Component for PageLinks {
                     li class="admin-dashboard-link" {
                         a href=(cx.route(admin_path(page.path()))) {
                             span class="admin-dashboard-link-icon" { (icon) }
-                            span class="admin-dashboard-link-title" { (page.title().using(cx)) }
+                            span class="admin-dashboard-link-title" { (page.title().markup(cx)) }
                             @if !page.description().is_none() {
                                 span class="admin-dashboard-link-desc" {
-                                    (page.description().using(cx))
+                                    (page.description().markup(cx))
                                 }
                             }
                         }

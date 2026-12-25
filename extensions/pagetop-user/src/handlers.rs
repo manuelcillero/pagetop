@@ -11,7 +11,7 @@ use pagetop_htmx::prelude::*;
 pub(crate) async fn message_page(request: HttpRequest, title: Lc, message: Lc) -> Response {
     Page::new(request)
         .with_title(title)
-        .with_child(Html::with(move |cx| html! { p { (message.using(cx)) } }))
+        .with_child(Html::with(move |cx| html! { p { (message.markup(cx)) } }))
         .render()
         .await
         .into_response()
@@ -30,7 +30,7 @@ pub(crate) async fn confirm_page(
     let form = Form::new()
         .with_id("user-confirm-form")
         .with_method(form::Method::Post)
-        .with_child(Html::with(move |cx| html! { p { (message.using(cx)) } }))
+        .with_child(Html::with(move |cx| html! { p { (message.markup(cx)) } }))
         .with_child(Button::submit(action).with_style(button::Style::Solid(Intent::Primary)));
     Page::new(request)
         .with_title(title)

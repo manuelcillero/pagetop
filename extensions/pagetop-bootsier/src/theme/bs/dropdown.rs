@@ -121,7 +121,7 @@ pub(crate) async fn render(
     }
 
     // Título opcional para el menú desplegable.
-    let title = dropdown.title().using(cx);
+    let title = dropdown.title().markup(cx);
 
     if title.is_empty() {
         // Sin título: menú contextual estático, sin botón ni comportamiento de apertura/cierre.
@@ -210,7 +210,7 @@ pub(crate) async fn render(
                         aria-expanded="false"
                     {
                         span class="visually-hidden" {
-                            (t("dropdown_toggle").using(cx))
+                            (t("dropdown_toggle").markup(cx))
                         }
                     }
                 };

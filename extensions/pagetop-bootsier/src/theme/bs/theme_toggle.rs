@@ -42,7 +42,7 @@ pub fn theme_toggle() -> nav::Item {
                            aria-pressed="false"
                     {
                         i class="bi bi-sun-fill me-2" {}
-                        (t("shell_theme_light").using(cx))
+                        (t("shell_theme_light").markup(cx))
                         i class="bi bi-check-lg ms-auto d-none" {}
                     }
                 }
@@ -53,7 +53,7 @@ pub fn theme_toggle() -> nav::Item {
                            aria-pressed="false"
                     {
                         i class="bi bi-moon-fill me-2" {}
-                        (t("shell_theme_dark").using(cx))
+                        (t("shell_theme_dark").markup(cx))
                         i class="bi bi-check-lg ms-auto d-none" {}
                     }
                 }
@@ -64,7 +64,7 @@ pub fn theme_toggle() -> nav::Item {
                            aria-pressed="false"
                     {
                         i class="bi bi-circle-half me-2" {}
-                        (t("shell_theme_auto").using(cx))
+                        (t("shell_theme_auto").markup(cx))
                         i class="bi bi-check-lg ms-auto d-none" {}
                     }
                 }

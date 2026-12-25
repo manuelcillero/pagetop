@@ -41,8 +41,8 @@ use pagetop::prelude::*;
 ///         let greeting = t("mail-greeting").with_arg("name", self.customer.clone());
 ///         let track = t("mail-track");
 ///         Some(html! {
-///             p { (greeting.using(cx)) }
-///             p { a href=(self.tracking_url) { (track.using(cx)) } }
+///             p { (greeting.markup(cx)) }
+///             p { a href=(self.tracking_url) { (track.markup(cx)) } }
 ///         })
 ///     }
 ///

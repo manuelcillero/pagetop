@@ -99,7 +99,7 @@ impl Component for Offcanvas {
         // `setup()` garantiza que habrá un `id` antes de renderizar.
         let id = self.id().unwrap();
         let id_label = util::join!(&id, "-label");
-        let title = self.title().using(cx);
+        let title = self.title().markup(cx);
 
         Ok(html! {
             div

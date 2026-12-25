@@ -274,7 +274,7 @@ async fn showcase_forms(request: HttpRequest) -> Result<Markup, ErrorPage> {
                                 .with_title(t("dialog_delete_title"))
                                 .with_child(Html::with(|cx| {
                                     html! {
-                                        p { (t("dialog_delete_body").using(cx)) }
+                                        p { (t("dialog_delete_body").markup(cx)) }
                                     }
                                 }))
                                 .with_footer(

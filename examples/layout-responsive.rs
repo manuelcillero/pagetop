@@ -27,7 +27,7 @@ async fn layout_responsive(request: HttpRequest) -> Result<Markup, ErrorPage> {
                 .with_child(Html::with(|cx| {
                     html! {
                         p class="intro-text-lead" {
-                            (t("responsive_note").using(cx))
+                            (t("responsive_note").markup(cx))
                         }
                     }
                 }))
@@ -221,7 +221,7 @@ fn sized_box(label: Lc, padding: &'static str) -> Container {
     Container::new()
         .with_prop(PropsOp::add_classes("flex-demo-box"))
         .with_prop(PropsOp::add_style("padding", padding))
-        .with_child(Html::with(move |cx| html! { (label.using(cx)) }))
+        .with_child(Html::with(move |cx| html! { (label.markup(cx)) }))
 }
 
 // Caja con el relleno vertical estandar del resto de ejemplos.
@@ -243,8 +243,8 @@ fn demo_row(flex: Flex) -> Flex {
 fn caption(title: Lc, code: Lc) -> Html {
     Html::with(move |cx| {
         html! {
-            h3 { (title.using(cx)) }
-            p { code class="flex-demo-code" { (code.using(cx)) } }
+            h3 { (title.markup(cx)) }
+            p { code class="flex-demo-code" { (code.markup(cx)) } }
         }
     })
 }

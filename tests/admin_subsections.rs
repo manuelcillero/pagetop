@@ -143,7 +143,7 @@ async fn a_subsection_knows_its_section_and_a_missing_one_is_created_empty() {
     // Created with its key as title, where its subsection would have gone.
     let shop = registry.section("shop").expect("created");
     assert_eq!(
-        shop.title().using(&Context::default()).into_string(),
+        shop.title().markup(&Context::default()).into_string(),
         "shop"
     );
     assert_eq!(shop.weight(), 45);

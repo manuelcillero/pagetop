@@ -99,7 +99,7 @@ impl Component for Messages {
                         MessageLevel::Warning => "message message-warning",
                         MessageLevel::Error => "message message-error",
                     }) {
-                        (message.text().using(cx))
+                        (message.text().markup(cx))
                     }
                 }
             }

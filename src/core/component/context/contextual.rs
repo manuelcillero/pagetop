@@ -22,7 +22,7 @@ const ISO_DATETIME: &str = "%Y-%m-%dT%H:%M:%S%:z";
 /// Interfaz para gestionar el **contexto de renderizado** de un documento HTML.
 ///
 /// Todo lo que implementa `Contextual` es también proveedor de idioma ([`LangId`]), con el idioma
-/// del documento, así que puede usarse directamente en [`Lc::lookup()`] o [`Lc::using()`]. Además,
+/// del documento, así que puede usarse directamente en [`Lc::lookup()`] o [`Lc::markup()`]. Además,
 /// ofrece métodos para:
 ///
 /// - Establecer el **idioma** del documento ([`with_langid()`](Self::with_langid)).

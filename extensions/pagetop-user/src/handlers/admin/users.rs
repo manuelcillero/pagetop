@@ -760,7 +760,7 @@ async fn user_view_roles(roles: &[role::Model], is_admin: bool, cx: &mut Context
         table = table.with_row(
             table::Row::new()
                 .with_cell(Html::with(move |cx| {
-                    html! { a href=(cx.route(role_path(id, "view"))) { (label.using(cx)) } }
+                    html! { a href=(cx.route(role_path(id, "view"))) { (label.markup(cx)) } }
                 }))
                 .with_cell(r.machine_name.as_str())
                 .with_cell(Html::with(move |_| {
@@ -772,7 +772,7 @@ async fn user_view_roles(roles: &[role::Model], is_admin: bool, cx: &mut Context
     let mut block = Block::new().with_title(t("field-roles")).with_child(table);
     if is_admin {
         block = block.with_child(Html::with(|cx| {
-            html! { p { (t("help-admin-roles").using(cx)) } }
+            html! { p { (t("help-admin-roles").markup(cx)) } }
         }));
     }
     block
@@ -1009,7 +1009,7 @@ async fn external_password(user: &user::Model) -> Option<Html> {
     Some(Html::with(move |cx| {
         let note =
             t("help-password-managed").with_arg("provider", label.lookup(cx).unwrap_or_default());
-        html! { p { (note.using(cx)) } }
+        html! { p { (note.markup(cx)) } }
     }))
 }
 

@@ -67,7 +67,7 @@ async fn homepage(request: HttpRequest) -> Result<Markup, ErrorPage> {
             Block::new()
                 .with_title(Lc::l("sample_title"))
                 .with_child(Html::with(|cx| html! {
-                    p { (Lc::l("sample_content").using(cx)) }
+                    p { (Lc::l("sample_content").markup(cx)) }
                 })),
         )
         .render().await

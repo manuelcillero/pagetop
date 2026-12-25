@@ -112,9 +112,9 @@ impl Component for Tile {
                     @if self.icon().get().is_some() {
                         span class="tile-icon" { (icon) }
                     }
-                    span class="tile-title" { (self.title().using(cx)) }
+                    span class="tile-title" { (self.title().markup(cx)) }
                     @if !self.description().is_none() {
-                        span class="tile-description" { (self.description().using(cx)) }
+                        span class="tile-description" { (self.description().markup(cx)) }
                     }
                 }
             }

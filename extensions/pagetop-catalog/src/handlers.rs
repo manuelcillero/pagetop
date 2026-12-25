@@ -1775,7 +1775,7 @@ async fn preview_page(
         let cell = Html::with(move |cx| {
             html! {
                 @for line in &result {
-                    div { (line.using(cx)) }
+                    div { (line.markup(cx)) }
                 }
             }
         });

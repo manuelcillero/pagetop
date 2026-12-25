@@ -334,7 +334,7 @@ fn tables_block() -> Block {
         .with_title(t("showcase_block_tables"))
         .with_child(Html::with(|cx| {
             html! {
-                p { (t("showcase_filter_hint").using(cx)) }
+                p { (t("showcase_filter_hint").markup(cx)) }
             }
         }))
         // El filtro va fuera del listado: si se reemplazara con él, el campo de búsqueda perdería
@@ -367,7 +367,7 @@ fn tables_block() -> Block {
         .with_child(list)
         .with_child(Html::with(|cx| {
             html! {
-                p { (t("showcase_empty_table").using(cx)) }
+                p { (t("showcase_empty_table").markup(cx)) }
             }
         }))
         .with_child(empty)
@@ -548,7 +548,7 @@ fn icons_block() -> Block {
     let caption = |key: &'static str| {
         Html::with(move |cx| {
             html! {
-                p { (t(key).using(cx)) }
+                p { (t(key).markup(cx)) }
             }
         })
     };
@@ -907,7 +907,7 @@ fn misc_block() -> Block {
         .with_title(t("showcase_block_misc"))
         .with_child(Html::with(|cx| {
             html! {
-                p { (t("showcase_link_text").using(cx)) }
+                p { (t("showcase_link_text").markup(cx)) }
             }
         }))
         .with_child(badges)

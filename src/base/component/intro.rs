@@ -69,9 +69,9 @@ enum Kind {
 ///             .with_child(Html::with(move |cx| {
 ///                 html! {
 ///                     p class="intro-text-lead" {
-///                         (Lc::l("intro_custom_paragraph_1").using(cx))
+///                         (Lc::l("intro_custom_paragraph_1").markup(cx))
 ///                     }
-///                     p { (Lc::l("intro_custom_paragraph_2").using(cx)) }
+///                     p { (Lc::l("intro_custom_paragraph_2").markup(cx)) }
 ///                 }
 ///             })),
 ///     );
@@ -117,8 +117,8 @@ impl Component for Intro {
         cx.alter_assets(
             StyleSheet::from("/pagetop/css/intro.min.css").with_version(PAGETOP_VERSION),
         );
-        let title = self.title().using(cx);
-        let slogan = self.slogan().using(cx);
+        let title = self.title().markup(cx);
+        let slogan = self.slogan().markup(cx);
 
         let button = self.button().as_ref().map(|(txt, lnk)| {
             html! {
@@ -129,7 +129,7 @@ impl Component for Intro {
                         target=[self.button_blank().then_some("_blank")]
                         rel=[self.button_blank().then_some("noopener noreferrer")]
                     {
-                        span class="intro-button-text" { (txt.using(cx)) }
+                        span class="intro-button-text" { (txt.markup(cx)) }
                         span class="intro-button-arrow" aria-hidden="true" {
                             svg viewBox="0 0 24 24" width="24" height="24" fill="none"
                                 stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
@@ -182,11 +182,11 @@ impl Component for Intro {
                             div class="intro-text-body" {
                                 @if self.kind == Kind::PageTop {
                                     p class="intro-text-lead" {
-                                        (Lc::l("intro_text1").using(cx))
+                                        (Lc::l("intro_text1").markup(cx))
                                     }
                                     (Self::version_pills(cx))
                                     p class="intro-text-lead" {
-                                        (Lc::l("intro_text2").using(cx))
+                                        (Lc::l("intro_text2").markup(cx))
                                     }
                                 }
                                 (self.children().render(cx).await)
@@ -199,8 +199,8 @@ impl Component for Intro {
                         div class="intro-footer-links" {
                             a href="https://crates.io/crates/pagetop" target="_blank" rel="noopener noreferrer" { ("Crates.io") }
                             a href="https://docs.rs/pagetop" target="_blank" rel="noopener noreferrer" { ("Docs.rs") }
-                            a href="https://git.cillero.es/manuelcillero/pagetop" target="_blank" rel="noopener noreferrer" { (Lc::l("intro_code").using(cx)) }
-                            em { (Lc::l("intro_have_fun").using(cx)) }
+                            a href="https://git.cillero.es/manuelcillero/pagetop" target="_blank" rel="noopener noreferrer" { (Lc::l("intro_code").markup(cx)) }
+                            em { (Lc::l("intro_have_fun").markup(cx)) }
                         }
                     }
                 }

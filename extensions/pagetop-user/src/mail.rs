@@ -179,17 +179,17 @@ impl MailTemplate for UserMail {
             intro = intro.with_arg("provider", provider.clone());
         }
         Some(html! {
-            p { (greeting.using(cx)) }
-            p { (intro.using(cx)) }
+            p { (greeting.markup(cx)) }
+            p { (intro.markup(cx)) }
             @if let Some(link) = &self.link {
                 p style="margin: 24px 0;" {
-                    a href=(link) style=(BUTTON_STYLE) { (t(action).using(cx)) }
+                    a href=(link) style=(BUTTON_STYLE) { (t(action).markup(cx)) }
                 }
             }
             @if let Some(expires) = expires {
-                p { (expires.using(cx)) }
+                p { (expires.markup(cx)) }
             }
-            p style="color: #6b7280;" { (t(note).using(cx)) }
+            p style="color: #6b7280;" { (t(note).markup(cx)) }
         })
     }
 }

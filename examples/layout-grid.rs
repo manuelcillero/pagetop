@@ -501,7 +501,7 @@ fn demo_box(label: Lc) -> Container {
     Container::new()
         .with_prop(PropsOp::add_classes("grid-demo-box"))
         .with_prop(PropsOp::add_style("padding", "0.5rem 1rem"))
-        .with_child(Html::with(move |cx| html! { (label.using(cx)) }))
+        .with_child(Html::with(move |cx| html! { (label.markup(cx)) }))
 }
 
 // Etiqueta «Box N» para las cajas que sólo se distinguen por su posición.
@@ -523,8 +523,8 @@ fn demo_grid(grid: Grid) -> Grid {
 fn caption(title: Lc, code: Lc) -> Html {
     Html::with(move |cx| {
         html! {
-            h3 { (title.using(cx)) }
-            p { code { (code.using(cx)) } }
+            h3 { (title.markup(cx)) }
+            p { code { (code.markup(cx)) } }
         }
     })
 }

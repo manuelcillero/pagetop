@@ -344,8 +344,8 @@ pub trait Theme: Extension + Send + Sync {
                 Html::with(move |cx| {
                     html! {
                         div {
-                            h1 { (Lc::l("error403_alert").using(cx)) }
-                            p { (Lc::l("error403_help").using(cx)) }
+                            h1 { (Lc::l("error403_alert").markup(cx)) }
+                            p { (Lc::l("error403_help").markup(cx)) }
                         }
                     }
                 })
@@ -370,8 +370,8 @@ pub trait Theme: Extension + Send + Sync {
                 Html::with(move |cx| {
                     html! {
                         div {
-                            h1 { (Lc::l("error404_alert").using(cx)) }
-                            p { (Lc::l("error404_help").using(cx)) }
+                            h1 { (Lc::l("error404_alert").markup(cx)) }
+                            p { (Lc::l("error404_help").markup(cx)) }
                         }
                     }
                 })
@@ -420,8 +420,8 @@ pub trait Theme: Extension + Send + Sync {
                     .with_slogan(Lc::n(code.to_string()))
                     .with_child(Html::with(move |cx| {
                         html! {
-                            h1 { (alert.using(cx)) }
-                            p { (help.using(cx)) }
+                            h1 { (alert.markup(cx)) }
+                            p { (help.markup(cx)) }
                         }
                     }))
                     .into(),

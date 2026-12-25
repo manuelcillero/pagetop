@@ -107,7 +107,7 @@ impl Component for Item {
             ItemKind::Label(label) => html! {
                 li (self.props().unpack(cx)) {
                     span class="nav-link disabled" aria-disabled="true" {
-                        (start) (label.using(cx)) (end)
+                        (start) (label.markup(cx)) (end)
                     }
                 }
             },
@@ -147,7 +147,7 @@ impl Component for Item {
                             aria-current=[aria_current]
                             aria-disabled=[aria_disabled]
                         {
-                            (start) (label.using(cx)) (end)
+                            (start) (label.markup(cx)) (end)
                         }
                     }
                 }
@@ -165,9 +165,9 @@ impl Component for Item {
                     if items.is_empty() {
                         return Ok(html! {});
                     }
-                    let title = dd.title().using(cx);
+                    let title = dd.title().markup(cx);
                     let title = if title.is_empty() {
-                        Lc::l("dropdown_default_title").using(cx)
+                        Lc::l("dropdown_default_title").markup(cx)
                     } else {
                         title
                     };

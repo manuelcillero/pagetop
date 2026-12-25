@@ -104,7 +104,7 @@ async fn test_mail_post(
     let result = Email::new()
         .with_to(to.as_str())
         .with_subject(subject.lookup(&cx).unwrap_or_default())
-        .with_html(html! { p { (body.using(&cx)) } })
+        .with_html(html! { p { (body.markup(&cx)) } })
         .send()
         .await;
 

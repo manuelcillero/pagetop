@@ -123,12 +123,12 @@ fn links(allow_registration: bool, notes: Vec<Lc>, reset: ResetLink) -> Html {
     Html::with(move |cx| {
         html! {
             @for note in &notes {
-                p class="user-login-note" { (note.using(cx)) }
+                p class="user-login-note" { (note.markup(cx)) }
             }
             @if allow_registration {
                 p class="user-register-link" {
                     a href=(cx.route(REGISTER_PATH)) {
-                        (t("link-register").using(cx))
+                        (t("link-register").markup(cx))
                     }
                 }
             }
@@ -136,7 +136,7 @@ fn links(allow_registration: bool, notes: Vec<Lc>, reset: ResetLink) -> Html {
                 ResetLink::Local => {
                     p class="user-reset-link" {
                         a href=(cx.route(PASSWORD_RESET_PATH)) {
-                            (t("link-forgot-password").using(cx))
+                            (t("link-forgot-password").markup(cx))
                         }
                     }
                 }
@@ -145,7 +145,7 @@ fn links(allow_registration: bool, notes: Vec<Lc>, reset: ResetLink) -> Html {
                         a href=(help.url()) {
                             @match help.text().lookup(cx) {
                                 Some(text) => (text),
-                                None => (t("link-forgot-password").using(cx)),
+                                None => (t("link-forgot-password").markup(cx)),
                             }
                         }
                     }

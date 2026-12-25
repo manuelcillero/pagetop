@@ -104,7 +104,7 @@ pub(crate) async fn render(field: &Field, cx: &mut Context) -> Result<Markup, Co
                                 selected[field.is_selected(opt)]
                                 disabled[*opt.disabled()]
                             {
-                                (opt.label().using(cx))
+                                (opt.label().markup(cx))
                             }
                         }
                         form::select::Entry::Group(group) => {
@@ -118,7 +118,7 @@ pub(crate) async fn render(field: &Field, cx: &mut Context) -> Result<Markup, Co
                                         selected[field.is_selected(opt)]
                                         disabled[*opt.disabled()]
                                     {
-                                        (opt.label().using(cx))
+                                        (opt.label().markup(cx))
                                     }
                                 }
                             }

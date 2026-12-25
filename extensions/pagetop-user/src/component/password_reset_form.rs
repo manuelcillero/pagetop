@@ -50,7 +50,7 @@ fn back_to_login() -> Html {
         html! {
             p {
                 a href=(cx.route(LOGIN_PATH)) {
-                    (t("link-back-to-login").using(cx))
+                    (t("link-back-to-login").markup(cx))
                 }
             }
         }

@@ -91,16 +91,16 @@ impl Component for HistoryTable {
                     ul class="audit-history-changes" {
                         @for change in entry.fields() {
                             li {
-                                (self.column_label_of(change.column()).using(cx)) ": "
-                                (self.value_of(change.column(), change.before(), cx).using(cx))
+                                (self.column_label_of(change.column()).markup(cx)) ": "
+                                (self.value_of(change.column(), change.before(), cx).markup(cx))
                                 " -> "
-                                (self.value_of(change.column(), change.after(), cx).using(cx))
+                                (self.value_of(change.column(), change.after(), cx).markup(cx))
                             }
                         }
                     }
                 }
                 @for note in entry.notes() {
-                    p class="audit-history-note" { (note.using(cx)) }
+                    p class="audit-history-note" { (note.markup(cx)) }
                 }
             };
             table = table.with_row(

@@ -186,7 +186,7 @@ impl Component for Field {
                             checked[self.is_checked(item)]
                             disabled[*item.disabled() || *self.disabled()];
                         label class="form-check-label" for=(&item_id) {
-                            (item.label().using(cx))
+                            (item.label().markup(cx))
                         }
                     }
                 }

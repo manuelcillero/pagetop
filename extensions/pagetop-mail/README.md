@@ -115,9 +115,9 @@ impl MailTemplate for Welcome {
     fn html(&self, cx: &Context) -> Option<Markup> {
         let greeting = t("welcome-greeting").with_arg("name", self.name.clone());
         Some(html! {
-            p { (greeting.using(cx)) }
+            p { (greeting.markup(cx)) }
             p {
-                a href=(absolute_url("/shop")) { (t("welcome-visit").using(cx)) }
+                a href=(absolute_url("/shop")) { (t("welcome-visit").markup(cx)) }
             }
         })
     }

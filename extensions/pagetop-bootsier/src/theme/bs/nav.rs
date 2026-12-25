@@ -103,7 +103,7 @@ pub(crate) async fn item_render(item: &Item, cx: &mut Context) -> Result<Markup,
         ItemKind::Label(label) => html! {
             li (item.props().unpack(cx)) {
                 span class="nav-link disabled" aria-disabled="true" {
-                    (start) (label.using(cx)) (end)
+                    (start) (label.markup(cx)) (end)
                 }
             }
         },
@@ -146,7 +146,7 @@ pub(crate) async fn item_render(item: &Item, cx: &mut Context) -> Result<Markup,
                         aria-current=[aria_current]
                         aria-disabled=[aria_disabled]
                     {
-                        (start) (label.using(cx)) (end)
+                        (start) (label.markup(cx)) (end)
                     }
                 }
             }

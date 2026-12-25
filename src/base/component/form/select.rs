@@ -310,7 +310,7 @@ impl Component for Field {
                                     selected[self.is_selected(opt)]
                                     disabled[*opt.disabled()]
                                 {
-                                    (opt.label().using(cx))
+                                    (opt.label().markup(cx))
                                 }
                             }
                             Entry::Group(group) => {
@@ -324,7 +324,7 @@ impl Component for Field {
                                             selected[self.is_selected(opt)]
                                             disabled[*opt.disabled()]
                                         {
-                                            (opt.label().using(cx))
+                                            (opt.label().markup(cx))
                                         }
                                     }
                                 }

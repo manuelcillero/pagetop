@@ -132,7 +132,7 @@ fn managed_note(policy: Option<&AccountPolicy>) -> Html {
             t("help-account-managed").with_arg("provider", label.lookup(cx).unwrap_or_default());
         html! {
             p class="user-managed-note" {
-                (text.using(cx))
+                (text.markup(cx))
                 @if let Some(help) = help {
                     " "
                     a href=(help.url()) {
@@ -250,7 +250,7 @@ async fn profile_roles(roles: &[role::Model], cx: &mut Context) -> Block {
                 ul class="user-profile-roles" {
                     @for (label, system_badge) in &items {
                         li {
-                            (label.using(cx))
+                            (label.markup(cx))
                             @if let Some(badge) = system_badge {
                                 " "
                                 (badge)

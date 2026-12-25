@@ -160,7 +160,7 @@ impl Component for Button {
     async fn prepare(&self, cx: &mut Context) -> Result<Markup, ComponentError> {
         // Sin iconos, el contenido es la etiqueta tal cual. Con alguno, un espacio separa cada
         // pieza de la siguiente, sólo si las dos tienen contenido.
-        let label = self.label().using(cx);
+        let label = self.label().markup(cx);
         // El texto oculto va justo detrás de la etiqueta, antes del icono final: así el nombre
         // accesible contiene la etiqueta tal como se ve, y el espacio que los separa no se ve.
         let label = match self

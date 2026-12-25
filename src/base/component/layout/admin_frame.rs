@@ -52,7 +52,7 @@ impl Component for AdminFrame {
 
         let breadcrumbs = breadcrumbs(cx, &path).render(cx).await;
         let content = layout::Region::content().render(cx).await;
-        let title = cx.title().using(cx);
+        let title = cx.title().markup(cx);
 
         Ok(html! {
             (breadcrumbs)

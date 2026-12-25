@@ -34,7 +34,7 @@ impl Component for ChangeEmailForm {
                     p {
                         (t("msg-email-change-pending")
                             .with_arg("email", pending.clone())
-                            .using(cx))
+                            .markup(cx))
                     }
                 }
             }));

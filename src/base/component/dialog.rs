@@ -83,7 +83,7 @@ impl Component for Dialog {
             return Ok(html! {});
         }
 
-        let title = self.title().using(cx);
+        let title = self.title().markup(cx);
         // `setup()` garantiza que habrá un `id` antes de renderizar. Sin título no hay elemento
         // que etiquete el diálogo, así que `aria-labelledby` se omite en vez de apuntar a un `id`
         // inexistente.

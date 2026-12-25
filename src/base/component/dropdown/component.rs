@@ -71,7 +71,7 @@ impl Component for Dropdown {
             return Ok(html! {});
         }
 
-        let title = self.title().using(cx);
+        let title = self.title().markup(cx);
 
         // Sin título: menú contextual estático, sin botón ni comportamiento de apertura/cierre.
         if title.is_empty() {
@@ -109,7 +109,7 @@ impl Component for Dropdown {
                 )
             };
 
-        let toggle_label = Lc::l("dropdown_toggle").using(cx);
+        let toggle_label = Lc::l("dropdown_toggle").markup(cx);
 
         Ok(html! {
             div (self.props().unpack(cx)) {

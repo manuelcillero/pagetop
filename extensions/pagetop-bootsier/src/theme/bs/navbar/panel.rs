@@ -85,7 +85,7 @@ impl Panel {
     // renderizados) como contenido. Con `navbar-expand-{bp}` Bootstrap lo muestra en línea a partir
     // del punto de corte de la barra, así que no lleva clase de punto de corte propia.
     pub(super) fn render_panel(&self, cx: &Context, id: &str, body: &Markup) -> Markup {
-        let title = self.title().using(cx);
+        let title = self.title().markup(cx);
         let id_label = util::join!(id, "-label");
         let id_target = util::join!("#", id);
         let classes = util::join!("offcanvas ", self.placement().as_str());

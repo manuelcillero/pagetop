@@ -140,7 +140,7 @@ fn default_layout(cx: &Context, email: &Email, content: &Markup) -> Markup {
                             p style=(FOOTER_STYLE) {
                                 (t("mail_footer")
                                     .with_arg("app", &global::SETTINGS.app.name)
-                                    .using(cx))
+                                    .markup(cx))
                             }
                         }
                     }

@@ -35,7 +35,7 @@ enum LcKind {
 // `Text` resuelve a `FluentValue::String` para interpolar cualquier texto; pero no aplica el
 // selector de plural de Fluent (`{ $n -> [one] ... *[other] ... }`). Para eso está `Number`, que
 // resuelve a `FluentValue::Number` y es el único tipo con el que Fluent consulta las reglas de
-// plural del idioma. `Markup` es marcado HTML de confianza, que `using()` no escapa. `Lc` es otro
+// plural del idioma. `Markup` es marcado HTML de confianza, que `markup()` no escapa. `Lc` es otro
 // texto localizado, que se resuelve en el mismo idioma que el que lo contiene.
 #[derive(Clone, Debug)]
 enum LcArg {
@@ -87,26 +87,26 @@ fn needs_escape(text: &str) -> bool {
 /// - Una clave para traducir de un conjunto concreto de traducciones (`t()`).
 /// - Ningún contenido (`none()`), para representar la ausencia en un campo `Lc` opcional.
 ///
-/// # ¿Cuál usar, `get()`, `lookup()` o `using()`?
+/// # ¿Cuál usar, `get()`, `lookup()` o `markup()`?
 ///
 /// Los tres métodos resuelven la traducción; difieren en el tipo que devuelven y en la fuente de
 /// idioma que aceptan.
 ///
-/// - [`get()`](Self::get) y [`lookup()`](Self::lookup) devuelven `Option<String>`: el texto
-///   traducido en bruto, con el escapado habitual de cualquier `String` al interpolarlo, y `None`
-///   si no aplica o no hay traducción. Son la opción adecuada para cualquier valor de atributo
-///   (`attr=[...]` en [`html!`](crate::html::html)), como `title`, `aria-label` o `alt`.
+/// - [`get()`] y [`lookup()`] devuelven `Option<String>`: el texto traducido en bruto, con el
+///   escapado habitual de cualquier `String` al interpolarlo, y `None` si no aplica o no hay
+///   traducción. Son la opción adecuada para cualquier valor de atributo (`attr=[...]` en
+///   [`html!`]), como `title`, `aria-label` o `alt`.
 ///
-///   Entre ambos, la opción habitual es [`lookup()`](Self::lookup), que acepta una fuente de idioma
-///   explícita (`&impl LangId`, normalmente `cx: &Context`). [`get()`](Self::get) queda para los
-///   casos marginales en los que no hay `Context` ni otra fuente de idioma a mano, y resuelve con
-///   el idioma por defecto o de respaldo de la aplicación.
+///   Entre ambos, la opción habitual es [`lookup()`], que acepta una fuente de idioma explícita
+///   (`&impl LangId`, normalmente `cx: &Context`). [`get()`] queda para los casos marginales en los
+///   que no hay `Context` ni otra fuente de idioma a mano, y resuelve con el idioma por defecto o
+///   de respaldo de la aplicación.
 ///
-/// - [`using()`](Self::using) devuelve [`Markup`] para presentar al usuario, listo para insertarse
-///   en el contenido de una plantilla (`(x.using(cx))` dentro de [`html!`](crate::html::html)).
-///   Nunca devuelve `None`, por lo que una traducción no encontrada se convierte en marcado vacío.
-///   Para `n()` se escapa el texto, y también los argumentos de texto de `l()`/`t()`, para evitar
-///   HTML no controlado. Para valores de atributo, usa siempre [`lookup()`](Self::lookup).
+/// - [`markup()`] devuelve [`Markup`] para presentar al usuario, listo para insertarse en el
+///   contenido de una plantilla (`(x.markup(cx))` dentro de [`html!`]). Nunca devuelve `None`, por
+///   lo que una traducción no encontrada se convierte en marcado vacío. Para `n()` se escapa el
+///   texto, y también los argumentos de texto de `l()`/`t()`, para evitar HTML no controlado. Para
+///   valores de atributo, usa siempre [`lookup()`].
 ///
 /// # Ejemplo
 ///
@@ -124,8 +124,8 @@ fn needs_escape(text: &str) -> bool {
 /// ```
 ///
 /// También sirve para traducciones contra un conjunto de recursos concreto. Dentro del *crate* que
-/// los declara se escribe con la función `t()` que crea
-/// [`include_locales!`](crate::include_locales), atajo de `Lc::t()` para ese conjunto.
+/// los declara se escribe con la función `t()` que crea [`include_locales!`], atajo de `Lc::t()`
+/// para ese conjunto.
 ///
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
@@ -137,6 +137,12 @@ fn needs_escape(text: &str) -> bool {
 /// // Lo mismo sin el atajo.
 /// let bye = Lc::t("goodbye", &LOCALES_CUSTOM).lookup(&Locale::resolve("it"));
 /// ```
+///
+/// [`get()`]: Self::get
+/// [`lookup()`]: Self::lookup
+/// [`markup()`]: Self::markup
+/// [`html!`]: crate::html::html
+/// [`include_locales!`]: crate::include_locales
 #[derive(AutoDefault, Clone)]
 pub struct Lc {
     op: LcKind,
@@ -189,15 +195,19 @@ impl Lc {
 
     /// Crea una instancia **sin contenido**: no traduce nada y no representa ningún texto.
     ///
-    /// Equivale a [`Lc::default()`](Default::default), con un nombre más explícito. Útil para
-    /// representar la ausencia en un campo `Lc` opcional sin requerir `Option<Lc>`:
-    /// [`get()`](Self::get) y [`lookup()`](Self::lookup) devuelven `None`, y
-    /// [`using()`](Self::using) devuelve un marcado vacío.
+    /// Equivale a [`Lc::default()`], con un nombre más explícito. Útil para representar la
+    /// ausencia en un campo `Lc` opcional sin requerir `Option<Lc>`: [`get()`] y [`lookup()`]
+    /// devuelven `None`, y [`markup()`] devuelve un marcado vacío.
     ///
     /// ```rust
     /// # use pagetop::prelude::*;
     /// assert_eq!(Lc::none().get(), None);
     /// ```
+    ///
+    /// [`Lc::default()`]: Default::default
+    /// [`get()`]: Self::get
+    /// [`lookup()`]: Self::lookup
+    /// [`markup()`]: Self::markup
     pub fn none() -> Self {
         Self::default()
     }
@@ -206,11 +216,14 @@ impl Lc {
 
     /// Añade un argumento `{$arg}` => `value` a la traducción.
     ///
-    /// `value` se interpreta siempre como texto: [`using()`](Self::using) lo escapa, así que puede
-    /// venir de datos de usuario sin riesgo de inyectar marcado. Para insertar marcado HTML de
-    /// confianza hay que utilizar [`with_markup()`](Self::with_markup). Si se necesita un argumento
-    /// numérico que además deba seleccionar plural (`{ $n -> [one] ... *[other] ... }`), hay que
-    /// utilizar [`with_number()`](Self::with_number).
+    /// `value` se interpreta siempre como texto: [`markup()`] lo escapa, así que puede venir de
+    /// datos de usuario sin riesgo de inyectar marcado. Para insertar marcado HTML de confianza hay
+    /// que utilizar [`with_markup()`]. Si se necesita un argumento numérico que además deba
+    /// seleccionar plural (`{ $n -> [one] ... *[other] ... }`), hay que utilizar [`with_number()`].
+    ///
+    /// [`markup()`]: Self::markup
+    /// [`with_markup()`]: Self::with_markup
+    /// [`with_number()`]: Self::with_number
     pub fn with_arg(mut self, arg: impl Into<CowStr>, value: impl Into<CowStr>) -> Self {
         self.args.push((arg.into(), LcArg::Text(value.into())));
         self
@@ -250,14 +263,14 @@ impl Lc {
         self
     }
 
-    /// Añade un argumento `{$arg}` => `markup` con marcado HTML de confianza, que
-    /// [`using()`](Self::using) inserta sin escapar.
+    /// Añade un argumento `{$arg}` => `markup` con marcado HTML de confianza, que [`markup()`]
+    /// inserta sin escapar.
     ///
-    /// A diferencia de [`with_arg()`](Self::with_arg), sirve para incluir en la traducción un
-    /// fragmento HTML generado por la aplicación, como un enlace. No debe contener datos de usuario
-    /// sin escapar (construirlo con [`html!`](crate::html::html) los escapa): permitirían inyectar
-    /// marcado, p. ej. un enlace fraudulento en un correo legítimo de la aplicación. Con
-    /// [`get()`](Self::get) y [`lookup()`](Self::lookup) el marcado se interpola como texto.
+    /// A diferencia de [`with_arg()`], sirve para incluir en la traducción un fragmento HTML
+    /// generado por la aplicación, como un enlace. No debe contener datos de usuario sin escapar
+    /// (construirlo con [`html!`] los escapa): permitirían inyectar marcado, p. ej. un enlace
+    /// fraudulento en un correo legítimo de la aplicación. Con [`get()`] y [`lookup()`] el marcado
+    /// se interpola como texto.
     ///
     /// # Ejemplo
     ///
@@ -266,8 +279,14 @@ impl Lc {
     /// let link = html! { a href="https://pagetop.cillero.es" { "PageTop" } };
     /// let text = Lc::l("poweredby_pagetop")
     ///     .with_markup("pagetop_link", link)
-    ///     .using(&Locale::resolve("es"));
+    ///     .markup(&Locale::resolve("es"));
     /// ```
+    ///
+    /// [`markup()`]: Self::markup
+    /// [`with_arg()`]: Self::with_arg
+    /// [`get()`]: Self::get
+    /// [`lookup()`]: Self::lookup
+    /// [`html!`]: crate::html::html
     pub fn with_markup(mut self, arg: impl Into<CowStr>, markup: Markup) -> Self {
         self.args
             .push((arg.into(), LcArg::Markup(markup.into_string())));
@@ -279,8 +298,8 @@ impl Lc {
     ///
     /// Sirve para componer un texto con otro que todavía no se puede traducir porque aún no se
     /// conoce el idioma, como una etiqueta formada con el título de un elemento que declara otra
-    /// extensión. Con [`using()`](Self::using) se trata como si se insertara por sí solo: un texto
-    /// fijo (`n()`) se escapa, como los argumentos de [`with_arg()`](Self::with_arg), y una
+    /// extensión. Con [`markup()`](Self::markup) se trata como si se insertara por sí solo: un
+    /// texto fijo (`n()`) se escapa, como los argumentos de [`with_arg()`](Self::with_arg), y una
     /// traducción se inserta como texto de confianza, con sus propios argumentos escapados.
     ///
     /// # Ejemplo
@@ -370,8 +389,8 @@ impl Lc {
     ///
     /// Es la opción adecuada para cualquier valor de atributo (`attr=[...]` en
     /// [`html!`](crate::html::html)). Para insertar el resultado directamente en el contenido de
-    /// una plantilla, utiliza [`using()`](Self::using) en su lugar, que ya devuelve [`Markup`] con
-    /// el escapado adecuado y nunca `None`.
+    /// una plantilla, utiliza [`markup()`](Self::markup) en su lugar, que ya devuelve [`Markup`]
+    /// con el escapado adecuado y nunca `None`.
     ///
     /// # Ejemplo
     ///
@@ -404,7 +423,7 @@ impl Lc {
     /// valor interpolado con [`html!`](crate::html::html). El marcado de confianza que se pasa como
     /// argumento con [`with_markup()`](Self::with_markup) se inserta sin escapar.
     ///
-    /// No debe usarse para un valor de atributo (`attr=[...]` en [`html!`](crate::html::html)): el
+    /// No debe usarse para un valor de atributo (`attr=(...)` en [`html!`](crate::html::html)): el
     /// marcado de confianza que se aplica en `l()`/`t()` no tiene sentido ahí, y podría romper el
     /// delimitador del atributo si la traducción contuviera una comilla. Para atributos, usa
     /// siempre [`lookup()`](Self::lookup) en su lugar.
@@ -413,16 +432,16 @@ impl Lc {
     ///
     /// ```rust,no_run
     /// # use pagetop::prelude::*;
-    /// let html = Lc::l("welcome.message").using(&Locale::resolve("es"));
+    /// let html = Lc::l("welcome.message").markup(&Locale::resolve("es"));
     /// ```
-    pub fn using(&self, language: &impl LangId) -> Markup {
+    pub fn markup(&self, language: &impl LangId) -> Markup {
         match &self.op {
             LcKind::Text(text) => text.render(),
             _ => PreEscaped(self.resolve(language, true).unwrap_or_default()),
         }
     }
 
-    // Resuelve la traducción. Con `escape`, los argumentos de texto se escapan para `using()`.
+    // Resuelve la traducción. Con `escape`, los argumentos de texto se escapan para `markup()`.
     fn resolve(&self, language: &impl LangId, escape: bool) -> Option<String> {
         match &self.op {
             LcKind::None => None,
@@ -484,7 +503,8 @@ impl Lc {
         language.collation_key(self.lookup(language).unwrap_or_default())
     }
 
-    // Los argumentos para Fluent, si los hay. Con `escape`, los de texto se escapan para `using()`.
+    // Los argumentos para Fluent, si los hay. Con `escape`, los de texto se escapan para
+    // `markup()`.
     fn fluent_args(
         &self,
         language: &impl LangId,
@@ -504,7 +524,7 @@ impl Lc {
 mod tests {
     use super::*;
 
-    // `needs_escape()` must flag every character that Maud escapes; otherwise `using()` would
+    // `needs_escape()` must flag every character that Maud escapes; otherwise `markup()` would
     // interpolate it unescaped. Compares every character up to U+02FF with Maud's own escaping.
     #[test]
     fn needs_escape_matches_maud() {

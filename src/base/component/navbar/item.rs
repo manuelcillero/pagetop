@@ -59,7 +59,7 @@ impl Component for Item {
             Self::Form(form) => html! { (form.render(cx).await) },
             Self::Text(text) => html! {
                 span class="navbar-text" {
-                    (text.using(cx))
+                    (text.markup(cx))
                 }
             },
         })

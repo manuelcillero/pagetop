@@ -85,7 +85,7 @@ impl Column {
     // y las clases `table-sort*` ya resueltas por `table::SortLink`. Sólo lo usa `Table` al
     // renderizar.
     pub(super) fn render_header(&self, cx: &mut Context) -> Markup {
-        let label = self.label().using(cx);
+        let label = self.label().markup(cx);
 
         let Some(sort) = self.sort() else {
             return html! { th (self.props().unpack(cx)) scope="col" { (label) } };

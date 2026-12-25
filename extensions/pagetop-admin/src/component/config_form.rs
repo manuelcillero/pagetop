@@ -77,7 +77,7 @@ impl Component for ConfigForm {
                     @let help = form::parts::Help::new(field.help(), Some(field.name()));
                     div class="admin-form-field" {
                         label class="admin-form-label" for=(field.name()) {
-                            (field.label().using(cx))
+                            (field.label().markup(cx))
                         }
                         @match field.field_type() {
                             SettingFieldType::Text { max_length } => {
@@ -163,9 +163,9 @@ impl Component for ConfigForm {
                                 {
                                     @for (val, label) in options {
                                         @if &pf.raw_val == val {
-                                            option value=(val) selected { (label.using(cx)) }
+                                            option value=(val) selected { (label.markup(cx)) }
                                         } @else {
-                                            option value=(val) { (label.using(cx)) }
+                                            option value=(val) { (label.markup(cx)) }
                                         }
                                     }
                                 }
@@ -176,7 +176,7 @@ impl Component for ConfigForm {
                 }
                 div class="admin-form-actions" {
                     button class="admin-btn admin-btn-primary" type="submit" {
-                        (t("config-save-label").using(cx))
+                        (t("config-save-label").markup(cx))
                     }
                 }
             }

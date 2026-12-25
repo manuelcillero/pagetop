@@ -162,7 +162,7 @@ fn label_cell(role: &RoleListItem) -> Html {
     Html::with(move |cx| {
         let view_href = cx.route(role_path(id, "view"));
         html! {
-            a href=(view_href) { (label.using(cx)) }
+            a href=(view_href) { (label.markup(cx)) }
         }
     })
 }

@@ -287,7 +287,7 @@ fn demo_box(label: Lc, height: f32) -> Container {
             "min-height",
             util::join!(height.to_string(), "rem"),
         ))
-        .with_child(Html::with(move |cx| html! { (label.using(cx)) }))
+        .with_child(Html::with(move |cx| html! { (label.markup(cx)) }))
 }
 
 // Añade al mosaico una caja numerada por cada altura, en orden.
@@ -319,8 +319,8 @@ fn demo_mosaic(mosaic: Mosaic) -> Mosaic {
 fn caption(title: Lc, code: Lc) -> Html {
     Html::with(move |cx| {
         html! {
-            h3 { (title.using(cx)) }
-            p { code { (code.using(cx)) } }
+            h3 { (title.markup(cx)) }
+            p { code { (code.markup(cx)) } }
         }
     })
 }

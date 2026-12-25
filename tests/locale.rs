@@ -30,14 +30,14 @@ async fn translation_with_args() {
     assert_eq!(translation, Some("¡Hola, Manuel!".to_string()));
 }
 
-// Text arguments may come from user data: `using()` must not let them inject markup.
+// Text arguments may come from user data: `markup()` must not let them inject markup.
 #[pagetop::test]
 async fn using_escapes_text_args() {
     setup().await;
 
     let lc = Lc::l("test_hello_user").with_arg("userName", r#"<a href="x">Ana & "Luis"</a>"#);
     assert_eq!(
-        lc.using(&Locale::resolve("es-ES")).into_string(),
+        lc.markup(&Locale::resolve("es-ES")).into_string(),
         "¡Hola, &lt;a href=&quot;x&quot;&gt;Ana &amp; &quot;Luis&quot;&lt;/a&gt;!"
     );
 }
@@ -61,7 +61,7 @@ async fn using_keeps_markup_args() {
     let name = "Ana & Luis";
     let lc = Lc::l("test_hello_user").with_markup("userName", html! { strong { (name) } });
     assert_eq!(
-        lc.using(&Locale::resolve("es-ES")).into_string(),
+        lc.markup(&Locale::resolve("es-ES")).into_string(),
         "¡Hola, <strong>Ana &amp; Luis</strong>!"
     );
 }
@@ -112,14 +112,14 @@ async fn check_unknown_key() {
     assert_eq!(translation, None);
 }
 
-// `using()` renders literal text (`Lc::n()`) as HTML-escaped `Markup`, because it may come from
+// `markup()` renders literal text (`Lc::n()`) as HTML-escaped `Markup`, because it may come from
 // runtime data (e.g. a menu title or a role label) rather than developer-authored content.
 #[pagetop::test]
 async fn literal_text_is_escaped_when_rendered_as_markup() {
     setup().await;
 
     let lc = Lc::n("<script>alert(1)</script>");
-    let markup = lc.using(&Locale::default());
+    let markup = lc.markup(&Locale::default());
     assert_eq!(
         markup.into_string(),
         "&lt;script&gt;alert(1)&lt;/script&gt;"
@@ -127,13 +127,13 @@ async fn literal_text_is_escaped_when_rendered_as_markup() {
 }
 
 // Translation keys (`Lc::l()`/`Lc::t()`) are developer-authored `.ftl` content that may embed
-// HTML on purpose (e.g. `<strong>`), so `using()` must keep rendering them unescaped.
+// HTML on purpose (e.g. `<strong>`), so `markup()` must keep rendering them unescaped.
 #[pagetop::test]
 async fn translated_text_is_not_escaped_when_rendered_as_markup() {
     setup().await;
 
     let lc = Lc::l("test_hello_world");
-    let markup = lc.using(&Locale::resolve("en-US"));
+    let markup = lc.markup(&Locale::resolve("en-US"));
     assert_eq!(markup.into_string(), "Hello world!");
 }
 
@@ -240,14 +240,14 @@ async fn nested_lc_uses_the_same_language() {
     );
 }
 
-// A nested fixed text is escaped by `using()` like any other text argument.
+// A nested fixed text is escaped by `markup()` like any other text argument.
 #[pagetop::test]
 async fn using_escapes_nested_fixed_text() {
     setup().await;
 
     let lc = Lc::l("test_hello_user").with_lc("userName", Lc::n("<b>Ana</b>"));
     assert_eq!(
-        lc.using(&Locale::resolve("es-ES")).into_string(),
+        lc.markup(&Locale::resolve("es-ES")).into_string(),
         "¡Hola, &lt;b&gt;Ana&lt;/b&gt;!"
     );
 }
@@ -264,7 +264,7 @@ async fn lookup_keeps_nested_fixed_text() {
     );
 }
 
-// A nested translation is trusted text, but `using()` still escapes its own text arguments.
+// A nested translation is trusted text, but `markup()` still escapes its own text arguments.
 #[pagetop::test]
 async fn using_escapes_the_arguments_of_a_nested_translation() {
     setup().await;
@@ -272,7 +272,7 @@ async fn using_escapes_the_arguments_of_a_nested_translation() {
     let inner = Lc::l("test_hello_user").with_arg("userName", "<i>Ana</i>");
     let lc = Lc::l("test_hello_user").with_lc("userName", inner);
     assert_eq!(
-        lc.using(&Locale::resolve("es-ES")).into_string(),
+        lc.markup(&Locale::resolve("es-ES")).into_string(),
         "¡Hola, ¡Hola, &lt;i&gt;Ana&lt;/i&gt;!!"
     );
 }

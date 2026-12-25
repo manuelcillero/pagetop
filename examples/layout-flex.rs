@@ -506,7 +506,7 @@ fn sized_box(label: Lc, padding: &'static str) -> Container {
     Container::new()
         .with_prop(PropsOp::add_classes("flex-demo-box"))
         .with_prop(PropsOp::add_style("padding", padding))
-        .with_child(Html::with(move |cx| html! { (label.using(cx)) }))
+        .with_child(Html::with(move |cx| html! { (label.markup(cx)) }))
 }
 
 // Caja con el relleno vertical estandar del resto de ejemplos.
@@ -528,8 +528,8 @@ fn demo_row(flex: Flex) -> Flex {
 fn caption(title: Lc, code: Lc) -> Html {
     Html::with(move |cx| {
         html! {
-            h3 { (title.using(cx)) }
-            p { code { (code.using(cx)) } }
+            h3 { (title.markup(cx)) }
+            p { code { (code.markup(cx)) } }
         }
     })
 }

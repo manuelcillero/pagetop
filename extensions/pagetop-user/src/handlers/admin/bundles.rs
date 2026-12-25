@@ -375,9 +375,9 @@ fn bundle_view_details(bundle: &permission_bundle::Model, reach: &BundleReach) -
                         @for (i, (id, label)) in roles.iter().enumerate() {
                             @if i > 0 { ", " }
                             @if link {
-                                a href=(cx.route(role_path(*id, "view"))) { (label.using(cx)) }
+                                a href=(cx.route(role_path(*id, "view"))) { (label.markup(cx)) }
                             } @else {
-                                (label.using(cx))
+                                (label.markup(cx))
                             }
                         }
                         @if roles.is_empty() { "-" }

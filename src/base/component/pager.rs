@@ -247,7 +247,7 @@ impl Component for Pager {
                             .with_arg("first", first.to_string())
                             .with_arg("last", last.to_string())
                             .with_arg("total", self.total_items().to_string())
-                            .using(cx))
+                            .markup(cx))
                     }
                 }
                 ul class="pagination" {
@@ -258,7 +258,7 @@ impl Component for Pager {
                                 aria-disabled=[first_disabled.then_some("true")]
                                 aria-label=[Lc::l("pager_previous_aria_label").lookup(cx)] {
                                 span class="page-link-icon" {
-                                    (Lc::l("pager_previous_label").using(cx))
+                                    (Lc::l("pager_previous_label").markup(cx))
                                 }
                             }
                         }
@@ -289,7 +289,7 @@ impl Component for Pager {
                                 aria-disabled=[last_disabled.then_some("true")]
                                 aria-label=[Lc::l("pager_next_aria_label").lookup(cx)] {
                                 span class="page-link-icon" {
-                                    (Lc::l("pager_next_label").using(cx))
+                                    (Lc::l("pager_next_label").markup(cx))
                                 }
                             }
                         }

@@ -172,7 +172,7 @@ impl Component for UserForm {
                 fields.push(Child::with(form::Hidden::field("provider", id.as_str())));
                 fields.push(Child::with(Html::with({
                     let note = t("help-external-user").with_arg("provider", name.clone());
-                    move |cx| html! { p { (note.using(cx)) } }
+                    move |cx| html! { p { (note.markup(cx)) } }
                 })));
             }
             (UserFormMode::New, None) => {

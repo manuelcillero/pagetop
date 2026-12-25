@@ -37,10 +37,10 @@ async fn home(request: HttpRequest) -> Result<Markup, ErrorPage> {
                         .with_child(Html::with(move |cx| {
                             html! {
                                 p class="intro-text-lead" {
-                                    (Lc::l("welcome_status_1").using(cx))
+                                    (Lc::l("welcome_status_1").markup(cx))
                                 }
                                 p class="intro-text-lead" {
-                                    (Lc::l("welcome_status_2").using(cx))
+                                    (Lc::l("welcome_status_2").markup(cx))
                                 }
                             }
                         })),
@@ -51,10 +51,10 @@ async fn home(request: HttpRequest) -> Result<Markup, ErrorPage> {
                         .with_child(Html::with(|cx| {
                             html! {
                                 p class="intro-text-lead" {
-                                    (Lc::l("welcome_start_1").using(cx))
+                                    (Lc::l("welcome_start_1").markup(cx))
                                 }
                                 p class="intro-text-lead" {
-                                    (Lc::l("welcome_start_2").using(cx))
+                                    (Lc::l("welcome_start_2").markup(cx))
                                 }
                             }
                         })),

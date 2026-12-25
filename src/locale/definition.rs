@@ -282,10 +282,10 @@ impl Locale {
 /// respaldo (`"en-US"`).
 ///
 /// Resulta útil para usar un valor de [`Locale`] como fuente de traducción en [`Lc::lookup()`] o
-/// [`Lc::using()`].
+/// [`Lc::markup()`].
 ///
 /// [`Lc::lookup()`]: crate::locale::Lc::lookup
-/// [`Lc::using()`]: crate::locale::Lc::using
+/// [`Lc::markup()`]: crate::locale::Lc::markup
 impl LangId for Locale {
     #[inline]
     fn langid(&self) -> &'static LanguageIdentifier {

@@ -85,7 +85,7 @@ impl Component for Item {
             ItemKind::Label(label) => html! {
                 li (self.props().unpack(cx)) {
                     span class="dropdown-item-text" {
-                        (start) (label.using(cx)) (end)
+                        (start) (label.markup(cx)) (end)
                     }
                 }
             },
@@ -127,7 +127,7 @@ impl Component for Item {
                             aria-disabled=[aria_disabled]
                             tabindex=[tabindex]
                         {
-                            (start) (label.using(cx)) (end)
+                            (start) (label.markup(cx)) (end)
                         }
                     }
                 }
@@ -150,7 +150,7 @@ impl Component for Item {
                             aria-disabled=[aria_disabled]
                             disabled=[disabled_attr]
                         {
-                            (start) (label.using(cx)) (end)
+                            (start) (label.markup(cx)) (end)
                         }
                     }
                 }
@@ -159,7 +159,7 @@ impl Component for Item {
             ItemKind::Header(label) => html! {
                 li (self.props().unpack(cx)) {
                     h6 class="dropdown-header" {
-                        (label.using(cx))
+                        (label.markup(cx))
                     }
                 }
             },

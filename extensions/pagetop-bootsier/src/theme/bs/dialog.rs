@@ -19,7 +19,7 @@ pub(crate) async fn render(dialog: &Dialog, cx: &mut Context) -> Result<Markup, 
         return Ok(html! {});
     }
 
-    let title = dialog.title().using(cx);
+    let title = dialog.title().markup(cx);
     // `setup()` del componente garantiza que habrá un `id` antes de renderizar. Sin título no hay
     // elemento que etiquete el diálogo, así que `aria-labelledby` se omite en vez de apuntar a un
     // `id` inexistente.
