@@ -42,6 +42,8 @@ pub enum Core {
     ExclamationTriangle,
     /// Engranaje, para la administración.
     Gear,
+    /// Diagrama jerárquico, para directorios u organigramas.
+    Hierarchy,
     /// Casa, para la página de inicio.
     Home,
     /// Llave, para permisos o accesos.
@@ -60,6 +62,8 @@ pub enum Core {
     Plus,
     /// Interrogación en un círculo, para la ayuda.
     QuestionCircle,
+    /// Lupa, para buscar o consultar.
+    Search,
     /// Escudo, para roles o seguridad.
     Shield,
     /// Flecha que sale de una puerta, para cerrar sesión.
@@ -111,6 +115,12 @@ impl Core {
                 r#"6.9 3.1 7.1 1.3 8.9 1.3 9.1 3.1 10.7 3.8 12.1 2.6 13.4 3.9 12.2 5.3z"/>"#,
                 r#"<circle cx="8" cy="8" r="2"/>"#,
             ),
+            Self::Hierarchy => stroked!(
+                r#"<rect x="6.25" y="1.75" width="3.5" height="3.5" rx="1"/>"#,
+                r#"<path d="M8 5.25V8M4 10.75V8h8v2.75"/>"#,
+                r#"<rect x="2.25" y="10.75" width="3.5" height="3.5" rx="1"/>"#,
+                r#"<rect x="10.25" y="10.75" width="3.5" height="3.5" rx="1"/>"#,
+            ),
             Self::Home => {
                 stroked!(r#"<path d="M2 7.5l6-5 6 5M3.5 6.5v7h9v-7M6.5 13.5V10h3v3.5"/>"#)
             }
@@ -142,6 +152,10 @@ impl Core {
                 r#"<circle cx="8" cy="8" r="6.5"/>"#,
                 r#"<path d="M6.25 6.25a1.75 1.75 0 1 1 2.5 1.6c-.5.25-.75.6-.75 1.15v.5"#,
                 r#"M8 11.5v.01"/>"#,
+            ),
+            Self::Search => stroked!(
+                r#"<circle cx="7" cy="7" r="5"/>"#,
+                r#"<path d="M10.6 10.6l3.65 3.65"/>"#,
             ),
             Self::Shield => stroked!(
                 r#"<path d="M8 1.5l5.5 2v4c0 3.3-2.3 5.9-5.5 7-3.2-1.1-5.5-3.7-5.5-7v-4z"/>"#,
