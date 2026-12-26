@@ -102,7 +102,7 @@ error-parent-cycle = { $field } no puede ser el propio registro ni uno que depen
 error-parent-inactive = { $field }: el registro elegido está inactivo; reactívelo antes.
 error-reference-inactive = { $field }: el registro elegido está inactivo; reactívelo o elija otro antes.
 error-missing-reference = El registro se refiere a otro que no existe.
-error-scope-children = No se puede cambiar { $scope } mientras otros registros dependan de éste: cámbielos antes de superior.
+error-scope-children = No se puede cambiar { $scope } mientras otros registros dependan de éste: cámbielos de superior antes.
 error-has-children = { $count ->
     [one] Hay un registro activo que depende de éste: desactívelo o cámbielo de superior antes.
    *[other] Hay { $count } registros activos que dependen de éste: desactívelos o cámbielos de superior antes.
