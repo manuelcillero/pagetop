@@ -436,7 +436,7 @@ impl Lc {
     ///
     /// Devuelve un marcado vacío si no aplica o no encuentra una traducción válida.
     ///
-    /// Las claves de traducción (`t()`) son texto de confianza, con traducciones en ficheros `.ftl`
+    /// Las claves de traducción (`t()`) son texto de confianza, con traducciones en archivos `.ftl`
     /// que pueden incluir marcado HTML (p. ej. `<strong>`, enlaces, etc.) que se insertan tal cual.
     /// El texto literal (`n()`) y los argumentos de texto ([`with_arg()`]), en cambio, suelen venir
     /// de datos en tiempo de ejecución que no deben interpretarse como marcado, por lo que se

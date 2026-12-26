@@ -1,8 +1,8 @@
 # ==================================================================================================
 # Referencia de opciones de configuración de PageTop y sus extensiones.
 #
-# Este fichero NO se carga: sólo documenta todas las opciones disponibles con su valor por defecto.
-# Para usarlas, copia las que necesites en alguno de los ficheros de la cascada de configuración,
+# Este archivo NO se carga: sólo documenta todas las opciones disponibles con su valor por defecto.
+# Para usarlas, copia las que necesites en alguno de los archivos de la cascada de configuración,
 # que se aplican en este orden (cada uno sobrescribe al anterior):
 #
 #   1. config/common.toml         -> ajustes comunes a todos los entornos.
@@ -15,7 +15,7 @@
 # equivale a no definirla).
 #
 # Por último, las variables de entorno con el prefijo PAGETOP_ sobrescriben cualquier opción de los
-# ficheros: sección y clave en mayúsculas, con cada nivel separado por dos guiones bajos (p. ej.
+# archivos: sección y clave en mayúsculas, con cada nivel separado por dos guiones bajos (p. ej.
 # PAGETOP_DATABASE__DB_PASS para db_pass de [database], o PAGETOP_MAIL__SMTP__PASSWORD para password
 # de [mail.smtp]). Una variable vacía equivale a no definirla. No sirven para listas ni para claves
 # con punto, como "mail.queue" en [cron.jobs."mail.queue"].

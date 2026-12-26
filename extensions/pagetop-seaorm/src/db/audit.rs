@@ -20,7 +20,7 @@
 //! El módulo llega con el preludio de la base de datos (`use pagetop_seaorm::db::*;`) y sus
 //! elementos se escriben con el prefijo (`audit::Change`, `audit::deliver()`), porque un `Change` a
 //! secas no dice de qué cambio se trata. Por eso el módulo de auditoría propio de una aplicación no
-//! debe llamarse `audit` (p. ej. `audit_trail`): en los ficheros que importan `db::*`, taparía a
+//! debe llamarse `audit` (p. ej. `audit_trail`): en los archivos que importan `db::*`, taparía a
 //! éste sin aviso.
 //!
 //! # Qué recibe un auditor

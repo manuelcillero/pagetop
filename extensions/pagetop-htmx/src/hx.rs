@@ -100,7 +100,7 @@ pub const GET: &str = "hx-get";
 /// Realiza una petición POST al servidor.
 ///
 /// Se usa habitualmente para enviar datos de formulario o acciones que modifican el estado del
-/// servidor. Para subida de ficheros, combinar con [`ENCODING`] = `"multipart/form-data"`.
+/// servidor. Para subida de archivos, combinar con [`ENCODING`] = `"multipart/form-data"`.
 pub const POST: &str = "hx-post";
 
 /// Realiza una petición PUT al servidor.

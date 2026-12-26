@@ -122,7 +122,7 @@ if [[ -f "$CHANGELOG_FILE" ]]; then
     # Archivo existe: inserta la nueva sección arriba
     OUTPUT_FLAG=(--prepend "$CHANGELOG_FILE")
 else
-    # Primera vez: crea el fichero desde cero
+    # Primera vez: crea el archivo desde cero
     OUTPUT_FLAG=(-o "$CHANGELOG_FILE")
 fi
 COMMON_ARGS=(

@@ -621,12 +621,12 @@ impl tower::Service<http::Request<Body>> for ServeEmbedded {
 /// La macro añade los archivos a los [`StaticFiles`] del primer argumento, siempre públicos, usando
 /// uno de los tres modos posibles:
 ///
-/// - **Sistema de ficheros o embebido** (`[$dir, $bundle]`): intenta servir los archivos desde el
+/// - **Sistema de archivos o embebido** (`[$dir, $bundle]`): intenta servir los archivos desde el
 ///   directorio `$dir`; si está vacío, no existe o no es un directorio, usa el conjunto de recursos
 ///   `$bundle` embebido.
 /// - **Sólo embebido** (`[$bundle]`): sirve siempre desde el conjunto de recursos embebido en el
 ///   binario.
-/// - **Sólo sistema de ficheros** (`$dir`): sin corchetes, sirve únicamente desde el directorio si
+/// - **Sólo sistema de archivos** (`$dir`): sin corchetes, sirve únicamente desde el directorio si
 ///   existe.
 ///
 /// # Argumentos
@@ -645,13 +645,13 @@ impl tower::Service<http::Request<Body>> for ServeEmbedded {
 /// #[async_trait]
 /// impl Extension for MyExtension {
 ///     fn configure_static_files(&self, files: StaticFiles) -> StaticFiles {
-///         // Forma 1) Sistema de ficheros o embebido.
+///         // Forma 1) Sistema de archivos o embebido.
 ///         serve_static_files!(files, ["/var/www/static", assets] => "/public");
 ///
 ///         // Forma 2) Siempre embebido.
 ///         serve_static_files!(files, [assets] => "/public");
 ///
-///         // Forma 3) Sólo sistema de ficheros (no requiere `assets`).
+///         // Forma 3) Sólo sistema de archivos (no requiere `assets`).
 ///         serve_static_files!(files, "/var/www/static" => "/public");
 ///
 ///         files
@@ -662,7 +662,7 @@ impl tower::Service<http::Request<Body>> for ServeEmbedded {
 /// [`configure_static_files()`]: crate::core::extension::Extension::configure_static_files
 #[macro_export]
 macro_rules! serve_static_files {
-    // Forma 1: primero intenta servir desde el sistema de ficheros; si falla, sirve embebido.
+    // Forma 1: primero intenta servir desde el sistema de archivos; si falla, sirve embebido.
     ( $router:ident, [$dir:expr, $bundle:ident] => $path:expr $(,)? ) => {
         let $router = {
             let _span = $crate::trace::debug_span!(
@@ -717,7 +717,7 @@ macro_rules! serve_static_files {
             }
         };
     };
-    // Forma 3: intenta servir desde el sistema de ficheros.
+    // Forma 3: intenta servir desde el sistema de archivos.
     ( $router:ident, $dir:expr => $path:expr $(,)? ) => {
         let $router = {
             let _span = $crate::trace::debug_span!(

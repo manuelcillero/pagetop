@@ -50,7 +50,7 @@ static TZ_BY_REGION: LazyLock<Vec<(TzRegion, &'static [&'static str])>> =
 // antiguos (`Australia/NSW`), grafías alternativas (`Asia/Calcutta` es `Asia/Kolkata`) y lugares
 // que duplican a otro sin representar a ningún país (`America/Montreal` es `America/Toronto`).
 //
-// Son los enlaces de cuatro secciones del fichero `backward` de tzdata 2025b (el que incluye
+// Son los enlaces de cuatro secciones del archivo `backward` de tzdata 2025b (el que incluye
 // `chrono-tz`): «Pre-1993 naming conventions», «Two-part names that were renamed...», «Non-zone.tab
 // locations...» y «Alternate names for the same location»; salvo `Asia/Istanbul` y
 // `Europe/Nicosia`, que la IANA mantiene para encontrar Turquía y Chipre en los dos continentes. Se

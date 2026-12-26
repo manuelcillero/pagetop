@@ -206,7 +206,7 @@ El módulo de migraciones (`src/migration/`) incorpora una adaptación de
 la versión [**1.1.20**](https://github.com/SeaQL/sea-orm/tree/1.1.20/sea-orm-migration) en lugar de
 usarlo como dependencia ya que su paradigma de CLI no es compatible con el ciclo de vida de las
 extensiones de PageTop, donde las migraciones deben ejecutarse durante la inicialización de cada
-extensión. Los ficheros adaptados del original son:
+extensión. Los archivos adaptados del original son:
 
 | Archivos              | Observaciones                                                            |
 |-----------------------|--------------------------------------------------------------------------|
