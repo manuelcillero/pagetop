@@ -14,6 +14,25 @@ async fn is_not_rendered_when_empty() {
     assert!(html.is_empty());
 }
 
+// The toggle button has no visible text: screen readers announce `Navbar::toggle_label()`,
+// translated into the language of the page.
+#[pagetop::test]
+async fn the_toggle_button_is_announced_in_the_language_of_the_page() {
+    let mut navbar = Navbar::simple_toggle().with_item(navbar::Item::nav(one_link_nav()));
+    let mut cx = Context::default().with_langid(&Locale::resolve("es-ES"));
+    let html = navbar.render(&mut cx).await.into_string();
+
+    assert!(html.contains(r#"class="navbar-toggle""#), "{html}");
+    assert!(
+        html.contains(r#"aria-label="Mostrar/ocultar navegación""#),
+        "{html}"
+    );
+    assert_eq!(
+        Navbar::toggle_label().lookup(&cx).as_deref(),
+        Some("Mostrar/ocultar navegación")
+    );
+}
+
 // **< navbar::Item::form >*************************************************************************
 
 #[pagetop::test]

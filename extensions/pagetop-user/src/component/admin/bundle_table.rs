@@ -6,7 +6,6 @@ use pagetop_htmx::{hx, hx_confirm, hx_pager};
 
 use crate::service::SortField;
 use crate::service::bundle_admin::BundleListItem;
-use crate::t;
 use crate::{ADMIN_BUNDLES_PATH, bundle_path};
 
 #[derive(AutoDefault, Clone, Debug, Getters)]
@@ -40,10 +39,10 @@ impl Component for BundleTable {
             .with_prop(PropsOp::add_classes("user-admin-table"))
             .with_column(self.sort_column(cx, SortField::MachineName, "col-machine-name"))
             .with_column(self.sort_column(cx, SortField::Label, "col-label"))
-            .with_column(t("col-permissions-count"))
-            .with_column(t("col-roles-count"))
-            .with_column(t("col-actions"))
-            .with_empty(t("empty-bundles-list"));
+            .with_column(t!("col-permissions-count"))
+            .with_column(t!("col-roles-count"))
+            .with_column(t!("col-actions"))
+            .with_empty(t!("empty-bundles-list"));
 
         for bundle in self.items() {
             table.alter_row(
@@ -66,7 +65,7 @@ impl Component for BundleTable {
         let mut list = ListView::new()
             .with_id("bundle-list")
             .with_action(
-                Button::anchor(t("btn-create-bundle"), new_href)
+                Button::anchor(t!("btn-create-bundle"), new_href)
                     .with_style(button::Style::Solid(Intent::Primary)),
             )
             .with_table(table)
@@ -129,7 +128,7 @@ impl BundleTable {
             .alter_param("sort", field.as_str())
             .alter_param("dir", next_dir);
 
-        table::Column::new(t(label_key)).with_sort(sort_link(route, "#bundle-list", active))
+        table::Column::new(t!(label_key)).with_sort(sort_link(route, "#bundle-list", active))
     }
 }
 
@@ -173,7 +172,7 @@ async fn actions_cell(
         .alter_param("dir", dir)
         .alter_param("page", page.to_string())
         .to_string();
-    let question = t("confirm-delete-bundle").with_arg("name", name.clone());
+    let question = t!("confirm-delete-bundle").with_arg("name", name.clone());
     let delete_button = hx_confirm::confirm_delete(
         Button::delete()
             .with_size(button::Size::Small)

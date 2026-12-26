@@ -72,11 +72,11 @@ impl Component for AdminFrame {
 // última miga es la página actual, sin enlace.
 fn breadcrumbs(cx: &Context, path: &str) -> Breadcrumb {
     if path.is_empty() {
-        return Breadcrumb::new().with_crumb(breadcrumb::Crumb::current(Lc::l("admin_dashboard")));
+        return Breadcrumb::new().with_crumb(breadcrumb::Crumb::current(t!("admin_dashboard")));
     }
     let registry = AdminRegistry::global();
     let mut bc = Breadcrumb::new().with_crumb(breadcrumb::Crumb::new(
-        Lc::l("admin_dashboard"),
+        t!("admin_dashboard"),
         admin_path(""),
     ));
     let parent = |bc: Breadcrumb, section: &AdminSection| match section

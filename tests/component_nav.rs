@@ -4,6 +4,22 @@ async fn render_item(mut item: nav::Item) -> String {
     item.render(&mut Context::default()).await.into_string()
 }
 
+// A dropdown without a title of its own shows `nav::Item::dropdown_default_title()`, translated
+// into the language of the page.
+#[pagetop::test]
+async fn a_dropdown_without_title_shows_the_default_one() {
+    let mut item =
+        nav::Item::dropdown(Dropdown::new().with_item(dropdown::Item::link(Lc::n("Home"), "/")));
+    let mut cx = Context::default().with_langid(&Locale::resolve("es-ES"));
+    let html = item.render(&mut cx).await.into_string();
+
+    assert!(html.contains("Menú desplegable"), "{html}");
+    assert_eq!(
+        nav::Item::dropdown_default_title().lookup(&cx).as_deref(),
+        Some("Menú desplegable")
+    );
+}
+
 #[pagetop::test]
 async fn a_disabled_link_has_no_href() {
     let html = render_item(nav::Item::link(Lc::n("Shop"), "/shop").with_disabled(true)).await;

@@ -22,7 +22,7 @@ async fn layout_grid(request: HttpRequest) -> Result<Markup, ErrorPage> {
         .with_child(
             Intro::custom()
                 .with_title(Lc::n("PageTop"))
-                .with_slogan(t("grid_slogan"))
+                .with_slogan(t!("grid_slogan"))
                 .with_child(columns_block())
                 .with_child(rows_gap_block())
                 .with_child(placement_block())
@@ -40,9 +40,9 @@ async fn layout_grid(request: HttpRequest) -> Result<Markup, ErrorPage> {
 
 fn columns_block() -> Block {
     Block::new()
-        .with_title(t("grid_block_title_columns"))
+        .with_title(t!("grid_block_title_columns"))
         .with_child(caption(
-            t("grid_title_columns_thirds"),
+            t!("grid_title_columns_thirds"),
             Lc::n("Grid::new().with_columns(Tracks::repeat(3, AxisTrack::Fraction(1.0)))"),
         ))
         .with_child(
@@ -56,7 +56,7 @@ fn columns_block() -> Block {
             .with_child(demo_box(grid_box("3"))),
         )
         .with_child(caption(
-            t("grid_title_columns_sidebar"),
+            t!("grid_title_columns_sidebar"),
             Lc::n(concat!(
                 "Grid::new().with_columns(Tracks::new()",
                 ".with_track(AxisTrack::Fixed(UnitValue::Px(140)))",
@@ -73,11 +73,11 @@ fn columns_block() -> Block {
                     )
                     .with_gap(align::Gap::Both(UnitValue::RelRem(0.5))),
             )
-            .with_child(demo_box(t("grid_box_sidebar")))
-            .with_child(demo_box(t("grid_box_content"))),
+            .with_child(demo_box(t!("grid_box_sidebar")))
+            .with_child(demo_box(t!("grid_box_content"))),
         )
         .with_child(caption(
-            t("grid_title_columns_min_max"),
+            t!("grid_title_columns_min_max"),
             Lc::n(concat!(
                 "Grid::new().with_columns(Tracks::new()",
                 ".with_track(AxisTrack::MinContent)",
@@ -96,17 +96,17 @@ fn columns_block() -> Block {
                     )
                     .with_gap(align::Gap::Both(UnitValue::RelRem(0.5))),
             )
-            .with_child(demo_box(t("grid_box_min_content")))
-            .with_child(demo_box(t("grid_box_fraction")))
-            .with_child(demo_box(t("grid_box_max_content"))),
+            .with_child(demo_box(t!("grid_box_min_content")))
+            .with_child(demo_box(t!("grid_box_fraction")))
+            .with_child(demo_box(t!("grid_box_max_content"))),
         )
 }
 
 fn rows_gap_block() -> Block {
     Block::new()
-        .with_title(t("grid_block_title_rows_gap"))
+        .with_title(t!("grid_block_title_rows_gap"))
         .with_child(caption(
-            t("grid_title_rows"),
+            t!("grid_title_rows"),
             Lc::n(concat!(
                 "Grid::new()",
                 ".with_columns(Tracks::repeat(2, AxisTrack::Fraction(1.0)))",
@@ -129,7 +129,7 @@ fn rows_gap_block() -> Block {
             .with_child(demo_box(grid_box("4"))),
         )
         .with_child(caption(
-            t("grid_title_gap_distinct"),
+            t!("grid_title_gap_distinct"),
             Lc::n(concat!(
                 "Grid::new().with_gap(align::Gap::Distinct {",
                 " row: UnitValue::RelRem(1.5), column: UnitValue::RelRem(0.25) })",
@@ -155,9 +155,9 @@ fn rows_gap_block() -> Block {
 
 fn placement_block() -> Block {
     Block::new()
-        .with_title(t("grid_block_title_placement"))
+        .with_title(t!("grid_block_title_placement"))
         .with_child(caption(
-            t("grid_title_placement"),
+            t!("grid_title_placement"),
             Lc::n(concat!(
                 "GridItem::new().with_column(ItemPlacement::Span(2))",
                 " / .with_column(ItemPlacement::Range(2, 4))",
@@ -169,14 +169,14 @@ fn placement_block() -> Block {
                     .with_columns(grid::Tracks::repeat(4, grid::AxisTrack::Fraction(1.0)))
                     .with_gap(align::Gap::Both(UnitValue::RelRem(0.5))),
             )
-            .with_child(demo_box(t("grid_box_plain")))
+            .with_child(demo_box(t!("grid_box_plain")))
             .with_child(
-                demo_box(t("grid_box_span_2"))
+                demo_box(t!("grid_box_span_2"))
                     .with_prop(GridItem::new().with_column(grid::ItemPlacement::Span(2))),
             )
-            .with_child(demo_box(t("grid_box_plain")))
+            .with_child(demo_box(t!("grid_box_plain")))
             .with_child(
-                demo_box(t("grid_box_range")).with_prop(
+                demo_box(t!("grid_box_range")).with_prop(
                     GridItem::new()
                         .with_column(grid::ItemPlacement::Range(2, 4))
                         .with_row(grid::ItemPlacement::Line(2)),
@@ -186,7 +186,7 @@ fn placement_block() -> Block {
 }
 
 fn alignment_block() -> Block {
-    let mut block = Block::new().with_title(t("grid_block_title_alignment"));
+    let mut block = Block::new().with_title(t!("grid_block_title_alignment"));
 
     let variants: [(&str, grid::DefaultJustify, align::Items, &str); 4] = [
         (
@@ -228,7 +228,7 @@ fn alignment_block() -> Block {
     ];
     for (title_key, justify_items, align_items, code) in variants {
         block = block
-            .with_child(caption(t(title_key), Lc::n(code)))
+            .with_child(caption(t!(title_key), Lc::n(code)))
             .with_child(
                 demo_grid(
                     Grid::new()
@@ -253,7 +253,7 @@ fn alignment_block() -> Block {
 }
 
 fn content_alignment_block() -> Block {
-    let mut block = Block::new().with_title(t("grid_block_title_content_alignment"));
+    let mut block = Block::new().with_title(t!("grid_block_title_content_alignment"));
 
     let variants: [(&str, grid::ContentJustify, &str); 4] = [
         (
@@ -279,7 +279,7 @@ fn content_alignment_block() -> Block {
     ];
     for (title_key, justify_content, code) in variants {
         block = block
-            .with_child(caption(t(title_key), Lc::n(code)))
+            .with_child(caption(t!(title_key), Lc::n(code)))
             .with_child(
                 demo_grid(
                     Grid::new()
@@ -301,9 +301,9 @@ fn content_alignment_block() -> Block {
 
 fn item_alignment_block() -> Block {
     Block::new()
-        .with_title(t("grid_block_title_item_alignment"))
+        .with_title(t!("grid_block_title_item_alignment"))
         .with_child(caption(
-            t("grid_title_item_alignment"),
+            t!("grid_title_item_alignment"),
             Lc::n(concat!(
                 "GridItem::new()",
                 ".with_justify_self(ItemJustify::End)",
@@ -325,7 +325,7 @@ fn item_alignment_block() -> Block {
             )
             .with_child(demo_box(grid_box("1")))
             .with_child(
-                demo_box(t("grid_box_overridden")).with_prop(
+                demo_box(t!("grid_box_overridden")).with_prop(
                     GridItem::new()
                         .with_justify_self(grid::ItemJustify::End)
                         .with_align_self(align::ItemSelf::End),
@@ -337,14 +337,14 @@ fn item_alignment_block() -> Block {
 
 fn auto_flow_block() -> Block {
     Block::new()
-        .with_title(t("grid_block_title_auto_flow"))
+        .with_title(t!("grid_block_title_auto_flow"))
         .with_child(caption(
-            t("grid_title_auto_flow_row"),
+            t!("grid_title_auto_flow_row"),
             Lc::n("Grid::new().with_auto_flow(AutoFlow::Row) (por defecto)"),
         ))
         .with_child(dense_demo(grid::AutoFlow::Row))
         .with_child(caption(
-            t("grid_title_auto_flow_dense"),
+            t!("grid_title_auto_flow_dense"),
             Lc::n("Grid::new().with_auto_flow(AutoFlow::RowDense)"),
         ))
         .with_child(dense_demo(grid::AutoFlow::RowDense))
@@ -358,11 +358,11 @@ fn dense_demo(auto_flow: grid::AutoFlow) -> Grid {
             .with_gap(align::Gap::Both(UnitValue::RelRem(0.5))),
     )
     .with_child(
-        demo_box(t("grid_box_span_2"))
+        demo_box(t!("grid_box_span_2"))
             .with_prop(GridItem::new().with_column(grid::ItemPlacement::Span(2))),
     )
     .with_child(
-        demo_box(t("grid_box_span_2"))
+        demo_box(t!("grid_box_span_2"))
             .with_prop(GridItem::new().with_column(grid::ItemPlacement::Span(2))),
     )
     .with_child(demo_box(grid_box("1")))
@@ -372,9 +372,9 @@ fn dense_demo(auto_flow: grid::AutoFlow) -> Grid {
 
 fn auto_tracks_block() -> Block {
     Block::new()
-        .with_title(t("grid_block_title_auto_tracks"))
+        .with_title(t!("grid_block_title_auto_tracks"))
         .with_child(caption(
-            t("grid_title_auto_tracks"),
+            t!("grid_title_auto_tracks"),
             Lc::n(concat!(
                 "Grid::new()",
                 ".with_columns(Tracks::repeat(3, AxisTrack::Fraction(1.0)))",
@@ -415,9 +415,9 @@ fn responsive_block() -> Block {
         row = row.with_child(demo_box(card_label(n)));
     }
     Block::new()
-        .with_title(t("grid_block_title_responsive"))
+        .with_title(t!("grid_block_title_responsive"))
         .with_child(caption(
-            t("grid_title_responsive"),
+            t!("grid_title_responsive"),
             Lc::n(concat!(
                 "Grid::new()",
                 ".with_columns(Tracks::repeat(1, AxisTrack::Fraction(1.0)))",
@@ -430,8 +430,8 @@ fn responsive_block() -> Block {
 
 fn layout_block() -> Block {
     Block::new()
-        .with_title(t("grid_block_title_layout"))
-        .with_child(caption(t("grid_title_layout"), t("grid_desc_layout")))
+        .with_title(t!("grid_block_title_layout"))
+        .with_child(caption(t!("grid_title_layout"), t!("grid_desc_layout")))
         .with_child(
             demo_grid(
                 Grid::new()
@@ -451,14 +451,14 @@ fn layout_block() -> Block {
             )
             .with_prop(PropsOp::add_style("min-height", "18rem"))
             .with_child(
-                demo_box(t("grid_box_header"))
+                demo_box(t!("grid_box_header"))
                     .with_prop(GridItem::new().with_column(grid::ItemPlacement::Span(3))),
             )
-            .with_child(demo_box(t("grid_box_nav")))
-            .with_child(demo_box(t("grid_box_content")))
-            .with_child(demo_box(t("grid_box_aside")))
+            .with_child(demo_box(t!("grid_box_nav")))
+            .with_child(demo_box(t!("grid_box_content")))
+            .with_child(demo_box(t!("grid_box_aside")))
             .with_child(
-                demo_box(t("grid_box_footer"))
+                demo_box(t!("grid_box_footer"))
                     .with_prop(GridItem::new().with_column(grid::ItemPlacement::Span(3))),
             ),
         )
@@ -506,12 +506,12 @@ fn demo_box(label: Lc) -> Container {
 
 // Etiqueta «Box N» para las cajas que sólo se distinguen por su posición.
 fn grid_box(n: impl Into<CowStr>) -> Lc {
-    t("grid_box_label").with_arg("n", n)
+    t!("grid_box_label").with_arg("n", n)
 }
 
 // Etiqueta «Tarjeta N» para las cajas de la rejilla responsive.
 fn card_label(n: usize) -> Lc {
-    t("grid_box_card").with_arg("n", n.to_string())
+    t!("grid_box_card").with_arg("n", n.to_string())
 }
 
 // Rejilla de demostracion con fondo gris para visualizar los limites del propio contenedor grid.

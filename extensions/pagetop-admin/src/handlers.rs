@@ -6,7 +6,6 @@ use serde_json::Value as Json;
 use crate::action::config_forms;
 use crate::component::ConfigForm;
 use crate::settings::{self, SettingFieldType, SettingsSchema};
-use crate::t;
 
 // **< Config form >********************************************************************************
 
@@ -55,13 +54,13 @@ pub async fn config_form_post(
                 .map(|(key, value)| (key, Json::String(value)))
                 .collect();
             match settings::set_all(values, user_id).await {
-                Ok(_) => (MessageLevel::Info, t("config-saved-ok")),
+                Ok(_) => (MessageLevel::Info, t!("config-saved-ok")),
                 Err(error) => {
                     trace::error!(
                         "Failed to save the settings of \"{}\": {error}",
                         schema.scope()
                     );
-                    (MessageLevel::Error, t("config-saved-error"))
+                    (MessageLevel::Error, t!("config-saved-error"))
                 }
             }
         }
@@ -89,10 +88,10 @@ fn submitted_values(
             (_, None) => "",
         };
         if value.is_empty() && *field.required() {
-            return Err(t("config-required"));
+            return Err(t!("config-required"));
         }
         if !field.accepts(value) {
-            return Err(t("config-invalid").with_lc("field", field.label().clone()));
+            return Err(t!("config-invalid").with_lc("field", field.label().clone()));
         }
         values.push((schema.key_for(field.name()), value.to_owned()));
     }

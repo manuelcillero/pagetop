@@ -1,4 +1,5 @@
-use crate::locale::{LangId, Lc};
+use crate::locale::LangId;
+use crate::t;
 
 use chrono::{Months, NaiveDate};
 
@@ -52,7 +53,7 @@ impl RelativeFormat {
         language: &impl LangId,
     ) -> String {
         if target == today {
-            return Lc::l("relative_today")
+            return t!("relative_today")
                 .lookup(language)
                 .unwrap_or_else(|| "today".to_owned());
         }
@@ -88,7 +89,7 @@ impl RelativeFormat {
         } else {
             "relative_past"
         };
-        Lc::l(key)
+        t!(key)
             .with_arg("value", value.clone())
             .lookup(language)
             .unwrap_or(value)
@@ -119,7 +120,7 @@ fn breakdown(early: NaiveDate, late: NaiveDate) -> (u32, u32, u32) {
 
 // Texto de un componente («3 años», «1 mes»...), con selección de plural real vía `with_number()`.
 fn unit(key: &'static str, n: u32, language: &impl LangId) -> String {
-    Lc::l(key)
+    t!(key)
         .with_number("n", n)
         .lookup(language)
         .unwrap_or_else(|| n.to_string())
@@ -132,12 +133,12 @@ fn join(parts: &[String], language: &impl LangId) -> String {
     match parts {
         [] => String::new(),
         [a] => a.clone(),
-        [a, b] => Lc::l("relative_join_two")
+        [a, b] => t!("relative_join_two")
             .with_arg("a", a.clone())
             .with_arg("b", b.clone())
             .lookup(language)
             .unwrap_or_else(|| format!("{a} {b}")),
-        [a, b, c, ..] => Lc::l("relative_join_three")
+        [a, b, c, ..] => t!("relative_join_three")
             .with_arg("a", a.clone())
             .with_arg("b", b.clone())
             .with_arg("c", c.clone())

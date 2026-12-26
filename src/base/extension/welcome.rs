@@ -14,11 +14,11 @@ pub struct Welcome;
 #[async_trait]
 impl Extension for Welcome {
     fn name(&self) -> Lc {
-        Lc::l("welcome_extension_name")
+        t!("welcome_extension_name")
     }
 
     fn description(&self) -> Lc {
-        Lc::l("welcome_extension_description")
+        t!("welcome_extension_description")
     }
 
     fn configure_router(&self, routes: Routes) -> Routes {
@@ -28,33 +28,33 @@ impl Extension for Welcome {
 
 async fn home(request: HttpRequest) -> Result<Markup, ErrorPage> {
     Page::new(request)
-        .with_title(Lc::l("welcome_title"))
+        .with_title(t!("welcome_title"))
         .with_child(
             Intro::new()
                 .with_child(
                     Block::new()
-                        .with_title(Lc::l("welcome_status_title"))
+                        .with_title(t!("welcome_status_title"))
                         .with_child(Html::with(move |cx| {
                             html! {
                                 p class="intro-text-lead" {
-                                    (Lc::l("welcome_status_1").markup(cx))
+                                    (t!("welcome_status_1").markup(cx))
                                 }
                                 p class="intro-text-lead" {
-                                    (Lc::l("welcome_status_2").markup(cx))
+                                    (t!("welcome_status_2").markup(cx))
                                 }
                             }
                         })),
                 )
                 .with_child(
                     Block::new()
-                        .with_title(Lc::l("welcome_start_title"))
+                        .with_title(t!("welcome_start_title"))
                         .with_child(Html::with(|cx| {
                             html! {
                                 p class="intro-text-lead" {
-                                    (Lc::l("welcome_start_1").markup(cx))
+                                    (t!("welcome_start_1").markup(cx))
                                 }
                                 p class="intro-text-lead" {
-                                    (Lc::l("welcome_start_2").markup(cx))
+                                    (t!("welcome_start_2").markup(cx))
                                 }
                             }
                         })),

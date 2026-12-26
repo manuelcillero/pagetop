@@ -51,6 +51,7 @@
 //! [`Contextual::parse_datetime()`]: crate::core::component::Contextual::parse_datetime
 
 use crate::locale::Lc;
+use crate::t;
 
 use thiserror::Error;
 
@@ -139,16 +140,12 @@ impl DateInputError {
     /// Devuelve un mensaje traducido para el usuario, con el formato esperado si procede.
     pub fn message(&self) -> Lc {
         match self {
-            Self::InvalidDate { hint } => {
-                Lc::l("date_input_invalid").with_arg("format", hint.clone())
-            }
-            Self::InvalidTime { hint } => {
-                Lc::l("time_input_invalid").with_arg("format", hint.clone())
-            }
+            Self::InvalidDate { hint } => t!("date_input_invalid").with_arg("format", hint.clone()),
+            Self::InvalidTime { hint } => t!("time_input_invalid").with_arg("format", hint.clone()),
             Self::InvalidDateTime { hint } => {
-                Lc::l("datetime_input_invalid").with_arg("format", hint.clone())
+                t!("datetime_input_invalid").with_arg("format", hint.clone())
             }
-            Self::NonexistentTime => Lc::l("datetime_input_nonexistent"),
+            Self::NonexistentTime => t!("datetime_input_nonexistent"),
         }
     }
 }

@@ -115,15 +115,15 @@ impl Component for Timezone {
         };
         if !field.required() {
             let site = datetime::Timezone::default_tz().name();
-            let label = Lc::l("select_timezone_site_default")
+            let label = t!("select_timezone_site_default")
                 .with_arg("timezone", zone_label(zone_name(site), offset(site)));
             field.alter_item(("", label));
         } else if !known {
-            field.alter_item(("", Lc::l("select_timezone_placeholder")));
+            field.alter_item(("", t!("select_timezone_placeholder")));
         }
         if let Some(tz) = current {
             let name = tz.name();
-            let mut group = form::select::Group::new(Lc::l("select_timezone_current"));
+            let mut group = form::select::Group::new(t!("select_timezone_current"));
             group.alter_item((name, Lc::n(zone_label(zone_name(name), offset(name)))));
             field.alter_group(group);
         }

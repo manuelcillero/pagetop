@@ -1,5 +1,6 @@
 use super::format::month_name;
-use crate::locale::{LangId, Lc};
+use crate::locale::LangId;
+use crate::t;
 
 use chrono::{Datelike, NaiveDate};
 
@@ -69,16 +70,16 @@ impl DatePrecision {
         let [short, medium, long] = keys;
         let month = || month_name(date.month(), language);
         match self {
-            DatePrecision::Short => Lc::l(short)
+            DatePrecision::Short => t!(short)
                 .with_arg("month", month())
                 .lookup(language)
                 .unwrap_or_else(month),
-            DatePrecision::Medium => Lc::l(medium)
+            DatePrecision::Medium => t!(medium)
                 .with_arg("month", month())
                 .with_arg("year", date.year().to_string())
                 .lookup(language)
                 .unwrap_or_else(|| format!("{} {}", month(), date.year())),
-            DatePrecision::Long => Lc::l(long)
+            DatePrecision::Long => t!(long)
                 .with_arg("day", date.day().to_string())
                 .with_arg("month", month())
                 .with_arg("year", date.year().to_string())

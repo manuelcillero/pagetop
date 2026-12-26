@@ -253,11 +253,11 @@ pub struct Catalogs;
 #[async_trait]
 impl Extension for Catalogs {
     fn name(&self) -> Lc {
-        t("extension-name")
+        t!("extension-name")
     }
 
     fn description(&self) -> Lc {
-        t("extension-description")
+        t!("extension-description")
     }
 
     fn dependencies(&self) -> Vec<ExtensionRef> {

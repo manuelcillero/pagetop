@@ -20,7 +20,6 @@ use crate::permission::UserPermission;
 use crate::role_path;
 use crate::service::role_admin::{self, RoleBundle};
 use crate::service::{PageParams, SortField, bundle_admin};
-use crate::t;
 use crate::trail;
 
 #[derive(Deserialize)]
@@ -64,7 +63,7 @@ pub(crate) async fn list_get(
         let mut cx = Context::admin(request);
         Ok(HtmxResponse::new(table.render(&mut cx).await).into_response())
     } else {
-        let title = t("title-admin-roles");
+        let title = t!("title-admin-roles");
         Ok(Page::admin(request)
             .with_title(title)
             .with_child(table)
@@ -151,7 +150,7 @@ pub(crate) async fn new_post(
 
 // Pantalla de alta de rol con `form`, vacío o con los datos enviados que no se pudieron guardar.
 async fn render_new_page(request: HttpRequest, form: RoleForm) -> Response {
-    let title = t("title-admin-role-new");
+    let title = t!("title-admin-role-new");
     Page::admin(request)
         .with_title(title)
         .with_child(form)
@@ -269,7 +268,7 @@ pub(crate) async fn edit_post(
 async fn render_edit_page(request: HttpRequest, id: i32, form: RoleForm) -> Response {
     let (extra_content, extra_actions) =
         action::record::RecordParts::collect(&RoleRecord::new(id)).into_parts();
-    let title = t("title-admin-role-edit");
+    let title = t!("title-admin-role-edit");
     Page::admin(request)
         .with_title(title)
         .with_child(form)
@@ -305,10 +304,10 @@ pub(crate) async fn view_get(
     let groups = permission_groups(&granted, &bundles, page.context());
     let back_href = page.route(ADMIN_ROLES_PATH.as_str());
     let details_block = role_view_details(&role, &bundles, extra, page.context_mut()).await;
-    let empty = t("empty-role-permissions");
+    let empty = t!("empty-role-permissions");
     let permission_blocks = permission_blocks(&groups, !bundles.is_empty(), empty, page.context());
 
-    let title = t("title-admin-role-view");
+    let title = t!("title-admin-role-view");
     let mut page = page.with_title(title).with_child(details_block);
     for block in permission_blocks {
         page = page.with_child(block);
@@ -357,28 +356,28 @@ async fn role_view_details(
         .with_prop(PropsOp::add_classes("user-admin-table"))
         .with_row(
             table::Row::new()
-                .with_cell(t("field-machine-name"))
+                .with_cell(t!("field-machine-name"))
                 .with_cell(role.machine_name.as_str()),
         )
         .with_row(
             table::Row::new()
-                .with_cell(t("field-label"))
+                .with_cell(t!("field-label"))
                 .with_cell(crate::role_label(role.id, &role.label)),
         )
         .with_row(
             table::Row::new()
-                .with_cell(t("field-description"))
+                .with_cell(t!("field-description"))
                 .with_cell(role.description.as_deref().unwrap_or("-")),
         )
         .with_row(
             table::Row::new()
-                .with_cell(t("field-weight"))
+                .with_cell(t!("field-weight"))
                 .with_cell(role.weight.to_string()),
         );
     if !bundles.is_empty() {
         table.alter_row(
             table::Row::new()
-                .with_cell(t("field-bundles"))
+                .with_cell(t!("field-bundles"))
                 .with_cell(bundle_labels(bundles)),
         );
     }
@@ -387,7 +386,7 @@ async fn role_view_details(
     }
 
     if role.locked {
-        let badge = Badge::warning(t("badge-system-role")).render(cx).await;
+        let badge = Badge::warning(t!("badge-system-role")).render(cx).await;
         table = table.with_row(
             table::Row::new()
                 .with_cell("")
@@ -396,7 +395,7 @@ async fn role_view_details(
     }
 
     Block::new()
-        .with_title(t("title-role-details"))
+        .with_title(t!("title-role-details"))
         .with_child(table)
 }
 
@@ -423,7 +422,7 @@ pub(crate) async fn history_get(
     let Ok(role) = role_admin::find_role(id).await else {
         return Err(ErrorPage::NotFound(request));
     };
-    let title = t("title-admin-role-history").with_lc("name", crate::role_label(id, &role.label));
+    let title = t!("title-admin-role-history").with_lc("name", crate::role_label(id, &role.label));
     history_page(
         request,
         title,
@@ -450,7 +449,7 @@ fn history_column_label(column: &str) -> Lc {
                 .unwrap_or_else(|| Lc::n(column.to_owned()));
         }
     };
-    t(key)
+    t!(key)
 }
 
 // **< delete_post >********************************************************************************
@@ -534,7 +533,7 @@ async fn render_permissions_page(
         .collect();
     let groups = permission_groups(granted, &saved, page.context());
 
-    let title = t("title-admin-role-permissions");
+    let title = t!("title-admin-role-permissions");
     Ok(page
         .with_title(title)
         .with_child(

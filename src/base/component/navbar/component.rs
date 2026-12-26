@@ -143,7 +143,7 @@ impl Component for Navbar {
                 class="navbar-toggle"
                 aria-expanded="false"
                 aria-controls=(&id_content)
-                aria-label=[Lc::l("navbar_toggle").lookup(cx)]
+                aria-label=[Self::toggle_label().lookup(cx)]
             {}
         };
 
@@ -277,5 +277,14 @@ impl Navbar {
     pub fn with_item(mut self, op: impl Into<TypedOp<navbar::Item>>) -> Self {
         self.items.alter_child(op.into());
         self
+    }
+    // **< Navbar GETTERS >*************************************************************************
+
+    /// Devuelve el texto del botón de despliegue para los lectores de pantalla.
+    ///
+    /// Usa la clave `navbar_toggle`. Sirve a los temas que pintan su propia barra de navegación,
+    /// para que su botón de despliegue diga lo mismo.
+    pub fn toggle_label() -> Lc {
+        t!("navbar_toggle")
     }
 }

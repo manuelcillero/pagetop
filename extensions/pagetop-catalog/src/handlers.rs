@@ -13,6 +13,7 @@ use serde_json::Value as Json;
 use std::collections::HashMap;
 
 use crate::catalog::{Catalog, Field, FieldKind};
+use crate::config;
 use crate::declare::catalog as find_catalog;
 use crate::record::{FieldValue, Record};
 use crate::schema::{CODE, NAME, NAME_LANG, NAME_MAX_LEN, WEIGHT};
@@ -20,7 +21,6 @@ use crate::service::{
     self, Author, CatalogError, Input, ListParams, RowAction, SortField, StatusFilter,
     column_label, default_lang, translation_input, translation_languages,
 };
-use crate::{config, t};
 
 // Identificador del listado, que actualizan el filtro, el orden, el paginador y las acciones de
 // cada fila.
@@ -250,12 +250,12 @@ async fn filter(
             form::input::Field::search()
                 .with_name("q")
                 .with_value(&params.query)
-                .with_label(t("filter-search"))
+                .with_label(t!("filter-search"))
                 // Sin ayuda bajo el campo, que descuadraría la fila del filtro: la pista va dentro.
                 .with_placeholder(if catalog.has_code() {
-                    t("placeholder-search")
+                    t!("placeholder-search")
                 } else {
-                    t("placeholder-search-name")
+                    t!("placeholder-search-name")
                 }),
         );
     for field in catalog.fields().iter().filter(|f| f.filter()) {
@@ -278,8 +278,8 @@ async fn filter(
                 .map(|(value, label)| ((*value).to_owned(), label.clone()))
                 .collect(),
             FieldKind::Boolean => vec![
-                ("true".to_owned(), t("value-yes")),
-                ("false".to_owned(), t("value-no")),
+                ("true".to_owned(), t!("value-yes")),
+                ("false".to_owned(), t!("value-no")),
             ],
             _ => Vec::new(),
         };
@@ -287,7 +287,7 @@ async fn filter(
             form::select::Field::new()
                 .with_name(filter_param(field.column()))
                 .with_label(field.label().clone())
-                .with_item(("", t("filter-all")))
+                .with_item(("", t!("filter-all")))
                 .with_list(options)
                 .with_value(current),
         );
@@ -296,11 +296,11 @@ async fn filter(
         filter.with_field(
             form::select::Field::new()
                 .with_name("status")
-                .with_label(t("filter-status"))
+                .with_label(t!("filter-status"))
                 .with_list([
-                    (StatusFilter::Active.as_str(), t("status-active")),
-                    (StatusFilter::Inactive.as_str(), t("status-inactive")),
-                    (StatusFilter::All.as_str(), t("status-all")),
+                    (StatusFilter::Active.as_str(), t!("status-active")),
+                    (StatusFilter::Inactive.as_str(), t!("status-inactive")),
+                    (StatusFilter::All.as_str(), t!("status-all")),
                 ])
                 .with_value(params.status.as_str()),
         ),
@@ -343,7 +343,7 @@ fn display_value(field: &Field, value: &FieldValue, names: &Names, cx: &Context)
     }
     match (field.kind(), value) {
         (_, value) if value.is_empty() => Lc::n("-"),
-        (FieldKind::Boolean, value) => t(if value.as_bool() {
+        (FieldKind::Boolean, value) => t!(if value.as_bool() {
             "value-yes"
         } else {
             "value-no"
@@ -441,7 +441,7 @@ async fn list_view(
             cx,
             params,
             SortField::Code,
-            t("field-code"),
+            t!("field-code"),
         ));
     }
     table = table.with_column(sort_column(
@@ -449,7 +449,7 @@ async fn list_view(
         cx,
         params,
         SortField::Name,
-        t("field-name"),
+        t!("field-name"),
     ));
     for field in &listed {
         table = table.with_column(field.label().clone());
@@ -460,10 +460,10 @@ async fn list_view(
             cx,
             params,
             SortField::Weight,
-            t("field-weight"),
+            t!("field-weight"),
         ))
-        .with_column(t("col-actions"))
-        .with_empty(t("empty-list"));
+        .with_column(t!("col-actions"))
+        .with_empty(t!("empty-list"));
 
     let mut state = params.clone();
     state.page = page.page;
@@ -476,7 +476,7 @@ async fn list_view(
         row = row.with_cell(if record.is_active() {
             Html::with(move |_| html! { (name) })
         } else {
-            let badge = Badge::neutral(t("status-inactive")).render(cx).await;
+            let badge = Badge::neutral(t!("status-inactive")).render(cx).await;
             Html::with(move |_| html! { (name) " " (badge) })
         });
         for field in &listed {
@@ -510,11 +510,11 @@ async fn list_view(
     if can_manage {
         list = list
             .with_action(
-                Button::anchor(t("btn-new"), path(catalog, "new"))
+                Button::anchor(t!("btn-new"), path(catalog, "new"))
                     .with_style(button::Style::Solid(Intent::Primary)),
             )
             .with_action(
-                Button::anchor(t("btn-import"), path(catalog, "import"))
+                Button::anchor(t!("btn-import"), path(catalog, "import"))
                     .with_style(button::Style::Outline(Intent::Neutral)),
             );
     }
@@ -522,7 +522,7 @@ async fn list_view(
     let mut export = cx.route(path(catalog, "export.csv"));
     export = with_state(export, params, false);
     list = list.with_action(
-        Button::anchor(t("btn-export"), export.to_string())
+        Button::anchor(t!("btn-export"), export.to_string())
             .with_style(button::Style::Outline(Intent::Neutral)),
     );
     Ok(list
@@ -549,7 +549,7 @@ async fn row_actions(
     let mut buttons = Flex::buttons();
     if !can_manage {
         return buttons.with_child(
-            Button::anchor(t("btn-view"), edit)
+            Button::anchor(t!("btn-view"), edit)
                 .with_size(button::Size::Small)
                 .with_hidden_label(hidden),
         );
@@ -564,7 +564,7 @@ async fn row_actions(
     } else {
         (RowAction::Reactivate, "btn-reactivate")
     };
-    let status = Button::plain(t(status_label))
+    let status = Button::plain(t!(status_label))
         .with_style(button::Style::Outline(Intent::Neutral))
         .with_size(button::Size::Small)
         .with_hidden_label(hidden.clone());
@@ -590,7 +590,7 @@ async fn row_actions(
             .with_prop(PropsOp::set(hx::POST, post(RowAction::Delete)))
             .with_prop(PropsOp::set(hx::TARGET, LIST_TARGET))
             .with_prop(PropsOp::set(hx::SWAP, hx::swap::OUTER_HTML_SCROLL_TOP)),
-        t("confirm-delete").with_arg("name", name),
+        t!("confirm-delete").with_arg("name", name),
     ))
 }
 
@@ -677,7 +677,7 @@ async fn row_action_response(
 
 // Mensaje tras aplicar una acción sobre un registro.
 fn row_action_done(action: RowAction) -> Lc {
-    t(match action {
+    t!(match action {
         RowAction::Deactivate => "done-deactivated",
         RowAction::Reactivate => "done-reactivated",
         RowAction::Delete => "done-deleted",
@@ -778,10 +778,10 @@ fn field_control(field: &Field, value: &FieldValue, options: &Options, kept: boo
                     // sólo se puede guardar con él si el registro ya lo tenía.
                     if kept {
                         select.alter_warning(
-                            t("warning-reference-inactive").with_arg("name", text.clone()),
+                            t!("warning-reference-inactive").with_arg("name", text.clone()),
                         );
                     }
-                    t("option-inactive").with_arg("name", text.clone())
+                    t!("option-inactive").with_arg("name", text.clone())
                 };
                 select = select.with_item((id.to_string(), text));
             }
@@ -885,16 +885,16 @@ async fn form_page(
         .map_err(|e| internal_error(&request, e))?;
 
     let (title, action, readonly, editing) = match &mode {
-        FormMode::Create => (t("title-new"), path(catalog, "new"), false, false),
+        FormMode::Create => (t!("title-new"), path(catalog, "new"), false, false),
         FormMode::Edit { stored, .. } => (
-            t("title-edit"),
+            t!("title-edit"),
             catalog.record_path(stored.id()),
             false,
             true,
         ),
-        FormMode::View { id } => (t("title-view"), catalog.record_path(*id), true, true),
+        FormMode::View { id } => (t!("title-view"), catalog.record_path(*id), true, true),
         FormMode::Confirm { id, action, .. } => (
-            t(match action {
+            t!(match action {
                 RowAction::Deactivate => "title-deactivate",
                 RowAction::Reactivate => "title-reactivate",
                 RowAction::Delete => "title-delete",
@@ -907,7 +907,7 @@ async fn form_page(
     let title = title.with_lc("catalog", catalog.title().clone());
 
     let help = match &mode {
-        FormMode::Confirm { action, .. } => t(match action {
+        FormMode::Confirm { action, .. } => t!(match action {
             RowAction::Deactivate => "help-deactivate",
             RowAction::Reactivate => "help-reactivate",
             RowAction::Delete => "help-delete",
@@ -922,11 +922,11 @@ async fn form_page(
             form::input::Field::text()
                 .with_name(CODE)
                 .with_value(&input.code)
-                .with_label(t("field-code"))
+                .with_label(t!("field-code"))
                 .with_help(if editing {
-                    t("help-code-fixed")
+                    t!("help-code-fixed")
                 } else {
-                    t("help-code")
+                    t!("help-code")
                 })
                 .with_maxlength(u16::try_from(catalog.code_max_len()).ok())
                 .with_readonly(editing)
@@ -940,15 +940,15 @@ async fn form_page(
         .as_deref()
         .and_then(|lang| Some((lang, input.translation(lang)?)));
     let name_help = match stored {
-        Some((_, name)) => t("help-name-missing").with_arg("name", name.to_owned()),
-        None if catalog.name_help().is_none() => t("help-name"),
+        Some((_, name)) => t!("help-name-missing").with_arg("name", name.to_owned()),
+        None if catalog.name_help().is_none() => t!("help-name"),
         None => catalog.name_help().clone(),
     };
     fields = fields.with_child(
         form::input::Field::text()
             .with_name(NAME)
             .with_value(&input.name)
-            .with_label(t("field-name"))
+            .with_label(t!("field-name"))
             .with_help(name_help)
             .with_maxlength(NAME_MAX_LEN as u16)
             .with_required(stored.is_none()),
@@ -977,16 +977,18 @@ async fn form_page(
         form::input::Field::text()
             .with_name(WEIGHT)
             .with_value(input.weight.to_string())
-            .with_label(t("field-weight"))
-            .with_help(t("help-weight"))
+            .with_label(t!("field-weight"))
+            .with_help(t!("help-weight"))
             .with_inputmode(form::input::Mode::Numeric),
     );
     if catalog.translations() {
         let mut translations = form::Fieldset::new()
-            .with_legend(t("field-translations"))
+            .with_legend(t!("field-translations"))
             .with_help(match stored {
-                Some((_, name)) => t("help-translations-missing").with_arg("name", name.to_owned()),
-                None => t("help-translations"),
+                Some((_, name)) => {
+                    t!("help-translations-missing").with_arg("name", name.to_owned())
+                }
+                None => t!("help-translations"),
             });
         for (langid, label) in translation_languages() {
             let required = stored.is_some_and(|(lang, _)| lang == langid);
@@ -1037,7 +1039,7 @@ async fn form_page(
         && audit::history_source().is_some()
     {
         buttons = buttons.with_child(
-            Button::anchor(t("btn-history"), record_page(catalog, id, "history"))
+            Button::anchor(t!("btn-history"), record_page(catalog, id, "history"))
                 .with_style(button::Style::Outline(Intent::Neutral)),
         );
     }
@@ -1066,7 +1068,7 @@ async fn saved(
     let message = if save_and_new {
         button::SaveAndNew::notice()
     } else {
-        t(done)
+        t!(done)
     };
     author
         .respond(&request, cx.route(target))
@@ -1327,7 +1329,7 @@ pub(crate) async fn confirm_post(
         Err(CatalogError::Db(err)) => Err(internal_error(&request, err)),
         // Con otra versión, se muestra la vigente, para confirmar la acción sobre lo que se ve.
         Err(CatalogError::Conflict) => {
-            let err = CatalogError::Invalid(vec![t("error-conflict-review")]);
+            let err = CatalogError::Invalid(vec![t!("error-conflict-review")]);
             confirm_page(catalog, request, action, id, &form, Some(err)).await
         }
         Err(err @ (CatalogError::NotConfirmed(_) | CatalogError::LockConflict)) => {
@@ -1434,7 +1436,7 @@ pub(crate) async fn history_get(
             HashMap::new()
         }
     };
-    let title = t("title-history").with_arg(
+    let title = t!("title-history").with_arg(
         "record",
         record_label(catalog, &record, &qualifiers, page.context()),
     );
@@ -1509,7 +1511,7 @@ async fn import_page(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let help = t("help-import-file")
+    let help = t!("help-import-file")
         .with_arg("columns", columns)
         .with_arg("required", labels(&required))
         .with_arg("keys", labels(keys))
@@ -1520,7 +1522,7 @@ async fn import_page(
         .with_child(
             form::File::new()
                 .with_name("file")
-                .with_label(t("field-import-file"))
+                .with_label(t!("field-import-file"))
                 .with_help(help)
                 .with_accept(".csv,text/csv")
                 .with_required(true),
@@ -1528,13 +1530,13 @@ async fn import_page(
         .with_child(
             Flex::buttons()
                 .with_child(
-                    Button::submit(t("btn-preview"))
+                    Button::submit(t!("btn-preview"))
                         .with_style(button::Style::Solid(Intent::Primary)),
                 )
                 .with_child(Button::cancel(path(catalog, ""))),
         );
     Ok(page
-        .with_title(t("title-import").with_lc("catalog", catalog.title().clone()))
+        .with_title(t!("title-import").with_lc("catalog", catalog.title().clone()))
         .with_child(form)
         .render()
         .await?
@@ -1567,10 +1569,10 @@ fn max_import_size() -> Option<usize> {
 fn import_limits() -> Lc {
     let rows = u32::try_from(config::SETTINGS.import_max_rows).unwrap_or(u32::MAX);
     match max_import_size() {
-        Some(size) => t("help-import-limits")
+        Some(size) => t!("help-import-limits")
             .with_number("rows", rows)
             .with_arg("size", util::format_size(size as u64)),
-        None => t("help-import-limits-rows").with_number("rows", rows),
+        None => t!("help-import-limits-rows").with_number("rows", rows),
     }
 }
 
@@ -1675,11 +1677,11 @@ async fn csv_or_page(
 ) -> Result<Result<(String, Values), Response>, ErrorPage> {
     let error = match read {
         Ok((CsvField::Text(text), values)) => return Ok(Ok((text, values))),
-        Ok((CsvField::Empty, _)) => t("import-error-empty"),
-        Ok((CsvField::NotUtf8, _)) => t("import-error-encoding"),
+        Ok((CsvField::Empty, _)) => t!("import-error-empty"),
+        Ok((CsvField::NotUtf8, _)) => t!("import-error-encoding"),
         Err(Unread::TooLarge) => {
             let max = max_import_size().unwrap_or_default();
-            t("import-error-too-large").with_arg("max", util::format_size(max as u64))
+            t!("import-error-too-large").with_arg("max", util::format_size(max as u64))
         }
         Err(Unread::Invalid) => return Err(ErrorPage::BadRequest(request.clone())),
     };
@@ -1733,7 +1735,7 @@ async fn preview_page(
     let updated = plan.count(|o| matches!(o, RowOutcome::Update(_)));
     let unchanged = plan.count(|o| matches!(o, RowOutcome::Unchanged));
     let invalid = plan.count(|o| matches!(o, RowOutcome::Invalid(_)));
-    let summary = t("import-summary")
+    let summary = t!("import-summary")
         .with_number("created", created as u32)
         .with_number("updated", updated as u32)
         .with_number("unchanged", unchanged as u32)
@@ -1749,15 +1751,15 @@ async fn preview_page(
 
     let mut table = Table::new()
         .with_prop(PropsOp::add_classes("catalog-import"))
-        .with_column(t("col-line"))
-        .with_column(t("col-record"))
-        .with_column(t("col-result"));
+        .with_column(t!("col-line"))
+        .with_column(t!("col-record"))
+        .with_column(t!("col-result"));
     for row in &plan.rows {
         let result: Vec<Lc> = match &row.outcome {
-            RowOutcome::Create => vec![t("import-create")],
-            RowOutcome::Unchanged => vec![t("import-unchanged")],
+            RowOutcome::Create => vec![t!("import-create")],
+            RowOutcome::Unchanged => vec![t!("import-unchanged")],
             RowOutcome::Update(columns) => vec![
-                t("import-update").with_arg(
+                t!("import-update").with_arg(
                     "columns",
                     columns
                         .iter()
@@ -1793,14 +1795,17 @@ async fn preview_page(
     let mut buttons = Flex::buttons();
     if importable && control.is_none() {
         buttons = buttons.with_child(
-            Button::submit(t("btn-import")).with_style(button::Style::Solid(Intent::Primary)),
+            Button::submit(t!("btn-import")).with_style(button::Style::Solid(Intent::Primary)),
         );
     }
     buttons = buttons
-        .with_child(Button::anchor(t("btn-other-file"), path(catalog, "import")))
+        .with_child(Button::anchor(
+            t!("btn-other-file"),
+            path(catalog, "import"),
+        ))
         .with_child(Button::cancel(path(catalog, "")));
     let page = page
-        .with_title(t("title-import").with_lc("catalog", catalog.title().clone()))
+        .with_title(t!("title-import").with_lc("catalog", catalog.title().clone()))
         .with_child(table);
     let mut page = if importable {
         let mut form = Form::new()
@@ -1844,7 +1849,7 @@ pub(crate) async fn import_confirm_post(
     }
     // Si alguna fila ha dejado de ser válida, o si lo que se confirma ya no es lo que mostraba la
     // vista previa, se vuelve a mostrar con lo que se haría ahora.
-    let changed = || Some(CatalogError::Invalid(vec![t("import-error-changed")]));
+    let changed = || Some(CatalogError::Invalid(vec![t!("import-error-changed")]));
     if !plan.is_valid() || (confirmed && values.get(PLAN) != Some(&plan.fingerprint())) {
         return preview_page(catalog, request, &plan, text, &values, changed()).await;
     }
@@ -1855,7 +1860,7 @@ pub(crate) async fn import_confirm_post(
             .with_message(
                 &cx,
                 MessageLevel::Info,
-                t("done-imported")
+                t!("done-imported")
                     .with_number("created", created as u32)
                     .with_number("updated", updated as u32),
             )),

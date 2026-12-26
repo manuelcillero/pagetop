@@ -1,6 +1,5 @@
 use pagetop::prelude::*;
 
-use crate::t;
 use crate::theme::*;
 
 /// Panel lateral deslizante (*offcanvas*) para una barra de navegación [`Navbar`].
@@ -108,7 +107,7 @@ impl Panel {
                         class="btn-close"
                         data-bs-dismiss="offcanvas"
                         data-bs-target=(id_target)
-                        aria-label=[t("offcanvas_close").lookup(cx)]
+                        aria-label=[t!("offcanvas_close").lookup(cx)]
                     {}
                 }
                 div class="offcanvas-body" { (body) }

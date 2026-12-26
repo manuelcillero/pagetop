@@ -109,7 +109,7 @@ impl Component for Dropdown {
                 )
             };
 
-        let toggle_label = Lc::l("dropdown_toggle").markup(cx);
+        let toggle_label = Self::toggle_label().markup(cx);
 
         Ok(html! {
             div (self.props().unpack(cx)) {
@@ -219,5 +219,15 @@ impl Dropdown {
     pub fn with_item(mut self, op: impl Into<TypedOp<dropdown::Item>>) -> Self {
         self.items.alter_item(op.into());
         self
+    }
+    // **< Dropdown GETTERS >***********************************************************************
+
+    /// Devuelve el texto del botón que abre el menú para los lectores de pantalla.
+    ///
+    /// Usa la clave `dropdown_toggle`. Es el botón de la flecha cuando el botón va dividido
+    /// ([`with_button_split()`](Self::with_button_split)), que no tiene texto visible. Sirve a los
+    /// temas que pintan su propio menú desplegable, para que ese botón diga lo mismo.
+    pub fn toggle_label() -> Lc {
+        t!("dropdown_toggle")
     }
 }

@@ -171,12 +171,13 @@ pub fn catalog_table(
 /// include_locales!(LOCALES_SHOP);
 ///
 /// fn red(insert: &mut InsertStatement) -> Result<(), DbErr> {
-///     let Some([name, name_lang, name_i18n]) = name_values(&t("color-red")) else {
+///     let Some([name, name_lang, name_i18n]) = name_values(&t!("color-red")) else {
 ///         return Err(DbErr::Custom("no name for color-red".to_owned()));
 ///     };
 ///     insert.values_panic(["RED".into(), name, name_lang, name_i18n]);
 ///     Ok(())
 /// }
+/// # fn main() {}
 /// ```
 pub fn name_values(name: &Lc) -> Option<[SimpleExpr; 3]> {
     let default = Locale::default_langid();

@@ -1,3 +1,4 @@
+delete = Delete
 test_hello_world = Hello world!
 test_hello_user  = Hello, { $userName }!
 test_shared_photos =

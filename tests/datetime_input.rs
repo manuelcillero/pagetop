@@ -55,8 +55,8 @@ async fn british_english_reads_and_shows_the_day_first() {
         "6 October 2026"
     );
     assert_eq!(
-        Lc::l("relative_today").lookup(&gb).as_deref(),
-        Some("today")
+        gb.format_relative(Utc::now() - Duration::days(3), RelativeFormat::Short),
+        "3 days ago"
     );
 }
 

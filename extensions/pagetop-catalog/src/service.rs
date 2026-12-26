@@ -12,13 +12,13 @@ use std::hash::{DefaultHasher, Hasher};
 use std::iter;
 
 use crate::catalog::{Catalog, Field, FieldKind};
+use crate::config;
 use crate::declare::{catalog as find_catalog, guard_reasons};
 use crate::record::{FieldValue, Record};
 use crate::schema::{
     CODE, CREATED_AT, ID, IS_ACTIVE, NAME, NAME_I18N, NAME_LANG, NAME_MAX_LEN, ROW_VERSION,
     UPDATED_AT, UPDATED_BY, WEIGHT,
 };
-use crate::{config, t};
 
 // **< CatalogError >*******************************************************************************
 
@@ -66,16 +66,15 @@ impl From<DbErr> for CatalogError {
 impl CatalogError {
     // Mensajes para el usuario.
     pub(crate) fn messages(&self) -> Vec<Lc> {
-        let t = |key| vec![t(key)];
         match self {
-            Self::Db(_) => t("error-internal"),
-            Self::NotFound => t("error-not-found"),
+            Self::Db(_) => vec![t!("error-internal")],
+            Self::NotFound => vec![t!("error-not-found")],
             Self::Invalid(messages) | Self::InUse(messages) | Self::Duplicate(messages) => {
                 messages.clone()
             }
-            Self::Conflict => t("error-conflict"),
-            Self::LanguageChanged => t("error-language-changed"),
-            Self::LockConflict => t("error-lock-conflict"),
+            Self::Conflict => vec![t!("error-conflict")],
+            Self::LanguageChanged => vec![t!("error-language-changed")],
+            Self::LockConflict => vec![t!("error-lock-conflict")],
             Self::Unchanged(message) => vec![message.clone()],
             // El motivo lo muestra el propio control.
             Self::NotConfirmed(_) => Vec::new(),
@@ -92,13 +91,13 @@ impl CatalogError {
     fn from_write(err: DbErr, catalog: &Catalog) -> Self {
         if err.is_unique_violation() {
             let message = if catalog.constraint_message().is_none() {
-                t("error-duplicate-any")
+                t!("error-duplicate-any")
             } else {
                 catalog.constraint_message().clone()
             };
             Self::Duplicate(vec![message])
         } else if err.is_foreign_key_violation() {
-            Self::Invalid(vec![t("error-missing-reference")])
+            Self::Invalid(vec![t!("error-missing-reference")])
         } else {
             err.into()
         }
@@ -108,7 +107,7 @@ impl CatalogError {
     // es una extensión que el catálogo no conoce.
     fn from_delete(err: DbErr) -> Self {
         if err.is_foreign_key_violation() {
-            Self::InUse(vec![t("error-in-use")])
+            Self::InUse(vec![t!("error-in-use")])
         } else {
             err.into()
         }
@@ -660,10 +659,10 @@ impl Input {
                 .chars()
                 .any(|c| c.is_control() && !(multiline && matches!(c, '\n' | '\r' | '\t')))
         };
-        let invalid = |key: &'static str, label: &Lc| t(key).with_lc("field", label.clone());
+        let invalid = |key: &'static str, label: &Lc| t!(key).with_lc("field", label.clone());
 
         let code = get(CODE).to_owned();
-        let code_label = t("field-code");
+        let code_label = t!("field-code");
         if creating && catalog.has_code() {
             if code.is_empty() {
                 errors.push(invalid("error-required", &code_label));
@@ -673,7 +672,7 @@ impl Input {
                         .with_number("max", catalog.code_max_len() as u32),
                 );
             } else if code.chars().any(char::is_whitespace) {
-                errors.push(t("error-code-spaces"));
+                errors.push(t!("error-code-spaces"));
             }
         }
 
@@ -682,7 +681,7 @@ impl Input {
         }
 
         let name = get(NAME).to_owned();
-        let name_label = t("field-name");
+        let name_label = t!("field-name");
         if bad(&name, false) {
             errors.push(invalid("error-invalid-characters", &name_label));
         }
@@ -700,7 +699,7 @@ impl Input {
         let weight = match get(WEIGHT) {
             "" => 0,
             value => value.parse().unwrap_or_else(|_| {
-                errors.push(invalid("error-not-a-number", &t("field-weight")));
+                errors.push(invalid("error-not-a-number", &t!("field-weight")));
                 0
             }),
         };
@@ -930,7 +929,7 @@ async fn validate(
             Err(err) => return Err(err),
         };
         if !valid {
-            errors.push(t("error-invalid-option").with_lc("field", field.label().clone()));
+            errors.push(t!("error-invalid-option").with_lc("field", field.label().clone()));
         }
     }
     if errors.is_empty() {
@@ -971,7 +970,6 @@ async fn check_tree(
     let Some(index) = parent_index(catalog) else {
         return Ok(Vec::new());
     };
-    let t = |key| t(key);
     let label = || catalog.fields()[index].label().clone();
     let scope = catalog
         .parent_scope()
@@ -982,7 +980,7 @@ async fn check_tree(
         && count_children(db, catalog, previous.id(), false).await? > 0
     {
         errors.push(
-            t("error-scope-children").with_lc("scope", catalog.fields()[scope].label().clone()),
+            t!("error-scope-children").with_lc("scope", catalog.fields()[scope].label().clone()),
         );
     }
     let Some(parent_id) = input.values[index].as_int() else {
@@ -993,7 +991,7 @@ async fn check_tree(
         // Como en la comprobación de las referencias, que al importar se hizo en la vista previa:
         // otra petición ha podido borrarlo después.
         Err(CatalogError::NotFound) => {
-            errors.push(t("error-invalid-option").with_lc("field", label()));
+            errors.push(t!("error-invalid-option").with_lc("field", label()));
             return Ok(errors);
         }
         Err(err) => return Err(err),
@@ -1002,13 +1000,13 @@ async fn check_tree(
     // podía estar desactivándolo.
     let moved = previous.is_none_or(|p| p.values()[index] != input.values[index]);
     if moved && !parent.is_active() {
-        errors.push(t("error-parent-inactive").with_lc("field", label()));
+        errors.push(t!("error-parent-inactive").with_lc("field", label()));
     }
     if let Some(scope) = scope
         && parent.values()[scope] != input.values[scope]
     {
         errors.push(
-            t("error-parent-scope")
+            t!("error-parent-scope")
                 .with_lc("field", label())
                 .with_lc("scope", catalog.fields()[scope].label().clone()),
         );
@@ -1019,7 +1017,7 @@ async fn check_tree(
         let mut depth = 0;
         while let Some(record) = current {
             if record.id() == previous.id() || depth > MAX_DEPTH {
-                errors.push(t("error-parent-cycle").with_lc("field", label()));
+                errors.push(t!("error-parent-cycle").with_lc("field", label()));
                 break;
             }
             depth += 1;
@@ -1057,7 +1055,7 @@ async fn inactive_parent(
     };
     match find_locked(db, catalog, parent_id).await {
         Ok(parent) if !parent.is_active() => Ok(Some(
-            t("error-parent-inactive").with_lc("field", catalog.fields()[index].label().clone()),
+            t!("error-parent-inactive").with_lc("field", catalog.fields()[index].label().clone()),
         )),
         Ok(_) | Err(CatalogError::NotFound) => Ok(None),
         Err(err) => Err(err),
@@ -1087,7 +1085,7 @@ async fn inactive_references(
         };
         match find_in(db, target, id).await {
             Ok(record) if !record.is_active() => {
-                reasons.push(t("error-reference-inactive").with_lc("field", field.label().clone()))
+                reasons.push(t!("error-reference-inactive").with_lc("field", field.label().clone()))
             }
             Ok(_) | Err(CatalogError::NotFound) => {}
             Err(err) => return Err(err),
@@ -1142,7 +1140,7 @@ async fn count_children(
 // `id`: que tenga otros activos por debajo.
 pub(crate) async fn children_reason(catalog: &Catalog, id: i32) -> Result<Option<Lc>, DbErr> {
     let total = count_children(dbconn(), catalog, id, true).await?;
-    Ok((total > 0).then(|| t("error-has-children").with_number("count", total as u32)))
+    Ok((total > 0).then(|| t!("error-has-children").with_number("count", total as u32)))
 }
 
 // Comprueba que el registro no repite el código (al darlo de alta) ni ninguno de los conjuntos de
@@ -1207,23 +1205,22 @@ const NAME_PREFIX: &str = "name:";
 
 // Etiqueta de una columna (común o propia), para los mensajes y el historial.
 pub(crate) fn column_label(catalog: &Catalog, column: &str) -> Lc {
-    let t = |key| t(key);
     if let Some(langid) = column.strip_prefix(NAME_PREFIX) {
         if langid == default_lang() {
-            return t("field-name");
+            return t!("field-name");
         }
         let language = Locale::supported_languages()
             .into_iter()
             .find(|(l, _)| l.to_string() == langid)
             .map_or_else(|| Lc::n(langid.to_owned()), |(_, label)| label);
-        return t("field-translation").with_lc("language", language);
+        return t!("field-translation").with_lc("language", language);
     }
     match column {
-        CODE => t("field-code"),
-        NAME => t("field-name"),
-        WEIGHT => t("field-weight"),
-        IS_ACTIVE => t("field-active"),
-        NAME_I18N => t("field-translations"),
+        CODE => t!("field-code"),
+        NAME => t!("field-name"),
+        WEIGHT => t!("field-weight"),
+        IS_ACTIVE => t!("field-active"),
+        NAME_I18N => t!("field-translations"),
         column => catalog
             .field(column)
             .map_or_else(|| Lc::n(column.to_owned()), |f| f.label().clone()),
@@ -1233,7 +1230,7 @@ pub(crate) fn column_label(catalog: &Catalog, column: &str) -> Lc {
 // «Ya hay otro registro con el mismo valor en Código», o «... con la misma combinación de Sede y
 // Nombre».
 fn duplicate_message(catalog: &Catalog, columns: &[&str]) -> Lc {
-    let mut message = t(if columns.len() == 1 {
+    let mut message = t!(if columns.len() == 1 {
         "error-duplicate"
     } else {
         "error-duplicate-combination"
@@ -1288,7 +1285,7 @@ pub(crate) async fn check(
     if let Some(current) = &current
         && diff(catalog, Some(&Input::from_record(current)), &input).is_empty()
     {
-        return Err(CatalogError::Unchanged(t("error-unchanged")));
+        return Err(CatalogError::Unchanged(t!("error-unchanged")));
     }
     validate(dbconn(), catalog, &input, current.as_ref()).await
 }
@@ -1331,7 +1328,7 @@ pub(crate) async fn check_row_action(
         _ => None,
     };
     if let Some(key) = done {
-        return Err(CatalogError::Unchanged(t(key)));
+        return Err(CatalogError::Unchanged(t!(key)));
     }
     if row_version.is_some_and(|version| version != record.row_version()) {
         return Err(CatalogError::Conflict);
@@ -1690,7 +1687,7 @@ async fn set_active(
         let total = count_children(&txn, catalog, id, true).await?;
         if total > 0 {
             return Err(CatalogError::InUse(vec![
-                t("error-has-children").with_number("count", total as u32),
+                t!("error-has-children").with_number("count", total as u32),
             ]));
         }
     }
@@ -2075,22 +2072,21 @@ pub(crate) async fn plan_import(
     cx: &Context,
 ) -> Result<ImportPlan, DbErr> {
     let mut plan = ImportPlan::default();
-    let t = |key| t(key);
     let rows = match crate::csv::decode(text) {
         Ok(rows) => rows,
         Err(err) => {
             plan.errors
-                .push(t("import-error-quotes").with_number("line", err.0 as u32));
+                .push(t!("import-error-quotes").with_number("line", err.0 as u32));
             return Ok(plan);
         }
     };
     let Some((header, data)) = rows.split_first() else {
-        plan.errors.push(t("import-error-empty"));
+        plan.errors.push(t!("import-error-empty"));
         return Ok(plan);
     };
     if data.len() > config::SETTINGS.import_max_rows {
         plan.errors.push(
-            t("import-error-too-many").with_number("max", config::SETTINGS.import_max_rows as u32),
+            t!("import-error-too-many").with_number("max", config::SETTINGS.import_max_rows as u32),
         );
         return Ok(plan);
     }
@@ -2106,7 +2102,7 @@ pub(crate) async fn plan_import(
             continue;
         };
         plan.errors
-            .push(t(error).with_arg("column", column.clone()));
+            .push(t!(error).with_arg("column", column.clone()));
     }
     let keys = catalog.key_columns();
     let mut required: Vec<&str> = keys.to_vec();
@@ -2116,7 +2112,7 @@ pub(crate) async fn plan_import(
     for required in required {
         if !header.iter().any(|h| h == required) {
             plan.errors
-                .push(t("import-error-missing-column").with_arg("column", required));
+                .push(t!("import-error-missing-column").with_arg("column", required));
         }
     }
     if !plan.errors.is_empty() {
@@ -2200,7 +2196,7 @@ pub(crate) async fn plan_import(
         let current = existing.get(&key);
         let mut errors = Vec::new();
         if let Some(first) = seen.insert(key.join("\u{1f}"), line) {
-            errors.push(t("import-error-repeated").with_number("line", first as u32));
+            errors.push(t!("import-error-repeated").with_number("line", first as u32));
         }
 
         // Los valores de partida son los actuales: una columna ausente no cambia.
@@ -2240,7 +2236,7 @@ pub(crate) async fn plan_import(
                         form.insert(field.column().to_owned(), b.to_string());
                     }
                     None if value.is_empty() => {}
-                    None => errors.push(t("error-invalid-option").with_lc("field", label)),
+                    None => errors.push(t!("error-invalid-option").with_lc("field", label)),
                 },
                 // Las referencias del CSV van por su clave; las de partida, por `id`.
                 _ if field.is_reference()
@@ -2255,7 +2251,7 @@ pub(crate) async fn plan_import(
                             form.insert(field.column().to_owned(), id.to_string());
                         }
                         None => {
-                            errors.push(t("error-invalid-option").with_lc("field", label));
+                            errors.push(t!("error-invalid-option").with_lc("field", label));
                             // La fila ya no se importa. Con la clave en lugar de un número, al leer
                             // los valores daría otro error, como si el CSV pidiera el `id`.
                             form.insert(field.column().to_owned(), "0".to_owned());
@@ -2270,7 +2266,7 @@ pub(crate) async fn plan_import(
             Some(value) => match parse_bool(value) {
                 Some(active) => Some(active),
                 None => {
-                    errors.push(t("error-invalid-option").with_lc("field", t("field-active")));
+                    errors.push(t!("error-invalid-option").with_lc("field", t!("field-active")));
                     None
                 }
             },
@@ -2389,11 +2385,11 @@ async fn tree_errors_in_import(
     {
         let total = count_children(txn, catalog, previous.id(), true).await?;
         if total > 0 {
-            errors.push(t("error-has-children").with_number("count", total as u32));
+            errors.push(t!("error-has-children").with_number("count", total as u32));
         }
     }
     Ok(errors.into_iter().next().map(|error| {
-        t("import-error-line")
+        t!("import-error-line")
             .with_number("line", line as u32)
             .with_lc("error", error)
     }))

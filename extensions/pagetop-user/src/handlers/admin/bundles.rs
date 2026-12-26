@@ -20,7 +20,6 @@ use crate::handlers::admin::{
 use crate::permission::UserPermission;
 use crate::service::bundle_admin::{self, BundleReach};
 use crate::service::{PageParams, SortField};
-use crate::t;
 use crate::trail;
 use crate::{ADMIN_BUNDLES_PATH, bundle_path, role_label, role_path};
 
@@ -62,7 +61,7 @@ pub(crate) async fn list_get(
         let mut cx = Context::admin(request);
         Ok(HtmxResponse::new(table.render(&mut cx).await).into_response())
     } else {
-        let title = t("title-admin-bundles");
+        let title = t!("title-admin-bundles");
         Ok(Page::admin(request)
             .with_title(title)
             .with_child(table)
@@ -120,7 +119,7 @@ pub(crate) async fn new_get(request: HttpRequest) -> Result<Response, ErrorPage>
     let form = BundleForm::new()
         .with_mode(BundleFormMode::New)
         .with_groups(groups);
-    let title = t("title-admin-bundle-new");
+    let title = t!("title-admin-bundle-new");
     Ok(page
         .with_title(title)
         .with_child(form)
@@ -169,7 +168,7 @@ pub(crate) async fn new_post(
                 .with_weight(weight)
                 .with_groups(groups)
                 .with_error(map_auth_error(&err));
-            let title = t("title-admin-bundle-new");
+            let title = t!("title-admin-bundle-new");
             Ok(page
                 .with_title(title)
                 .with_child(form_component)
@@ -267,7 +266,7 @@ async fn render_edit_page(
     let mut page = Page::admin(request);
     push_reach(&reach, page.context_mut());
     let groups = permission_groups(granted, &[], page.context());
-    let title = t("title-admin-bundle-edit");
+    let title = t!("title-admin-bundle-edit");
     Ok(page
         .with_title(title)
         .with_child(form.with_groups(groups))
@@ -281,17 +280,17 @@ async fn render_edit_page(
 fn push_reach(reach: &BundleReach, cx: &mut Context) {
     let roles = reach.roles.len() as u32;
     let message = if reach.roles.is_empty() {
-        t("bundle-reach-none")
+        t!("bundle-reach-none")
     } else if reach.all_accounts() {
-        t("bundle-reach-all").with_number("roles", roles)
+        t!("bundle-reach-all").with_number("roles", roles)
     } else {
-        t("bundle-reach")
+        t!("bundle-reach")
             .with_number("roles", roles)
             .with_number("users", reach.users as u32)
     };
     cx.push_message(MessageLevel::Info, message);
     if reach.anonymous() {
-        cx.push_message(MessageLevel::Warning, t("bundle-reach-anonymous"));
+        cx.push_message(MessageLevel::Warning, t!("bundle-reach-anonymous"));
     }
 }
 
@@ -316,11 +315,11 @@ pub(crate) async fn view_get(
     push_reach(&reach, page.context_mut());
 
     let groups = permission_groups(&granted, &[], page.context());
-    let empty = t("empty-bundle-permissions");
+    let empty = t!("empty-bundle-permissions");
     let permission_blocks = permission_blocks(&groups, false, empty, page.context());
     let back_href = page.route(ADMIN_BUNDLES_PATH.as_str());
 
-    let title = t("title-admin-bundle-view");
+    let title = t!("title-admin-bundle-view");
     let mut page = page
         .with_title(title)
         .with_child(bundle_view_details(&bundle, &reach));
@@ -348,27 +347,27 @@ fn bundle_view_details(bundle: &permission_bundle::Model, reach: &BundleReach) -
         .with_prop(PropsOp::add_classes("user-admin-table"))
         .with_row(
             table::Row::new()
-                .with_cell(t("field-machine-name"))
+                .with_cell(t!("field-machine-name"))
                 .with_cell(bundle.machine_name.as_str()),
         )
         .with_row(
             table::Row::new()
-                .with_cell(t("field-label"))
+                .with_cell(t!("field-label"))
                 .with_cell(bundle.label.as_str()),
         )
         .with_row(
             table::Row::new()
-                .with_cell(t("field-description"))
+                .with_cell(t!("field-description"))
                 .with_cell(bundle.description.as_deref().unwrap_or("-")),
         )
         .with_row(
             table::Row::new()
-                .with_cell(t("field-weight"))
+                .with_cell(t!("field-weight"))
                 .with_cell(bundle.weight.to_string()),
         )
         .with_row(
             table::Row::new()
-                .with_cell(t("field-included-in"))
+                .with_cell(t!("field-included-in"))
                 .with_cell(Html::with(move |cx| {
                     let link = cx.has_permission(&UserPermission::AdminRoles);
                     html! {
@@ -386,7 +385,7 @@ fn bundle_view_details(bundle: &permission_bundle::Model, reach: &BundleReach) -
         );
 
     Block::new()
-        .with_title(t("title-bundle-details"))
+        .with_title(t!("title-bundle-details"))
         .with_child(table)
 }
 
@@ -401,7 +400,7 @@ pub(crate) async fn history_get(
     let Ok(bundle) = bundle_admin::find_bundle(id).await else {
         return Err(ErrorPage::NotFound(request));
     };
-    let title = t("title-admin-bundle-history").with_arg("name", bundle.label);
+    let title = t!("title-admin-bundle-history").with_arg("name", bundle.label);
     history_page(
         request,
         title,
@@ -423,7 +422,7 @@ fn history_column_label(column: &str) -> Lc {
         "permissions" => "field-permissions",
         _ => return Lc::n(column.to_owned()),
     };
-    t(key)
+    t!(key)
 }
 
 // **< delete_post >********************************************************************************

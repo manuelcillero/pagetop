@@ -3,9 +3,8 @@ use axum::middleware::Next;
 
 use crate::core::component::Contextual;
 use crate::html::Markup;
-use crate::locale::Lc;
 use crate::web::{HttpRequest, IntoResponse, Response, expected_user, http};
-use crate::{trace, util};
+use crate::{t, trace, util};
 
 use super::Page;
 
@@ -95,16 +94,16 @@ impl ErrorPage {
             | Self::ServiceUnavailable(request)
             | Self::GatewayTimeout(request) => {
                 let help = if request.extension::<expected_user::SessionEnded>().is_some() {
-                    Lc::l("error409_session_ended")
+                    t!("error409_session_ended")
                 } else {
-                    Lc::l(util::join!("error", status.as_str(), "_help"))
+                    t!(util::join!("error", status.as_str(), "_help"))
                 };
                 let mut page = Page::default().with_request(Some(request));
                 page.theme().error_fatal(
                     &mut page,
                     status,
-                    Lc::l(util::join!("error", status.as_str(), "_title")),
-                    Lc::l(util::join!("error", status.as_str(), "_alert")),
+                    t!(util::join!("error", status.as_str(), "_title")),
+                    t!(util::join!("error", status.as_str(), "_alert")),
                     help,
                 );
                 page

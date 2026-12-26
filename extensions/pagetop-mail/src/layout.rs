@@ -2,7 +2,7 @@
 
 use pagetop::prelude::*;
 
-use crate::{Email, t};
+use crate::Email;
 
 use std::ops::ControlFlow;
 
@@ -138,7 +138,7 @@ fn default_layout(cx: &Context, email: &Email, content: &Markup) -> Markup {
                                 }
                             }
                             p style=(FOOTER_STYLE) {
-                                (t("mail_footer")
+                                (t!("mail_footer")
                                     .with_arg("app", &global::SETTINGS.app.name)
                                     .markup(cx))
                             }

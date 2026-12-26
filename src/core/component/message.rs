@@ -27,11 +27,14 @@ pub enum MessageLevel {
 ///
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
+/// # include_locales!(LOCALES_SAMPLE);
+/// # fn main() {
 /// // Mensaje informativo con clave de traducción.
-/// let info = StatusMessage::new(MessageLevel::Info, Lc::l("saved-successfully"));
+/// let info = StatusMessage::new(MessageLevel::Info, t!("saved-successfully"));
 ///
 /// // Aviso con texto literal sin traducción.
 /// let warn = StatusMessage::new(MessageLevel::Warning, Lc::n("Incomplete form."));
+/// # }
 /// ```
 #[derive(Debug, Getters)]
 pub struct StatusMessage {

@@ -5,7 +5,7 @@ use pagetop::prelude::*;
 use crate::component::signing_field::secret;
 use crate::component::{error_banner, profile_form_actions};
 use crate::signing::MAX_LENGTH;
-use crate::{PROFILE_SIGNING_PATH, config, t};
+use crate::{PROFILE_SIGNING_PATH, config};
 
 /// Pide la contraseña actual además de la clave nueva y su confirmación: sin ella, quien encontrara
 /// la sesión abierta podría crearle una clave al titular y firmar en su nombre.
@@ -30,22 +30,22 @@ impl Component for SigningCodeForm {
             .with_child(
                 form::input::Field::password()
                     .with_name("current_password")
-                    .with_label(t("field-current-password"))
+                    .with_label(t!("field-current-password"))
                     .with_autocomplete(form::Autocomplete::current_password())
                     .with_required(true),
             )
             .with_child(
-                secret("new_code", t("field-signing-new-code"))
+                secret("new_code", t!("field-signing-new-code"))
                     .with_minlength(u16::try_from(min).ok())
                     .with_help(
-                        t("help-signing-code")
+                        t!("help-signing-code")
                             .with_arg("min", min.to_string())
                             .with_arg("max", MAX_LENGTH.to_string()),
                     ),
             )
-            .with_child(secret("confirm_code", t("field-signing-confirm-code")))
+            .with_child(secret("confirm_code", t!("field-signing-confirm-code")))
             .with_child(profile_form_actions(
-                Button::submit(t("btn-save-signing-code"))
+                Button::submit(t!("btn-save-signing-code"))
                     .with_style(button::Style::Solid(Intent::Primary)),
                 cx,
             ));

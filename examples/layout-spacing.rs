@@ -23,11 +23,11 @@ async fn layout_spacing(request: HttpRequest) -> Result<Markup, ErrorPage> {
         .with_child(
             Intro::custom()
                 .with_title(Lc::n("PageTop"))
-                .with_slogan(t("spacing_slogan"))
+                .with_slogan(t!("spacing_slogan"))
                 .with_child(Html::with(|cx| {
                     html! {
                         p class="intro-text-lead" {
-                            (t("spacing_note").markup(cx))
+                            (t!("spacing_note").markup(cx))
                         }
                     }
                 }))
@@ -41,7 +41,7 @@ async fn layout_spacing(request: HttpRequest) -> Result<Markup, ErrorPage> {
 }
 
 fn padding_block() -> Block {
-    let mut block = Block::new().with_title(t("spacing_block_title_padding"));
+    let mut block = Block::new().with_title(t!("spacing_block_title_padding"));
 
     let padding_variants: [(&str, UnitValue, &str); 3] = [
         (
@@ -62,7 +62,7 @@ fn padding_block() -> Block {
     ];
     for (title_key, size, code) in padding_variants {
         block = block
-            .with_child(caption(t(title_key), Lc::n(code)))
+            .with_child(caption(t!(title_key), Lc::n(code)))
             .with_child(
                 demo_row(Flex::new().with_gap(align::Gap::Both(UnitValue::RelRem(0.5))))
                     .with_child(demo_box(box_sample()).with_prop(Padding::new().with_all(size))),
@@ -71,7 +71,7 @@ fn padding_block() -> Block {
 
     block
         .with_child(caption(
-            t("spacing_title_sides"),
+            t!("spacing_title_sides"),
             Lc::n(concat!(
                 "Padding::new()",
                 ".with_top(UnitValue::RelRem(0.25))",
@@ -95,9 +95,9 @@ fn padding_block() -> Block {
 
 fn layout_block() -> Block {
     Block::new()
-        .with_title(t("spacing_block_title_layout"))
+        .with_title(t!("spacing_block_title_layout"))
         .with_child(caption(
-            t("spacing_title_margin_gap"),
+            t!("spacing_title_margin_gap"),
             Lc::n("Margin::new().with_x(UnitValue::RelRem(1.0))"),
         ))
         .with_child(
@@ -109,7 +109,7 @@ fn layout_block() -> Block {
                 .with_child(demo_box(box_sample())),
         )
         .with_child(caption(
-            t("spacing_title_margin_center"),
+            t!("spacing_title_margin_center"),
             Lc::n("Margin::new().with_x(UnitValue::Auto)"),
         ))
         .with_child(
@@ -125,9 +125,9 @@ fn layout_block() -> Block {
 
 fn responsive_block() -> Block {
     Block::new()
-        .with_title(t("spacing_block_title_responsive"))
+        .with_title(t!("spacing_block_title_responsive"))
         .with_child(caption(
-            t("spacing_title_responsive"),
+            t!("spacing_title_responsive"),
             Lc::n(concat!(
                 "Padding::new()",
                 ".with_all(UnitValue::RelRem(0.5))",
@@ -149,9 +149,9 @@ fn responsive_block() -> Block {
 
 fn combined_block() -> Block {
     Block::new()
-        .with_title(t("spacing_block_title_combined"))
+        .with_title(t!("spacing_block_title_combined"))
         .with_child(caption(
-            t("spacing_title_combined"),
+            t!("spacing_title_combined"),
             Lc::n(concat!(
                 "Container::new()",
                 ".with_prop(Margin::new().with_y(UnitValue::RelRem(1.0)))",
@@ -165,7 +165,7 @@ fn combined_block() -> Block {
                     .with_prop(Margin::new().with_y(UnitValue::RelRem(1.0)))
                     .with_prop(Padding::new().with_all(UnitValue::RelRem(1.5)))
                     .with_child(
-                        Button::plain(t("spacing_box_card_button"))
+                        Button::plain(t!("spacing_box_card_button"))
                             .with_style(button::Style::Solid(Intent::Warning)),
                     ),
             ),
@@ -217,7 +217,7 @@ fn demo_box(label: Lc) -> Container {
 
 // Etiqueta genérica reutilizada en la mayoría de cajas de muestra.
 fn box_sample() -> Lc {
-    t("spacing_box_sample")
+    t!("spacing_box_sample")
 }
 
 // Fila de demostración con fondo gris para visualizar los límites de cada caja.

@@ -303,17 +303,17 @@ impl Component for Autocomplete {
                 data-free-text[*self.free_text()]
                 data-external-search[external]
                 data-search-timeout=[external.then(|| self.search_timeout().num_milliseconds())]
-                data-no-match=[Lc::l("autocomplete_no_match").lookup(cx)]
-                data-more=[Lc::l("autocomplete_more").lookup(cx)]
+                data-no-match=[t!("autocomplete_no_match").lookup(cx)]
+                data-more=[t!("autocomplete_more").lookup(cx)]
                 // Sólo con el alta sin texto libre: lo escrito se queda sin valer hasta guardarla.
                 data-invalid=[
                     (!create.is_empty() && !*self.free_text())
-                        .then(|| Lc::l("autocomplete_invalid").lookup(cx))
+                        .then(|| t!("autocomplete_invalid").lookup(cx))
                         .flatten()
                 ]
                 data-unavailable=[
                     external
-                        .then(|| Lc::l("autocomplete_unavailable").lookup(cx))
+                        .then(|| t!("autocomplete_unavailable").lookup(cx))
                         .flatten()
                 ]
             {

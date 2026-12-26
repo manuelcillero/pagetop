@@ -116,7 +116,7 @@ impl Component for ListView {
                 .get()
                 .map_or(0, |table| table.rows().len() as u64),
         };
-        let summary = Lc::l("list_view_summary")
+        let summary = t!("list_view_summary")
             .with_number("count", u32::try_from(count).unwrap_or(u32::MAX))
             .lookup(cx);
         let mut actions = Flex::buttons().with_prop(PropsOp::add_classes("list-view-actions"));

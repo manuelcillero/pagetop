@@ -167,7 +167,7 @@ impl Component for Item {
                     }
                     let title = dd.title().markup(cx);
                     let title = if title.is_empty() {
-                        Lc::l("dropdown_default_title").markup(cx)
+                        Self::dropdown_default_title().markup(cx)
                     } else {
                         title
                     };
@@ -249,8 +249,8 @@ impl Item {
     /// Crea un elemento de navegación que contiene un menú desplegable
     /// [`Dropdown`](super::super::Dropdown).
     ///
-    /// Sólo se tienen en cuenta **el título** (si no existe, se usa el de la clave
-    /// `dropdown_default_title`) y **la lista de elementos** del
+    /// Sólo se tienen en cuenta **el título** (si no existe, se usa
+    /// [`dropdown_default_title()`](Self::dropdown_default_title)) y **la lista de elementos** del
     /// [`Dropdown`](super::super::Dropdown); el resto de propiedades no afectarán a su
     /// representación en [`Nav`](super::Nav).
     pub fn dropdown(menu: Dropdown) -> Self {
@@ -315,5 +315,15 @@ impl Item {
     pub fn with_active(mut self, active: impl Into<Option<bool>>) -> Self {
         self.active_override = active.into();
         self
+    }
+
+    // **< Item GETTERS >***************************************************************************
+
+    /// Devuelve el título de un menú desplegable que no tiene uno propio.
+    ///
+    /// Usa la clave `dropdown_default_title`. Sirve a los temas que pintan su propia navegación,
+    /// para que lo muestren igual.
+    pub fn dropdown_default_title() -> Lc {
+        t!("dropdown_default_title")
     }
 }

@@ -213,6 +213,8 @@ pub mod trace;
 pub mod html;
 // Localización.
 pub mod locale;
+// Traducciones de PageTop, en la raíz para que `t!` las encuentre también en el núcleo.
+include_locales!(LOCALES_PAGETOP);
 // Soporte a fechas y horas.
 pub mod datetime;
 // Tipos y funciones esenciales para crear acciones, componentes, extensiones y temas.

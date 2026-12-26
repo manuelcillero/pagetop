@@ -1,6 +1,9 @@
 use pagetop::prelude::*;
 use pagetop_htmx::prelude::*;
 
+// Translations of this test crate, so that `t!()` has a set of its own.
+include_locales!(LOCALES_TEST from "tests/locale");
+
 // Forces an effective language different from the default negotiated one (en-US, with no `?lang` in
 // the request), so that `Context::route()` decides to propagate `?lang=...` in local routes.
 fn cx_with_lang(lang: &str) -> Context {
@@ -139,8 +142,7 @@ async fn confirm_escapes_the_question() {
 #[pagetop::test]
 async fn confirm_translates_the_question_into_the_language_of_the_request() {
     for (language, question) in [("en-US", "Delete"), ("es-ES", "Eliminar")] {
-        let mut button =
-            hx_confirm::confirm_delete(Button::plain(Lc::n("x")), Lc::l("button_delete"));
+        let mut button = hx_confirm::confirm_delete(Button::plain(Lc::n("x")), t!("delete"));
         let html = button
             .render(&mut cx_with_lang(language))
             .await
@@ -156,7 +158,7 @@ async fn confirm_translates_the_question_into_the_language_of_the_request() {
 // request as with any other question.
 #[pagetop::test]
 async fn a_question_without_translation_leaves_out_hx_confirm() {
-    let mut button = hx_confirm::confirm_delete(Button::plain(Lc::n("x")), Lc::l("no_such_key"));
+    let mut button = hx_confirm::confirm_delete(Button::plain(Lc::n("x")), t!("no_such_key"));
     let html = button.render(&mut Context::default()).await.into_string();
     assert!(!html.contains(" hx-confirm="), "{html}");
     assert!(html.contains(r#"data-hx-confirm="delete""#), "{html}");

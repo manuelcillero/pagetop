@@ -25,10 +25,10 @@ async fn showcase_navbar(request: HttpRequest) -> Result<Markup, ErrorPage> {
 
     let mut intro = Intro::custom()
         .with_title(Lc::n("PageTop"))
-        .with_slogan(t("menus_slogan"))
+        .with_slogan(t!("menus_slogan"))
         .with_child(Html::with(|cx| {
             html! {
-                p class="intro-text-lead" { (t("menus_note").markup(cx)) }
+                p class="intro-text-lead" { (t!("menus_note").markup(cx)) }
             }
         }))
         .with_child(menus_block())
@@ -58,61 +58,62 @@ fn menus_block() -> Block {
         .with_expand(Breakpoint::Lg)
         .with_item(navbar::Item::nav(
             Nav::new()
-                .with_item(nav::Item::link(t("menus_item_home"), "/").with_active(true))
+                .with_item(nav::Item::link(t!("menus_item_home"), "/").with_active(true))
                 .with_item(nav::Item::link_blank(
-                    t("menus_item_blank"),
+                    t!("menus_item_blank"),
                     "https://docs.rs/pagetop",
                 ))
                 .with_item(nav::Item::dropdown(
                     Dropdown::new()
-                        .with_title(t("menus_test_title"))
-                        .with_item(dropdown::Item::header(t("menus_dev_header")))
+                        .with_title(t!("menus_test_title"))
+                        .with_item(dropdown::Item::header(t!("menus_dev_header")))
                         .with_item(dropdown::Item::link(
-                            t("menus_dev_getting_started"),
+                            t!("menus_dev_getting_started"),
                             "/dev/getting-started",
                         ))
-                        .with_item(dropdown::Item::link(t("menus_dev_guides"), "/dev/guides"))
+                        .with_item(dropdown::Item::link(t!("menus_dev_guides"), "/dev/guides"))
                         .with_item(dropdown::Item::link_blank(
-                            t("menus_dev_forum"),
+                            t!("menus_dev_forum"),
                             "https://forum.example.dev",
                         ))
                         .with_item(dropdown::Item::divider())
-                        .with_item(dropdown::Item::header(t("menus_sdk_header")))
-                        .with_item(dropdown::Item::link(t("menus_sdk_rust"), "/dev/sdks/rust"))
-                        .with_item(dropdown::Item::link(t("menus_sdk_js"), "/dev/sdks/js"))
+                        .with_item(dropdown::Item::header(t!("menus_sdk_header")))
+                        .with_item(dropdown::Item::link(t!("menus_sdk_rust"), "/dev/sdks/rust"))
+                        .with_item(dropdown::Item::link(t!("menus_sdk_js"), "/dev/sdks/js"))
                         .with_item(dropdown::Item::link(
-                            t("menus_sdk_python"),
+                            t!("menus_sdk_python"),
                             "/dev/sdks/python",
                         ))
                         .with_item(dropdown::Item::divider())
-                        .with_item(dropdown::Item::header(t("menus_plugin_header")))
+                        .with_item(dropdown::Item::header(t!("menus_plugin_header")))
                         .with_item(dropdown::Item::link(
-                            t("menus_plugin_auth"),
+                            t!("menus_plugin_auth"),
                             "/dev/sdks/rust/plugins/auth",
                         ))
                         .with_item(dropdown::Item::link(
-                            t("menus_plugin_cache"),
+                            t!("menus_plugin_cache"),
                             "/dev/sdks/rust/plugins/cache",
                         ))
                         .with_item(dropdown::Item::divider())
-                        .with_item(dropdown::Item::label(t("menus_item_label")))
+                        .with_item(dropdown::Item::label(t!("menus_item_label")))
                         .with_item(
-                            dropdown::Item::link(t("menus_item_disabled"), "#").with_disabled(true),
+                            dropdown::Item::link(t!("menus_item_disabled"), "#")
+                                .with_disabled(true),
                         ),
                 ))
-                .with_item(nav::Item::link(t("menus_item_disabled"), "#").with_disabled(true)),
+                .with_item(nav::Item::link(t!("menus_item_disabled"), "#").with_disabled(true)),
         ))
         .with_item(navbar::Item::nav(
             Nav::new()
                 // Empuja este menú (y lo que le siga) al extremo final de la barra.
                 .with_prop(FlexItem::push_end())
-                .with_item(nav::Item::link(t("menus_item_sign_up"), "/auth/sign-up"))
-                .with_item(nav::Item::link(t("menus_item_login"), "/auth/login")),
+                .with_item(nav::Item::link(t!("menus_item_sign_up"), "/auth/sign-up"))
+                .with_item(nav::Item::link(t!("menus_item_login"), "/auth/login")),
         ));
 
     add_demo(
-        Block::new().with_title(t("menus_block_title_menus")),
-        t("menus_title_full"),
+        Block::new().with_title(t!("menus_block_title_menus")),
+        t!("menus_title_full"),
         concat!(
             "Navbar::brand_left(brand)",
             ".with_item(navbar::Item::nav(Nav::new()...with_item(nav::Item::dropdown(...))))",
@@ -152,11 +153,11 @@ fn brand_block() -> Block {
         ),
     ];
 
-    let mut block = Block::new().with_title(t("menus_block_title_brand"));
+    let mut block = Block::new().with_title(t!("menus_block_title_brand"));
     for (title_key, brand, code) in brand_variants {
         block = add_demo(
             block,
-            t(title_key),
+            t!(title_key),
             code,
             Navbar::simple()
                 .with_prop(light_bg())
@@ -181,12 +182,12 @@ fn content_block() -> Block {
                 .with_child(
                     form::input::Field::search()
                         .with_name("q")
-                        .with_placeholder(t("menus_search_label"))
+                        .with_placeholder(t!("menus_search_label"))
                         // Sin el margen inferior con que algunos temas separan los campos.
                         .with_prop(Margin::new().with_bottom(UnitValue::Zero)),
                 )
                 .with_child(
-                    Button::submit(t("menus_search_button"))
+                    Button::submit(t!("menus_search_button"))
                         .with_style(button::Style::Outline(Intent::Success)),
                 ),
         );
@@ -196,11 +197,11 @@ fn content_block() -> Block {
             .with_align(align::Items::Center)
             .with_gap(gap)
             .with_child(
-                Button::plain(t("menus_button_main"))
+                Button::plain(t!("menus_button_main"))
                     .with_style(button::Style::Outline(Intent::Success)),
             )
             .with_child(
-                Button::plain(t("menus_button_small"))
+                Button::plain(t!("menus_button_small"))
                     .with_size(button::Size::Small)
                     .with_style(button::Style::Outline(Intent::Neutral)),
             ),
@@ -219,14 +220,14 @@ fn content_block() -> Block {
         ),
         (
             "menus_title_text",
-            Navbar::simple().with_item(navbar::Item::text(t("menus_text_inline"))),
-            "Navbar::simple().with_item(navbar::Item::text(t(...)))",
+            Navbar::simple().with_item(navbar::Item::text(t!("menus_text_inline"))),
+            "Navbar::simple().with_item(navbar::Item::text(t!(...)))",
         ),
         (
             "menus_title_brand_and_text",
             Navbar::simple()
                 .with_item(navbar::Item::brand(demo_brand()))
-                .with_item(navbar::Item::text(t("menus_text_inline"))),
+                .with_item(navbar::Item::text(t!("menus_text_inline"))),
             concat!(
                 "Navbar::simple().with_item(navbar::Item::brand(brand))",
                 ".with_item(navbar::Item::text(...))",
@@ -239,7 +240,7 @@ fn content_block() -> Block {
                 .with_item(navbar::Item::nav(
                     demo_nav().with_prop(Margin::new().with_end(UnitValue::Auto)),
                 ))
-                .with_item(navbar::Item::text(t("menus_text_inline"))),
+                .with_item(navbar::Item::text(t!("menus_text_inline"))),
             concat!(
                 "Navbar::brand_left(brand).with_item(navbar::Item::nav(",
                 "Nav::new().with_prop(Margin::new().with_end(UnitValue::Auto))...))",
@@ -259,8 +260,8 @@ fn content_block() -> Block {
                         input
                             class="form-control"
                             type="text"
-                            placeholder=[t("menus_group_placeholder").lookup(cx)]
-                            aria-label=[t("menus_group_placeholder").lookup(cx)];
+                            placeholder=[t!("menus_group_placeholder").lookup(cx)]
+                            aria-label=[t!("menus_group_placeholder").lookup(cx)];
                     }
                 }
             }
@@ -275,9 +276,9 @@ fn content_block() -> Block {
         );
     }
 
-    let mut block = Block::new().with_title(t("menus_block_title_content"));
+    let mut block = Block::new().with_title(t!("menus_block_title_content"));
     for (title_key, navbar, code) in content_variants {
-        block = add_demo(block, t(title_key), code, navbar.with_prop(light_bg()));
+        block = add_demo(block, t!(title_key), code, navbar.with_prop(light_bg()));
     }
     block
 }
@@ -328,7 +329,7 @@ fn colors_block() -> Block {
         ),
     ];
 
-    let mut block = Block::new().with_title(t("menus_block_title_colors"));
+    let mut block = Block::new().with_title(t!("menus_block_title_colors"));
     for (title_key, props, code) in color_variants {
         let mut navbar = Navbar::brand_left(demo_brand())
             .with_expand(Breakpoint::Lg)
@@ -336,7 +337,7 @@ fn colors_block() -> Block {
         for op in props {
             navbar = navbar.with_prop(op);
         }
-        block = add_demo(block, t(title_key), code, navbar);
+        block = add_demo(block, t!(title_key), code, navbar);
     }
     block
 }
@@ -351,16 +352,16 @@ fn container_block() -> Block {
             .with_item(navbar::Item::nav(demo_nav()))
     };
 
-    let block = Block::new().with_title(t("menus_block_title_container"));
+    let block = Block::new().with_title(t!("menus_block_title_container"));
     let block = add_demo(
         block,
-        t("menus_title_container_full"),
+        t!("menus_title_container_full"),
         "Navbar::brand_left(brand)...",
         navbar(),
     );
     add_demo(
         block,
-        t("menus_title_container_max"),
+        t!("menus_title_container_max"),
         concat!(
             "Container::new()",
             ".with_width(container::Width::FluidMax(UnitValue::RelRem(40.0)))",
@@ -397,16 +398,16 @@ fn position_block() -> Block {
     ];
 
     let mut block = Block::new()
-        .with_title(t("menus_block_title_position"))
+        .with_title(t!("menus_block_title_position"))
         .with_child(Html::with(|cx| {
             html! {
-                p { (t("menus_position_note").markup(cx)) }
+                p { (t!("menus_position_note").markup(cx)) }
             }
         }));
     for (title_key, position, code) in fixed_variants {
         block = add_demo(
             block,
-            t(title_key),
+            t!(title_key),
             code,
             Container::new()
                 .with_prop(PropsOp::add_classes("menus-demo-frame"))
@@ -419,7 +420,7 @@ fn position_block() -> Block {
     // que se desplaza (aquí un marco con scroll).
     block = add_demo(
         block,
-        t("menus_title_position_sticky_top"),
+        t!("menus_title_position_sticky_top"),
         "Navbar::simple().with_position(navbar::Position::StickyTop)",
         Container::new()
             .with_prop(PropsOp::add_classes("menus-demo-scroll"))
@@ -431,7 +432,7 @@ fn position_block() -> Block {
     );
     add_demo(
         block,
-        t("menus_title_position_sticky_bottom"),
+        t!("menus_title_position_sticky_bottom"),
         "Navbar::simple().with_position(navbar::Position::StickyBottom)",
         Container::new()
             .with_prop(PropsOp::add_classes("menus-demo-scroll"))
@@ -469,11 +470,11 @@ fn layout_block() -> Block {
         ),
     ];
 
-    let mut block = Block::new().with_title(t("menus_block_title_layout"));
+    let mut block = Block::new().with_title(t!("menus_block_title_layout"));
     for (title_key, navbar, code) in layout_variants {
         block = add_demo(
             block,
-            t(title_key),
+            t!(title_key),
             code,
             navbar
                 .with_prop(light_bg())
@@ -515,7 +516,7 @@ fn expand_block() -> Block {
         ),
     ];
 
-    let mut block = Block::new().with_title(t("menus_block_title_expand"));
+    let mut block = Block::new().with_title(t!("menus_block_title_expand"));
     for (title, breakpoint, code) in expand_variants {
         block = add_demo(
             block,
@@ -531,7 +532,7 @@ fn expand_block() -> Block {
 }
 
 fn expand_title(name: &'static str, width: &'static str) -> Lc {
-    t("menus_title_expand")
+    t!("menus_title_expand")
         .with_arg("name", name)
         .with_arg("width", width)
 }
@@ -541,7 +542,7 @@ fn expand_title(name: &'static str, width: &'static str) -> Lc {
 fn offcanvas_block() -> Block {
     let panel = |placement, backdrop| {
         bs::navbar::Panel::new()
-            .with_title(t("menus_offcanvas_title"))
+            .with_title(t!("menus_offcanvas_title"))
             .with_placement(placement)
             .with_backdrop(backdrop)
     };
@@ -605,7 +606,7 @@ fn offcanvas_block() -> Block {
         ),
     ];
 
-    let mut block = Block::new().with_title(t("menus_block_title_offcanvas"));
+    let mut block = Block::new().with_title(t!("menus_block_title_offcanvas"));
     for (title_key, navbar, code) in offcanvas_variants {
         let navbar = navbar
             .with_expand(Breakpoint::Lg)
@@ -616,7 +617,7 @@ fn offcanvas_block() -> Block {
         } else {
             navbar.with_prop(light_bg())
         };
-        block = add_demo(block, t(title_key), code, navbar);
+        block = add_demo(block, t!(title_key), code, navbar);
     }
     block
 }
@@ -639,20 +640,20 @@ fn demo_logo() -> Image {
 // Menú común a la mayoría de las demostraciones: activo, enlace, desplegable y deshabilitado.
 fn demo_nav() -> Nav {
     Nav::new()
-        .with_item(nav::Item::link(t("menus_item_home"), "/").with_active(true))
-        .with_item(nav::Item::link(t("menus_item_link"), "/link"))
+        .with_item(nav::Item::link(t!("menus_item_home"), "/").with_active(true))
+        .with_item(nav::Item::link(t!("menus_item_link"), "/link"))
         .with_item(nav::Item::dropdown(
             Dropdown::new()
-                .with_title(t("menus_test_title"))
-                .with_item(dropdown::Item::link(t("menus_item_action"), "/action"))
-                .with_item(dropdown::Item::link(t("menus_item_another"), "/another"))
+                .with_title(t!("menus_test_title"))
+                .with_item(dropdown::Item::link(t!("menus_item_action"), "/action"))
+                .with_item(dropdown::Item::link(t!("menus_item_another"), "/another"))
                 .with_item(dropdown::Item::divider())
                 .with_item(dropdown::Item::link(
-                    t("menus_item_something"),
+                    t!("menus_item_something"),
                     "/something",
                 )),
         ))
-        .with_item(nav::Item::link(t("menus_item_disabled"), "#").with_disabled(true))
+        .with_item(nav::Item::link(t!("menus_item_disabled"), "#").with_disabled(true))
 }
 
 fn is_bootsier() -> bool {
@@ -681,7 +682,7 @@ fn add_demo(block: Block, title: Lc, code: &'static str, demo: impl Into<ChildOp
 fn filler() -> Html {
     Html::with(|cx| {
         html! {
-            p { (t("menus_filler").markup(cx)) }
+            p { (t!("menus_filler").markup(cx)) }
         }
     })
 }

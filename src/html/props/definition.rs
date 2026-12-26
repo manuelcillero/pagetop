@@ -116,16 +116,19 @@ use std::sync::Arc;
 ///
 /// ```rust
 /// # use pagetop::prelude::*;
+/// # include_locales!(LOCALES_SAMPLE from "tests/locale");
+/// # fn main() {
 /// let mut cx = Context::default().with_langid(&Locale::resolve("es-ES"));
 /// let props = Props::default()
 ///     .with_prop(PropsOp::set("hx-post", "/items/7/delete"))
-///     .with_prop(PropsOp::set("aria-label", Lc::l("button_delete")));
+///     .with_prop(PropsOp::set("aria-label", t!("delete")));
 ///
 /// let markup = html! { button (props.unpack(&mut cx)) { "X" } };
 /// assert_eq!(
 ///     markup.into_string(),
 ///     r#"<button hx-post="/items/7/delete" aria-label="Eliminar">X</button>"#
 /// );
+/// # }
 /// ```
 ///
 /// Un atributo localizado sustituye al de texto fijo del mismo nombre y al revés, como dos

@@ -40,7 +40,7 @@ async fn dashboard(request: HttpRequest) -> Response {
     let Some(content) = sections_with_pages(page.context()) else {
         return deny_access(request);
     };
-    page.with_title(Lc::l("admin_dashboard"))
+    page.with_title(t!("admin_dashboard"))
         .with_child(content)
         .render()
         .await

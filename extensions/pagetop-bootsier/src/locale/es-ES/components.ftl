@@ -1,9 +1,3 @@
-# Dropdown
-dropdown_toggle = Mostrar/ocultar menú
-
-# Navbar
-toggle = Mostrar/ocultar navegación
-
 # Offcanvas
 offcanvas_close = Cerrar
 

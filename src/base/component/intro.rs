@@ -40,41 +40,50 @@ enum Kind {
 ///
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
+/// # include_locales!(LOCALES_SAMPLE);
+/// # fn main() {
 /// let intro = Intro::default()
-///     .with_title(Lc::l("intro_custom_title"))
-///     .with_slogan(Lc::l("intro_custom_slogan"))
+///     .with_title(t!("intro_custom_title"))
+///     .with_slogan(t!("intro_custom_slogan"))
 ///     .with_button(Some((
-///         Lc::l("intro_learn_more"),
+///         t!("intro_learn_more"),
 ///         "/learn-more".into()
 ///     )));
+/// # }
 /// ```
 ///
 /// **Modo *Custom* con título y botón propios**
 ///
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
+/// # include_locales!(LOCALES_SAMPLE);
+/// # fn main() {
 /// let intro = Intro::custom()
-///     .with_title(Lc::l("intro_custom_title"))
-///     .with_button(Some((Lc::l("intro_learn_more"), "/learn-more".into())));
+///     .with_title(t!("intro_custom_title"))
+///     .with_button(Some((t!("intro_learn_more"), "/learn-more".into())));
+/// # }
 /// ```
 ///
 /// **Añadir contenidos hijo**
 ///
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
+/// # include_locales!(LOCALES_SAMPLE);
+/// # fn main() {
 /// let intro = Intro::default()
 ///     .with_child(
 ///         Block::new()
-///             .with_title(Lc::l("intro_custom_block_title"))
+///             .with_title(t!("intro_custom_block_title"))
 ///             .with_child(Html::with(move |cx| {
 ///                 html! {
 ///                     p class="intro-text-lead" {
-///                         (Lc::l("intro_custom_paragraph_1").markup(cx))
+///                         (t!("intro_custom_paragraph_1").markup(cx))
 ///                     }
-///                     p { (Lc::l("intro_custom_paragraph_2").markup(cx)) }
+///                     p { (t!("intro_custom_paragraph_2").markup(cx)) }
 ///                 }
 ///             })),
 ///     );
+/// # }
 /// ```
 #[derive(Clone, Debug, Getters)]
 pub struct Intro {
@@ -97,9 +106,9 @@ impl Default for Intro {
         const BUTTON_LINK: &str = "https://pagetop.cillero.es";
 
         Intro {
-            title: Lc::l("intro_default_title"),
-            slogan: Lc::l("intro_default_slogan").with_arg("app", &global::SETTINGS.app.name),
-            button: Some((Lc::l("intro_default_button"), BUTTON_LINK.into())),
+            title: t!("intro_default_title"),
+            slogan: t!("intro_default_slogan").with_arg("app", &global::SETTINGS.app.name),
+            button: Some((t!("intro_default_button"), BUTTON_LINK.into())),
             button_blank: true,
             kind: Kind::PageTop,
             children: Children::default(),
@@ -182,11 +191,11 @@ impl Component for Intro {
                             div class="intro-text-body" {
                                 @if self.kind == Kind::PageTop {
                                     p class="intro-text-lead" {
-                                        (Lc::l("intro_text1").markup(cx))
+                                        (t!("intro_text1").markup(cx))
                                     }
                                     (Self::version_pills(cx))
                                     p class="intro-text-lead" {
-                                        (Lc::l("intro_text2").markup(cx))
+                                        (t!("intro_text2").markup(cx))
                                     }
                                 }
                                 (self.children().render(cx).await)
@@ -199,8 +208,8 @@ impl Component for Intro {
                         div class="intro-footer-links" {
                             a href="https://crates.io/crates/pagetop" target="_blank" rel="noopener noreferrer" { ("Crates.io") }
                             a href="https://docs.rs/pagetop" target="_blank" rel="noopener noreferrer" { ("Docs.rs") }
-                            a href="https://git.cillero.es/manuelcillero/pagetop" target="_blank" rel="noopener noreferrer" { (Lc::l("intro_code").markup(cx)) }
-                            em { (Lc::l("intro_have_fun").markup(cx)) }
+                            a href="https://git.cillero.es/manuelcillero/pagetop" target="_blank" rel="noopener noreferrer" { (t!("intro_code").markup(cx)) }
+                            em { (t!("intro_have_fun").markup(cx)) }
                         }
                     }
                 }
@@ -337,7 +346,7 @@ impl Intro {
     /// ```
     pub fn version_pills(cx: &Context) -> Markup {
         let released = NaiveDate::parse_from_str(env!("PAGETOP_RELEASE_DATE"), "%Y-%m-%d").ok();
-        let label = |key: &'static str| Lc::l(key).lookup(cx).unwrap_or_default();
+        let label = |key: &'static str| t!(key).lookup(cx).unwrap_or_default();
         html! {
             ul class="intro-pills" {
                 (pill("PageTop", PAGETOP_VERSION))

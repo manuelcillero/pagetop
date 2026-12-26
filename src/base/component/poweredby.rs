@@ -35,7 +35,7 @@ impl Component for PoweredBy {
                     span class="poweredby__copyright" { (c) "." } " "
                 }
                 span class="poweredby__pagetop" {
-                    (Lc::l("poweredby_pagetop")
+                    (t!("poweredby_pagetop")
                         .with_markup("pagetop_link", pagetop_link)
                         .markup(cx))
                 }

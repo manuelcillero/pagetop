@@ -1,9 +1,3 @@
-# Dropdown
-dropdown_toggle = Toggle Dropdown
-
-# Navbar
-toggle = Toggle navigation
-
 # Offcanvas
 offcanvas_close = Close
 

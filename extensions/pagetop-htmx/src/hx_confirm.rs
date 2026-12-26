@@ -63,7 +63,7 @@
 
 use pagetop::prelude::*;
 
-use crate::{hx, t};
+use crate::hx;
 
 // Los diálogos se llaman `hx-confirm-<nombre>` y su pregunta `hx-confirm-<nombre>-question`. El
 // script (`hx-confirm.js`) los busca igual.
@@ -127,7 +127,7 @@ pub fn dialog(name: impl AsRef<str>, title: Lc, accept: Button) -> Dialog {
 /// [`dialog()`] con el título traducido «Confirmar la eliminación» y [`Button::delete()`] para
 /// aceptar. Se añade una sola vez a la página, **fuera del listado** que actualiza HTMX.
 pub fn dialog_delete() -> Dialog {
-    dialog(DELETE_DIALOG, t("confirm_delete_title"), Button::delete())
+    dialog(DELETE_DIALOG, t!("confirm_delete_title"), Button::delete())
 }
 
 /// Prepara un botón para que pida la confirmación en un diálogo.

@@ -3,7 +3,6 @@
 use pagetop::prelude::*;
 
 use crate::config;
-use crate::t;
 use crate::user_path;
 use crate::{ADMIN_USERS_PATH, PROFILE_EDIT_PATH};
 
@@ -68,7 +67,7 @@ impl Component for UserForm {
         let policy = self.policy();
         let managed = |field: UserField| policy.is_some_and(|p| p.manages(field));
         let managed_help = match policy {
-            Some(p) => t("help-managed-by").with_arg(
+            Some(p) => t!("help-managed-by").with_arg(
                 "provider",
                 p.provider_label().lookup(cx).unwrap_or_default(),
             ),
@@ -95,7 +94,7 @@ impl Component for UserForm {
                 form::input::Field::text()
                     .with_name("username")
                     .with_value(self.username())
-                    .with_label(t("field-username-admin"))
+                    .with_label(t!("field-username-admin"))
                     .with_help(if username_managed {
                         managed_help.clone()
                     } else if username_readonly {
@@ -112,11 +111,11 @@ impl Component for UserForm {
                 form::input::Field::email()
                     .with_name("email")
                     .with_value(self.email())
-                    .with_label(t("field-email"))
+                    .with_label(t!("field-email"))
                     .with_help(if email_managed {
                         managed_help.clone()
                     } else if email_readonly {
-                        t("help-email-readonly")
+                        t!("help-email-readonly")
                     } else {
                         Lc::none()
                     })
@@ -128,7 +127,7 @@ impl Component for UserForm {
                 form::input::Field::text()
                     .with_name("display_name")
                     .with_value(self.display_name())
-                    .with_label(t("field-display-name"))
+                    .with_label(t!("field-display-name"))
                     .with_help(help(managed(UserField::DisplayName)))
                     .with_readonly(managed(UserField::DisplayName))
                     .with_maxlength(DISPLAY_NAME_MAX_CHARS),
@@ -141,7 +140,7 @@ impl Component for UserForm {
             fields.push(Child::with(
                 form::select::Language::new()
                     .with_name("language")
-                    .with_label(t("field-language"))
+                    .with_label(t!("field-language"))
                     .with_disabled(managed(UserField::Language))
                     .with_value(self.language()),
             ));
@@ -150,7 +149,7 @@ impl Component for UserForm {
             fields.push(Child::with(
                 form::select::Timezone::new()
                     .with_name("timezone")
-                    .with_label(t("field-timezone"))
+                    .with_label(t!("field-timezone"))
                     .with_utc_offset(true)
                     .with_disabled(managed(UserField::Timezone))
                     .with_value(self.timezone()),
@@ -160,7 +159,7 @@ impl Component for UserForm {
             fields.push(Child::with(
                 form::select::Theme::new()
                     .with_name("theme")
-                    .with_label(t("field-theme"))
+                    .with_label(t!("field-theme"))
                     .with_disabled(managed(UserField::Theme))
                     .with_value(self.theme()),
             ));
@@ -171,7 +170,7 @@ impl Component for UserForm {
             (UserFormMode::New, Some((id, name))) => {
                 fields.push(Child::with(form::Hidden::field("provider", id.as_str())));
                 fields.push(Child::with(Html::with({
-                    let note = t("help-external-user").with_arg("provider", name.clone());
+                    let note = t!("help-external-user").with_arg("provider", name.clone());
                     move |cx| html! { p { (note.markup(cx)) } }
                 })));
             }
@@ -183,7 +182,7 @@ impl Component for UserForm {
                     form::Textarea::new()
                         .with_name("about")
                         .with_value(self.about())
-                        .with_label(t("field-about"))
+                        .with_label(t!("field-about"))
                         .with_help(help(managed(UserField::About)))
                         .with_readonly(managed(UserField::About))
                         .with_rows(Some(5))
@@ -221,7 +220,7 @@ impl Component for UserForm {
             form = form.with_child(
                 form::Checkbox::check()
                     .with_name("is_admin")
-                    .with_label(t("field-is-admin"))
+                    .with_label(t!("field-is-admin"))
                     .with_checked(*self.is_admin()),
             );
         }

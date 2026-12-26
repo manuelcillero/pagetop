@@ -24,7 +24,6 @@ pub(crate) use user_table::{UserTable, status_key};
 use pagetop::prelude::*;
 
 use crate::service::{LABEL_MAX_CHARS, MACHINE_NAME_MAX_CHARS};
-use crate::t;
 
 // **< constantes compartidas >*********************************************************************
 
@@ -74,7 +73,7 @@ pub(crate) fn roles_fieldset(
     for (role_id, label, _) in roles {
         let is_managed = managed.contains(role_id);
         let label = if is_managed {
-            t("value-role-managed")
+            t!("value-role-managed")
                 .with_arg("role", label.clone())
                 .with_arg("provider", provider.to_owned())
         } else {
@@ -85,7 +84,7 @@ pub(crate) fn roles_fieldset(
         );
     }
     form::Fieldset::new()
-        .with_legend(t("field-roles"))
+        .with_legend(t!("field-roles"))
         .with_child(field)
 }
 
@@ -111,7 +110,7 @@ pub(crate) fn permission_fieldsets(groups: &PermissionGroups, cx: &Context) -> V
                 let label = if permission.bundles.is_empty() {
                     Lc::n(text)
                 } else {
-                    t("value-permission-in-bundles")
+                    t!("value-permission-in-bundles")
                         .with_arg("permission", text)
                         .with_arg("bundles", permission.bundles.join(", "))
                 };
@@ -175,10 +174,10 @@ pub(crate) fn name_fieldset(
     let machine_name_field = form::input::Field::text()
         .with_name("machine_name")
         .with_value(machine_name)
-        .with_label(t("field-machine-name"));
+        .with_label(t!("field-machine-name"));
     let machine_name_field = if is_new {
         machine_name_field
-            .with_help(t("help-machine-name-immutable"))
+            .with_help(t!("help-machine-name-immutable"))
             .with_required(true)
             .with_maxlength(MACHINE_NAME_MAX_CHARS)
     } else {
@@ -190,7 +189,7 @@ pub(crate) fn name_fieldset(
             form::input::Field::text()
                 .with_name("label")
                 .with_value(label)
-                .with_label(t("field-label"))
+                .with_label(t!("field-label"))
                 .with_required(true)
                 .with_maxlength(LABEL_MAX_CHARS),
         )
@@ -199,14 +198,14 @@ pub(crate) fn name_fieldset(
             form::Textarea::new()
                 .with_name("description")
                 .with_value(description)
-                .with_label(t("field-description"))
+                .with_label(t!("field-description"))
                 .with_rows(Some(3)),
         )
         .with_child(
             form::input::Field::text()
                 .with_name("weight")
                 .with_value(weight.to_string())
-                .with_label(t("field-weight"))
+                .with_label(t!("field-weight"))
                 .with_inputmode(Some(form::input::Mode::Numeric)),
         )
 }

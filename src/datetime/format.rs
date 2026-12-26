@@ -1,4 +1,5 @@
-use crate::locale::{LangId, Lc};
+use crate::locale::LangId;
+use crate::t;
 
 use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
 
@@ -7,7 +8,7 @@ use chrono::{Datelike, NaiveDate, NaiveTime, Timelike};
 // redundante con Fluent y descartada para todo el proyecto; el nombre se resuelve aquí y se pasa
 // como argumento `{ $month }` a `date_format_long` y, desde `precision.rs`, a `since_*`/`until_*`.
 pub(crate) fn month_name(month: u32, language: &impl LangId) -> String {
-    Lc::l(format!("month_{month:02}"))
+    t!(format!("month_{month:02}"))
         .lookup(language)
         .unwrap_or_else(|| month.to_string())
 }
@@ -62,19 +63,19 @@ impl DateFormat<'_> {
     // Formatea `date` para `language`.
     pub(crate) fn apply(&self, date: NaiveDate, language: &impl LangId) -> String {
         match self {
-            DateFormat::Short => Lc::l("date_format_short")
+            DateFormat::Short => t!("date_format_short")
                 .with_arg("day", format!("{:02}", date.day()))
                 .with_arg("month", format!("{:02}", date.month()))
                 .with_arg("year_short", format!("{:02}", date.year().rem_euclid(100)))
                 .lookup(language)
                 .unwrap_or_else(|| date.format(FALLBACK_DATE_SHORT).to_string()),
-            DateFormat::Medium => Lc::l("date_format_medium")
+            DateFormat::Medium => t!("date_format_medium")
                 .with_arg("day", format!("{:02}", date.day()))
                 .with_arg("month", format!("{:02}", date.month()))
                 .with_arg("year", date.year().to_string())
                 .lookup(language)
                 .unwrap_or_else(|| date.format(FALLBACK_DATE_MEDIUM).to_string()),
-            DateFormat::Long => Lc::l("date_format_long")
+            DateFormat::Long => t!("date_format_long")
                 .with_arg("day", date.day().to_string())
                 .with_arg("month", month_name(date.month(), language))
                 .with_arg("year", date.year().to_string())
@@ -133,12 +134,12 @@ impl TimeFormat<'_> {
     // Formatea `time` para `language`.
     pub(crate) fn apply(&self, time: NaiveTime, language: &impl LangId) -> String {
         match self {
-            TimeFormat::Short => Lc::l("time_format_short")
+            TimeFormat::Short => t!("time_format_short")
                 .with_arg("hour", format!("{:02}", time.hour()))
                 .with_arg("minute", format!("{:02}", time.minute()))
                 .lookup(language)
                 .unwrap_or_else(|| time.format(FALLBACK_TIME_SHORT).to_string()),
-            TimeFormat::Long => Lc::l("time_format_long")
+            TimeFormat::Long => t!("time_format_long")
                 .with_arg("hour", format!("{:02}", time.hour()))
                 .with_arg("minute", format!("{:02}", time.minute()))
                 .with_arg("second", format!("{:02}", time.second()))

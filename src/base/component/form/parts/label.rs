@@ -89,7 +89,7 @@ impl<'a> Label<'a> {
                     @if self.required {
                         span
                             class="form-required"
-                            title=[Lc::l("field_required").lookup(cx)]
+                            title=[t!("field_required").lookup(cx)]
                         {
                             "*"
                         }

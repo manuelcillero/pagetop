@@ -11,7 +11,7 @@ use crate::html::{Assets, Favicon, JavaScript, Props, PropsOp, ResponsiveStyles,
 use crate::locale::{LangId, LanguageIdentifier, Lc, RequestLocale};
 use crate::response::read_flash_messages;
 use crate::web::HttpRequest;
-use crate::{CowStr, builder_impl, util};
+use crate::{CowStr, builder_impl, t, util};
 
 use std::any::TypeId;
 
@@ -597,7 +597,7 @@ pub trait Contextual {
         let local = dt.with_timezone(&self.timezone());
         let date = date.apply(local.date_naive(), self);
         let time = time.apply(local.time(), self);
-        Lc::l("datetime_join")
+        t!("datetime_join")
             .with_arg("date", date.clone())
             .with_arg("time", time.clone())
             .lookup(self)

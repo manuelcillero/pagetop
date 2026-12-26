@@ -31,15 +31,15 @@ use pagetop::prelude::*;
 ///
 /// impl MailTemplate for OrderShipped {
 ///     fn subject(&self, cx: &Context) -> String {
-///         t("mail-shipped-subject")
+///         t!("mail-shipped-subject")
 ///             .with_arg("order", self.order.to_string())
 ///             .lookup(cx)
 ///             .unwrap_or_default()
 ///     }
 ///
 ///     fn html(&self, cx: &Context) -> Option<Markup> {
-///         let greeting = t("mail-greeting").with_arg("name", self.customer.clone());
-///         let track = t("mail-track");
+///         let greeting = t!("mail-greeting").with_arg("name", self.customer.clone());
+///         let track = t!("mail-track");
 ///         Some(html! {
 ///             p { (greeting.markup(cx)) }
 ///             p { a href=(self.tracking_url) { (track.markup(cx)) } }
@@ -47,7 +47,7 @@ use pagetop::prelude::*;
 ///     }
 ///
 ///     fn text(&self, cx: &Context) -> Option<String> {
-///         let greeting = t("mail-greeting")
+///         let greeting = t!("mail-greeting")
 ///             .with_arg("name", self.customer.clone())
 ///             .lookup(cx)
 ///             .unwrap_or_default();
@@ -67,6 +67,7 @@ use pagetop::prelude::*;
 ///         .send()
 ///         .await
 /// }
+/// # fn main() {}
 /// ```
 pub trait MailTemplate {
     /// Asunto del correo, en el idioma del contexto.

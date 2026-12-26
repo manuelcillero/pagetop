@@ -37,12 +37,11 @@
 
 use crate::auth::CurrentUser;
 use crate::core::component::{Context, MessageLevel};
-use crate::locale::Lc;
 use crate::response::{ErrorPage, ResponseExt};
 use crate::web::http::request::Parts;
 use crate::web::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use crate::web::{HttpRequest, IntoResponse, Request, Response};
-use crate::{global, trace};
+use crate::{global, t, trace};
 
 use axum::body::{Body, Bytes, HttpBody};
 use http_body::{Frame, SizeHint};
@@ -225,7 +224,7 @@ fn reject(parts: &mut Parts, htmx: bool, session_ended: bool) -> Response {
         };
         (StatusCode::CONFLICT, [(htmx::REFRESH, "true")])
             .into_response()
-            .with_message(&cx, MessageLevel::Warning, Lc::l(notice))
+            .with_message(&cx, MessageLevel::Warning, t!(notice))
     } else {
         if session_ended {
             parts.extensions.insert(SessionEnded);

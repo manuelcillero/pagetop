@@ -109,7 +109,7 @@ impl Component for ListFilter {
             .and_then(|route| route.param("lang"))
             .map(|lang| form::Hidden::field("lang", lang));
         let label = if self.submit().is_none() {
-            Lc::l("list_filter_submit")
+            t!("list_filter_submit")
         } else {
             self.submit().clone()
         };
@@ -123,7 +123,7 @@ impl Component for ListFilter {
         // campos, que no se volverían a pintar si sólo se actualizara el listado.
         let reset = match (&action, self.reset()) {
             (Some(route), true) => Some(
-                Button::anchor(Lc::l("list_filter_reset"), route.clone().with_flag("reset"))
+                Button::anchor(t!("list_filter_reset"), route.clone().with_flag("reset"))
                     .with_style(button::Style::Link)
                     .with_prop(PropsOp::set("target", "_top"))
                     .render(cx)
@@ -134,7 +134,7 @@ impl Component for ListFilter {
         let auto_submit = self.auto_submit();
         // Con el botón, un script del componente marca los campos cambiados y no aplicados todavía,
         // y el aviso oculto los anuncia a los lectores de pantalla (`role="status"`).
-        let pending = (!auto_submit).then(|| Lc::l("list_filter_pending").lookup(cx));
+        let pending = (!auto_submit).then(|| t!("list_filter_pending").lookup(cx));
         if pending.is_some() {
             cx.alter_assets(
                 JavaScript::defer("/pagetop/js/list-filter.min.js").with_version(PAGETOP_VERSION),

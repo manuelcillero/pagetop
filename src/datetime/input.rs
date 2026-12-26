@@ -1,4 +1,5 @@
-use crate::locale::{LangId, Lc};
+use crate::locale::LangId;
+use crate::t;
 
 use super::{DateInputError, DateTime, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Tz, Utc};
 
@@ -21,14 +22,14 @@ const YEARS: std::ops::RangeInclusive<i32> = 1000..=9999;
 
 // Patrón `strftime` de fecha del idioma, el mismo para mostrar y para leer (p. ej. `%d/%m/%Y`).
 pub(crate) fn date_format(language: &impl LangId) -> String {
-    Lc::l("date_input_format")
+    t!("date_input_format")
         .lookup(language)
         .unwrap_or_else(|| FALLBACK_DATE_FORMAT.to_string())
 }
 
 // Patrón `strftime` de hora del idioma (p. ej. `%H:%M`).
 pub(crate) fn time_format(language: &impl LangId) -> String {
-    Lc::l("time_input_format")
+    t!("time_input_format")
         .lookup(language)
         .unwrap_or_else(|| FALLBACK_TIME_FORMAT.to_string())
 }
@@ -41,14 +42,14 @@ pub(crate) fn datetime_format(language: &impl LangId) -> String {
 
 // Indicación del formato para el usuario (p. ej. `dd/mm/aaaa`).
 pub(crate) fn date_hint(language: &impl LangId) -> String {
-    Lc::l("date_input_hint")
+    t!("date_input_hint")
         .lookup(language)
         .unwrap_or_else(|| "yyyy-mm-dd".to_string())
 }
 
 // Indicación del formato de hora para el usuario (p. ej. `hh:mm`).
 pub(crate) fn time_hint(language: &impl LangId) -> String {
-    Lc::l("time_input_hint")
+    t!("time_input_hint")
         .lookup(language)
         .unwrap_or_else(|| "hh:mm".to_string())
 }

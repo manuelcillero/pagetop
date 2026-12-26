@@ -21,7 +21,6 @@ use crate::error::AuthError;
 use crate::fields::FormFields;
 use crate::service::MACHINE_NAME_MAX_CHARS;
 use crate::service::role_admin::RoleBundle;
-use crate::t;
 
 // Cuenta de quien hace la petición, para auditar lo que cambia. Las rutas del panel sólo llegan a
 // sus handlers con sesión, así que sin ella se deniega el acceso.
@@ -71,7 +70,7 @@ pub(crate) fn fields_error(request: HttpRequest, err: DbErr) -> ErrorPage {
 // historial (ver `pagetop_seaorm::db::audit`); sin ella no hay historial que mostrar.
 pub(crate) fn history_button(path: String) -> Option<Button> {
     audit::history_source().map(|_| {
-        Button::anchor(t("btn-history"), path).with_style(button::Style::Outline(Intent::Neutral))
+        Button::anchor(t!("btn-history"), path).with_style(button::Style::Outline(Intent::Neutral))
     })
 }
 
@@ -150,15 +149,15 @@ pub(crate) fn permission_blocks(
     empty: Lc,
     cx: &Context,
 ) -> Vec<Block> {
-    let own = t("value-permission-own").lookup(cx).unwrap_or_default();
+    let own = t!("value-permission-own").lookup(cx).unwrap_or_default();
     let blocks: Vec<Block> = groups
         .iter()
         .filter_map(|(group_label, permissions)| {
             let mut table = Table::new().with_prop(PropsOp::add_classes("user-admin-table"));
             if origin {
                 table = table
-                    .with_column(t("col-permission"))
-                    .with_column(t("col-origin"));
+                    .with_column(t!("col-permission"))
+                    .with_column(t!("col-origin"));
             }
             let mut any = false;
             for permission in permissions {
@@ -193,7 +192,7 @@ pub(crate) fn permission_blocks(
     if blocks.is_empty() {
         return vec![
             Block::new()
-                .with_title(t("title-admin-permissions"))
+                .with_title(t!("title-admin-permissions"))
                 .with_child(Table::new().with_empty(empty)),
         ];
     }
@@ -205,61 +204,61 @@ pub(crate) fn permission_blocks(
 pub(crate) fn map_auth_error(err: &AuthError) -> Lc {
     match err {
         AuthError::PasswordTooShort(n) => {
-            t("error-password-too-short").with_arg("n", n.to_string())
+            t!("error-password-too-short").with_arg("n", n.to_string())
         }
-        AuthError::PasswordMismatch => t("error-password-mismatch"),
-        AuthError::InvalidSigningCode { min, max } => t("error-signing-code-invalid")
+        AuthError::PasswordMismatch => t!("error-password-mismatch"),
+        AuthError::InvalidSigningCode { min, max } => t!("error-signing-code-invalid")
             .with_arg("min", min.to_string())
             .with_arg("max", max.to_string()),
-        AuthError::SigningCodeMismatch => t("error-signing-code-mismatch"),
-        AuthError::InvalidTimezone => t("error-invalid-timezone"),
-        AuthError::InvalidLanguage => t("error-invalid-language"),
-        AuthError::InvalidTheme => t("error-invalid-theme"),
-        AuthError::AboutTooLong(n) => t("error-about-too-long").with_arg("n", n.to_string()),
+        AuthError::SigningCodeMismatch => t!("error-signing-code-mismatch"),
+        AuthError::InvalidTimezone => t!("error-invalid-timezone"),
+        AuthError::InvalidLanguage => t!("error-invalid-language"),
+        AuthError::InvalidTheme => t!("error-invalid-theme"),
+        AuthError::AboutTooLong(n) => t!("error-about-too-long").with_arg("n", n.to_string()),
         AuthError::DisplayNameTooLong(n) => {
-            t("error-display-name-too-long").with_arg("n", n.to_string())
+            t!("error-display-name-too-long").with_arg("n", n.to_string())
         }
-        AuthError::UsernameTaken => t("error-username-taken"),
-        AuthError::InvalidUsername => t("error-invalid-username"),
-        AuthError::InvalidEmail => t("error-invalid-email"),
-        AuthError::EmailTaken => t("error-email-taken"),
-        AuthError::SameEmail => t("error-same-email"),
-        AuthError::TooManyRequests => t("error-too-many-requests"),
-        AuthError::AccountLocked => t("error-account-locked"),
-        AuthError::UserNotFound => t("error-user-not-found"),
-        AuthError::RoleNotFound => t("error-role-not-found"),
-        AuthError::RoleMachineNameTaken => t("error-role-machine-name-taken"),
+        AuthError::UsernameTaken => t!("error-username-taken"),
+        AuthError::InvalidUsername => t!("error-invalid-username"),
+        AuthError::InvalidEmail => t!("error-invalid-email"),
+        AuthError::EmailTaken => t!("error-email-taken"),
+        AuthError::SameEmail => t!("error-same-email"),
+        AuthError::TooManyRequests => t!("error-too-many-requests"),
+        AuthError::AccountLocked => t!("error-account-locked"),
+        AuthError::UserNotFound => t!("error-user-not-found"),
+        AuthError::RoleNotFound => t!("error-role-not-found"),
+        AuthError::RoleMachineNameTaken => t!("error-role-machine-name-taken"),
         AuthError::InvalidMachineName => {
-            t("error-invalid-machine-name").with_number("n", u32::from(MACHINE_NAME_MAX_CHARS))
+            t!("error-invalid-machine-name").with_number("n", u32::from(MACHINE_NAME_MAX_CHARS))
         }
         AuthError::InvalidRoleLabel(n) => {
-            t("error-invalid-role-label").with_arg("n", n.to_string())
+            t!("error-invalid-role-label").with_arg("n", n.to_string())
         }
-        AuthError::RoleLocked => t("error-role-locked"),
-        AuthError::RoleInUse => t("error-role-in-use"),
-        AuthError::BundleNotFound => t("error-bundle-not-found"),
-        AuthError::BundleMachineNameTaken => t("error-bundle-machine-name-taken"),
+        AuthError::RoleLocked => t!("error-role-locked"),
+        AuthError::RoleInUse => t!("error-role-in-use"),
+        AuthError::BundleNotFound => t!("error-bundle-not-found"),
+        AuthError::BundleMachineNameTaken => t!("error-bundle-machine-name-taken"),
         AuthError::InvalidBundleLabel(n) => {
-            t("error-invalid-bundle-label").with_arg("n", n.to_string())
+            t!("error-invalid-bundle-label").with_arg("n", n.to_string())
         }
-        AuthError::BundleInUse => t("error-bundle-in-use"),
-        AuthError::LastAdministrator => t("error-last-administrator"),
-        AuthError::CannotBlockSelf => t("error-cannot-block-self"),
-        AuthError::CannotModifyOwnAdminFlag => t("error-cannot-modify-own-admin-flag"),
-        AuthError::UnknownPermission(_) => t("error-unknown-permission"),
-        AuthError::AccountAwaitingApproval => t("error-account-awaiting-approval"),
-        AuthError::ExternalUnavailable => t("error-external-unavailable"),
-        AuthError::PasswordManagedExternally => t("error-password-managed"),
-        AuthError::IdentityTaken => t("error-identity-taken"),
-        AuthError::ProtectedAccount => t("error-protected-account"),
-        AuthError::AdministratorAccount => t("error-administrator-account"),
-        AuthError::NotPendingIdentity => t("error-not-pending-identity"),
+        AuthError::BundleInUse => t!("error-bundle-in-use"),
+        AuthError::LastAdministrator => t!("error-last-administrator"),
+        AuthError::CannotBlockSelf => t!("error-cannot-block-self"),
+        AuthError::CannotModifyOwnAdminFlag => t!("error-cannot-modify-own-admin-flag"),
+        AuthError::UnknownPermission(_) => t!("error-unknown-permission"),
+        AuthError::AccountAwaitingApproval => t!("error-account-awaiting-approval"),
+        AuthError::ExternalUnavailable => t!("error-external-unavailable"),
+        AuthError::PasswordManagedExternally => t!("error-password-managed"),
+        AuthError::IdentityTaken => t!("error-identity-taken"),
+        AuthError::ProtectedAccount => t!("error-protected-account"),
+        AuthError::AdministratorAccount => t!("error-administrator-account"),
+        AuthError::NotPendingIdentity => t!("error-not-pending-identity"),
         // Quien usa la aplicación sólo ve el mensaje genérico; el motivo (también el de un auditor
         // que falla, que deshace el cambio) queda en las trazas para quien la opera.
         AuthError::Database(err) => {
             trace::error!("Account operation failed: {err}");
-            t("error-internal")
+            t!("error-internal")
         }
-        _ => t("error-internal"),
+        _ => t!("error-internal"),
     }
 }

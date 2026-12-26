@@ -3,6 +3,9 @@ use pagetop::prelude::*;
 // `form::parts::Label` renders the label of a form field with the required mark, in the three
 // shapes used by the fields: linked to a control, next to a checkbox, or naming a group.
 
+// Translations of this test crate, so that `t!()` has a set of its own.
+include_locales!(LOCALES_TEST from "tests/locale");
+
 fn label() -> Lc {
     Lc::n("Name")
 }
@@ -26,10 +29,9 @@ async fn required_fields_get_the_translated_mark() {
         .with_required(true)
         .render(&cx)
         .into_string();
-    let title = Lc::l("field_required").lookup(&cx).unwrap();
-    assert!(html.contains(&format!(
-        r#"<span class="form-required" title="{title}">*</span>"#
-    )));
+    assert!(
+        html.contains(r#"<span class="form-required" title="This field is required">*</span>"#)
+    );
 }
 
 #[pagetop::test]
@@ -82,7 +84,7 @@ async fn the_class_can_be_replaced() {
 async fn a_group_label_without_translation_keeps_the_linked_element() {
     let cx = Context::default();
     // A missing translation still renders the element, so `aria-labelledby` never dangles.
-    let missing = Lc::l("no_such_key_for_label");
+    let missing = t!("no_such_key_for_label");
     let field = form::parts::Label::group(&missing, "edit-c");
     assert_eq!(field.id(), Some("edit-c-label"));
     assert_eq!(

@@ -165,7 +165,7 @@ pub(crate) async fn item_render(item: &Item, cx: &mut Context) -> Result<Markup,
                     return Ok(html! {});
                 }
                 let title = dd.title().lookup(cx).unwrap_or_else(|| {
-                    Lc::l("dropdown_default_title")
+                    Item::dropdown_default_title()
                         .lookup(cx)
                         .unwrap_or_default()
                 });

@@ -17,6 +17,27 @@ async fn menu_is_aligned_to_the_start_by_default() {
     assert!(!html.contains("dropdown-menu-end"));
 }
 
+// The arrow button of a split dropdown has no visible text: screen readers announce
+// `Dropdown::toggle_label()`, translated into the language of the page.
+#[pagetop::test]
+async fn the_split_toggle_is_announced_in_the_language_of_the_page() {
+    let mut cx = Context::default().with_langid(&Locale::resolve("es-ES"));
+    let html = dropdown()
+        .with_button_split(true)
+        .render(&mut cx)
+        .await
+        .into_string();
+
+    assert!(
+        html.contains(r#"<span class="visually-hidden">Mostrar/ocultar menú</span>"#),
+        "{html}"
+    );
+    assert_eq!(
+        Dropdown::toggle_label().lookup(&cx).as_deref(),
+        Some("Mostrar/ocultar menú")
+    );
+}
+
 #[pagetop::test]
 async fn menu_end_adds_the_end_class() {
     let html = dropdown()

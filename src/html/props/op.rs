@@ -279,16 +279,19 @@ impl PropsOp {
     ///
     /// ```rust
     /// # use pagetop::prelude::*;
+    /// # include_locales!(LOCALES_SAMPLE from "tests/locale");
+    /// # fn main() {
     /// let mut cx = Context::default().with_langid(&Locale::resolve("es-ES"));
     /// let props = Props::default()
     ///     .with_prop(PropsOp::set("hx-post", "/items/7/delete"))
-    ///     .with_prop(PropsOp::set("title", Lc::l("button_delete")));
+    ///     .with_prop(PropsOp::set("title", t!("delete")));
     ///
     /// let markup = html! { button (props.unpack(&mut cx)) { "X" } };
     /// assert_eq!(
     ///     markup.into_string(),
     ///     r#"<button hx-post="/items/7/delete" title="Eliminar">X</button>"#
     /// );
+    /// # }
     /// ```
     ///
     /// [`Context`]: crate::core::component::Context
@@ -399,10 +402,13 @@ impl PropValue {
     ///
     /// ```rust
     /// # use pagetop::prelude::*;
+    /// # include_locales!(LOCALES_SAMPLE from "tests/locale");
+    /// # fn main() {
     /// let es = Locale::resolve("es-ES");
-    /// let title = PropValue::from(Lc::l("button_delete"));
+    /// let title = PropValue::from(t!("delete"));
     /// assert_eq!(title.lookup(&es).as_deref(), Some("Eliminar"));
     /// assert_eq!(PropValue::from("/items").lookup(&es).as_deref(), Some("/items"));
+    /// # }
     /// ```
     pub fn lookup(&self, language: &impl LangId) -> Option<Cow<'_, str>> {
         match self {

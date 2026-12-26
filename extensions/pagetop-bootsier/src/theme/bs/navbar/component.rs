@@ -1,6 +1,5 @@
 use pagetop::prelude::*;
 
-use crate::t;
 use crate::theme::*;
 
 const TOGGLE_COLLAPSE: &str = "collapse";
@@ -230,7 +229,7 @@ pub(crate) async fn render(navbar: &Navbar, cx: &mut Context) -> Result<Markup, 
                 data-bs-target=(id_content_target)
                 aria-controls=(id_content)
                 aria-expanded=[aria_expanded]
-                aria-label=[t("toggle").lookup(cx)]
+                aria-label=[Navbar::toggle_label().lookup(cx)]
             {
                 span class="navbar-toggler-icon" {}
             }

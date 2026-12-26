@@ -9,8 +9,6 @@
 
 use pagetop::prelude::*;
 
-use crate::t;
-
 mod props;
 pub use props::{AutoClose, Direction, MenuAlign, MenuPosition};
 
@@ -210,7 +208,7 @@ pub(crate) async fn render(
                         aria-expanded="false"
                     {
                         span class="visually-hidden" {
-                            (t("dropdown_toggle").markup(cx))
+                            (Dropdown::toggle_label().markup(cx))
                         }
                     }
                 };

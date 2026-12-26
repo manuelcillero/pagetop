@@ -69,10 +69,10 @@ impl Component for Language {
                 .iter()
                 .find(|(langid, _)| *langid == default_langid)
                 .map_or_else(|| default_langid.to_string(), |(_, name)| name.clone());
-            let label = Lc::l("select_language_site_default").with_arg("language", default_name);
+            let label = t!("select_language_site_default").with_arg("language", default_name);
             field.alter_item(("", label));
         } else if !known {
-            field.alter_item(("", Lc::l("select_language_placeholder")));
+            field.alter_item(("", t!("select_language_placeholder")));
         }
 
         for (langid, name) in languages {

@@ -59,19 +59,21 @@ o **fuerza el tema por código** en una página concreta:
 ```rust,no_run
 use pagetop::prelude::*;
 use pagetop_aliner::Aliner;
+# include_locales!(LOCALES_SAMPLE);
 
 async fn homepage(request: HttpRequest) -> Result<Markup, ErrorPage> {
     Page::new(request)
         .with_theme(&Aliner)
         .with_child(
             Block::new()
-                .with_title(Lc::l("sample_title"))
+                .with_title(t!("sample_title"))
                 .with_child(Html::with(|cx| html! {
-                    p { (Lc::l("sample_content").markup(cx)) }
+                    p { (t!("sample_content").markup(cx)) }
                 })),
         )
         .render().await
 }
+# fn main() {}
 ```
 */
 
@@ -93,11 +95,11 @@ pub struct Aliner;
 #[async_trait]
 impl Extension for Aliner {
     fn name(&self) -> Lc {
-        t("extension_name")
+        t!("extension_name")
     }
 
     fn description(&self) -> Lc {
-        t("extension_description")
+        t!("extension_description")
     }
 
     fn theme(&self) -> Option<ThemeRef> {

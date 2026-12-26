@@ -1,7 +1,5 @@
 use pagetop::prelude::*;
 
-use crate::t;
-
 /// Crea un [`nav::Item`] con el selector de modo de color (claro / oscuro / automático), pensado
 /// para añadirse a cualquier [`Nav`](super::Nav), suelto o dentro de una
 /// [`Navbar`](super::Navbar).
@@ -26,7 +24,7 @@ pub fn theme_toggle() -> nav::Item {
         html! {
             a class="nav-link" href="#" id="bd-theme"
               data-bs-toggle="dropdown" aria-expanded="false"
-              aria-label=[t("shell_theme_toggle").lookup(cx)]
+              aria-label=[t!("shell_theme_toggle").lookup(cx)]
             {
                 i class="bi bi-sun-fill" data-bs-theme-icon="light" {}
                 i class="bi bi-moon-fill d-none" data-bs-theme-icon="dark" {}
@@ -42,7 +40,7 @@ pub fn theme_toggle() -> nav::Item {
                            aria-pressed="false"
                     {
                         i class="bi bi-sun-fill me-2" {}
-                        (t("shell_theme_light").markup(cx))
+                        (t!("shell_theme_light").markup(cx))
                         i class="bi bi-check-lg ms-auto d-none" {}
                     }
                 }
@@ -53,7 +51,7 @@ pub fn theme_toggle() -> nav::Item {
                            aria-pressed="false"
                     {
                         i class="bi bi-moon-fill me-2" {}
-                        (t("shell_theme_dark").markup(cx))
+                        (t!("shell_theme_dark").markup(cx))
                         i class="bi bi-check-lg ms-auto d-none" {}
                     }
                 }
@@ -64,7 +62,7 @@ pub fn theme_toggle() -> nav::Item {
                            aria-pressed="false"
                     {
                         i class="bi bi-circle-half me-2" {}
-                        (t("shell_theme_auto").markup(cx))
+                        (t!("shell_theme_auto").markup(cx))
                         i class="bi bi-check-lg ms-auto d-none" {}
                     }
                 }

@@ -118,7 +118,6 @@ use std::any::Any;
 use std::sync::LazyLock;
 
 use crate::db::*;
-use crate::t;
 
 mod confirmation;
 use confirmation::ConfirmationData;
@@ -180,7 +179,7 @@ impl AuditAction {
 
     /// Nombre visible de la acción («Alta», «Modificación»...), para mostrarla en un historial.
     pub fn label(&self) -> Lc {
-        t(util::join!("action-", self.as_str()))
+        t!(util::join!("action-", self.as_str()))
     }
 }
 

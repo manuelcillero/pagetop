@@ -11,7 +11,7 @@ pub use crate::{AutoDefault, BoxError, CowStr, Getters, StaticResources, UniqueI
 // MACROS.
 
 // crate::locale
-pub use crate::include_locales;
+pub use crate::{include_locales, t};
 // crate::web
 pub use crate::serve_static_files;
 // crate::core::action

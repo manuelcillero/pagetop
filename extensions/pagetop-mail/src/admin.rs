@@ -6,7 +6,7 @@ use pagetop::prelude::*;
 use serde::Deserialize;
 
 use crate::config;
-use crate::{Email, Mailbox, t};
+use crate::{Email, Mailbox};
 
 // Ruta de la página, relativa a la raíz del panel.
 const TEST_MAIL: &str = "config/mail";
@@ -30,7 +30,7 @@ impl Permission for MailPermission {
 
     fn label(&self) -> Lc {
         match self {
-            Self::SendTest => t("perm_send_test"),
+            Self::SendTest => t!("perm_send_test"),
         }
     }
 
@@ -39,7 +39,7 @@ impl Permission for MailPermission {
     }
 
     fn group_label(&self) -> Lc {
-        t("extension_name")
+        t!("extension_name")
     }
 }
 
@@ -54,10 +54,10 @@ pub(crate) fn declare_pages(bag: &mut AdminPageBag) {
         AdminPage::new(
             TEST_MAIL,
             "config",
-            t("test_title"),
+            t!("test_title"),
             &MailPermission::SendTest,
         )
-        .with_description(t("test_description"))
+        .with_description(t!("test_description"))
         .with_icon(Icon::with(icon::Core::Envelope)),
     );
 }
@@ -68,7 +68,7 @@ pub(crate) fn configure_router(routes: Routes) -> Routes {
 
 // Muestra la configuración del correo y el formulario para enviar un correo de prueba.
 async fn test_mail_get(request: HttpRequest) -> Result<Markup, ErrorPage> {
-    let mut page = Page::admin(request).with_title(t("test_title"));
+    let mut page = Page::admin(request).with_title(t!("test_title"));
     if let Some(warning) = not_delivered_warning() {
         page.push_message(MessageLevel::Warning, warning);
     }
@@ -94,13 +94,13 @@ async fn test_mail_post(
     let back = Redirect::see_other(cx.route(admin_path(TEST_MAIL)));
 
     if Mailbox::new(to.as_str()).validate().is_err() {
-        let text = t("test_invalid_address").with_arg("to", to);
+        let text = t!("test_invalid_address").with_arg("to", to);
         return Ok(back.with_message(&cx, MessageLevel::Error, text));
     }
 
     let app = global::SETTINGS.app.name.clone();
-    let subject = t("test_subject").with_arg("app", app.clone());
-    let body = t("test_body").with_arg("app", app);
+    let subject = t!("test_subject").with_arg("app", app.clone());
+    let body = t!("test_body").with_arg("app", app);
     let result = Email::new()
         .with_to(to.as_str())
         .with_subject(subject.lookup(&cx).unwrap_or_default())
@@ -111,12 +111,12 @@ async fn test_mail_post(
     Ok(match result {
         Ok(()) => {
             trace::info!("Test email sent to {to}");
-            let text = t("test_sent").with_arg("to", to);
+            let text = t!("test_sent").with_arg("to", to);
             back.with_message(&cx, MessageLevel::Info, text)
         }
         Err(err) => {
             trace::warn!("Test email to {to} failed: {err}");
-            let text = t("test_failed").with_arg("error", err.to_string());
+            let text = t!("test_failed").with_arg("error", err.to_string());
             back.with_message(&cx, MessageLevel::Error, text)
         }
     })
@@ -129,13 +129,13 @@ fn not_delivered_warning() -> Option<Lc> {
         config::MailTransport::Memory => "test_memory_warning",
         _ => return None,
     };
-    Some(t(key))
+    Some(t!(key))
 }
 
 // Ajustes del correo que ayudan a interpretar el resultado de la prueba, nunca las credenciales.
 fn settings_summary() -> Block {
     let settings = &config::SETTINGS;
-    let none = || t("test_not_set");
+    let none = || t!("test_not_set");
     let text = |value: &Option<String>| value.clone().map_or_else(none, Lc::n);
 
     let transport = match settings.transport {
@@ -146,7 +146,7 @@ fn settings_summary() -> Block {
         config::MailTransport::Memory => "transport_memory",
     };
     let mut rows = vec![
-        ("test_transport", t(transport)),
+        ("test_transport", t!(transport)),
         ("test_from", text(&settings.from)),
         ("test_reply_to", text(&settings.reply_to)),
     ];
@@ -164,7 +164,7 @@ fn settings_summary() -> Block {
             };
             let port = smtp.port.unwrap_or(default_port).to_string();
             rows.push(("test_smtp_server", Lc::n(util::join!(smtp.host, ":", port))));
-            rows.push(("test_smtp_security", t(security)));
+            rows.push(("test_smtp_security", t!(security)));
         }
         config::MailTransport::Sendmail => {
             rows.push(("test_sendmail_command", text(&settings.sendmail.command)));
@@ -177,10 +177,10 @@ fn settings_summary() -> Block {
 
     let mut table = Table::new();
     for (label, value) in rows {
-        table = table.with_row(table::Row::new().with_cell(t(label)).with_cell(value));
+        table = table.with_row(table::Row::new().with_cell(t!(label)).with_cell(value));
     }
     Block::new()
-        .with_title(t("test_settings"))
+        .with_title(t!("test_settings"))
         .with_child(table)
 }
 
@@ -192,12 +192,12 @@ fn test_form() -> Form {
         .with_child(
             form::input::Field::email()
                 .with_name("to")
-                .with_label(t("test_to"))
+                .with_label(t!("test_to"))
                 .with_autocomplete(form::Autocomplete::email())
                 .with_required(true)
                 .with_maxlength(254),
         )
         .with_child(
-            Button::submit(t("test_send")).with_style(button::Style::Solid(Intent::Primary)),
+            Button::submit(t!("test_send")).with_style(button::Style::Solid(Intent::Primary)),
         )
 }

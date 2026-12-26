@@ -109,15 +109,15 @@ struct Welcome {
 
 impl MailTemplate for Welcome {
     fn subject(&self, cx: &Context) -> String {
-        t("welcome-subject").lookup(cx).unwrap_or_default()
+        t!("welcome-subject").lookup(cx).unwrap_or_default()
     }
 
     fn html(&self, cx: &Context) -> Option<Markup> {
-        let greeting = t("welcome-greeting").with_arg("name", self.name.clone());
+        let greeting = t!("welcome-greeting").with_arg("name", self.name.clone());
         Some(html! {
             p { (greeting.markup(cx)) }
             p {
-                a href=(absolute_url("/shop")) { (t("welcome-visit").markup(cx)) }
+                a href=(absolute_url("/shop")) { (t!("welcome-visit").markup(cx)) }
             }
         })
     }

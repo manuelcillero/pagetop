@@ -118,29 +118,29 @@ impl UploadError {
     /// Los errores del servidor dan un mensaje genérico, sin detalles internos.
     pub fn message(&self) -> Lc {
         match self {
-            Self::TooLarge { file, limit } => Lc::l("upload_too_large")
+            Self::TooLarge { file, limit } => t!("upload_too_large")
                 .with_arg("file", file.clone())
                 .with_arg("size", util::format_size(*limit)),
-            Self::ExtensionNotAllowed { file, allowed } => Lc::l("upload_extension_not_allowed")
+            Self::ExtensionNotAllowed { file, allowed } => t!("upload_extension_not_allowed")
                 .with_arg("file", file.clone())
                 .with_arg("allowed", allowed.join(", ")),
-            Self::TooManyFiles { limit } => Lc::l("upload_too_many_files")
+            Self::TooManyFiles { limit } => t!("upload_too_many_files")
                 .with_number("limit", u32::try_from(*limit).unwrap_or(u32::MAX)),
             Self::FieldsTooLarge { limit } => {
-                Lc::l("upload_fields_too_large").with_arg("size", util::format_size(*limit as u64))
+                t!("upload_fields_too_large").with_arg("size", util::format_size(*limit as u64))
             }
-            Self::NotFound(_) => Lc::l("upload_not_found"),
+            Self::NotFound(_) => t!("upload_not_found"),
             Self::Multipart(err)
                 if err.status() == http::StatusCode::PAYLOAD_TOO_LARGE
                     && global::SETTINGS.upload.max_request_size > 0 =>
             {
-                Lc::l("upload_body_too_large").with_arg(
+                t!("upload_body_too_large").with_arg(
                     "size",
                     util::format_size(global::SETTINGS.upload.max_request_size as u64),
                 )
             }
-            err if err.is_client_error() => Lc::l("upload_invalid"),
-            _ => Lc::l("upload_failed"),
+            err if err.is_client_error() => t!("upload_invalid"),
+            _ => t!("upload_failed"),
         }
     }
 }

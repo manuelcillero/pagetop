@@ -1,5 +1,8 @@
 use pagetop::prelude::*;
 
+// Translations of this test crate, so that `t!("key")` has a set of its own.
+include_locales!(LOCALES_TEST from "tests/locale");
+
 async fn setup() {
     Application::new().await;
 }
@@ -16,16 +19,38 @@ async fn literal_text() {
 async fn translation_without_args() {
     setup().await;
 
-    let lc = Lc::l("test_hello_world");
+    let lc = t!("test_hello_world");
     let translation = lc.lookup(&Locale::resolve("es-ES"));
     assert_eq!(translation, Some("¡Hola mundo!".to_string()));
+}
+
+// `t!("key")` translates with the set of the crate that calls it, and only with it: the keys of
+// PageTop are out of its reach.
+#[pagetop::test]
+async fn macro_translates_with_the_set_of_its_crate() {
+    setup().await;
+
+    let es = Locale::resolve("es-ES");
+    assert_eq!(
+        t!("test_hello_world").lookup(&es),
+        Some("¡Hola mundo!".to_string())
+    );
+    assert_eq!(t!("dialog_close").lookup(&es), None);
+
+    // Same as the constructor, with a key computed at run time and the trailing comma that
+    // `rustfmt` adds when it splits a long call.
+    let key = util::join!("test_hello", "_world");
+    assert_eq!(
+        t!(key.clone(),).lookup(&es),
+        Lc::t(key, &LOCALES_TEST).lookup(&es)
+    );
 }
 
 #[pagetop::test]
 async fn translation_with_args() {
     setup().await;
 
-    let lc = Lc::l("test_hello_user").with_arg("userName", "Manuel");
+    let lc = t!("test_hello_user").with_arg("userName", "Manuel");
     let translation = lc.lookup(&Locale::resolve("es-ES"));
     assert_eq!(translation, Some("¡Hola, Manuel!".to_string()));
 }
@@ -35,7 +60,7 @@ async fn translation_with_args() {
 async fn using_escapes_text_args() {
     setup().await;
 
-    let lc = Lc::l("test_hello_user").with_arg("userName", r#"<a href="x">Ana & "Luis"</a>"#);
+    let lc = t!("test_hello_user").with_arg("userName", r#"<a href="x">Ana & "Luis"</a>"#);
     assert_eq!(
         lc.markup(&Locale::resolve("es-ES")).into_string(),
         "¡Hola, &lt;a href=&quot;x&quot;&gt;Ana &amp; &quot;Luis&quot;&lt;/a&gt;!"
@@ -47,7 +72,7 @@ async fn using_escapes_text_args() {
 async fn lookup_does_not_escape_text_args() {
     setup().await;
 
-    let lc = Lc::l("test_hello_user").with_arg("userName", "Ana & <Luis>");
+    let lc = t!("test_hello_user").with_arg("userName", "Ana & <Luis>");
     assert_eq!(
         lc.lookup(&Locale::resolve("es-ES")),
         Some("¡Hola, Ana & <Luis>!".to_string())
@@ -59,7 +84,7 @@ async fn using_keeps_markup_args() {
     setup().await;
 
     let name = "Ana & Luis";
-    let lc = Lc::l("test_hello_user").with_markup("userName", html! { strong { (name) } });
+    let lc = t!("test_hello_user").with_markup("userName", html! { strong { (name) } });
     assert_eq!(
         lc.markup(&Locale::resolve("es-ES")).into_string(),
         "¡Hola, <strong>Ana &amp; Luis</strong>!"
@@ -70,7 +95,7 @@ async fn using_keeps_markup_args() {
 async fn translation_with_plural_and_select() {
     setup().await;
 
-    let lc = Lc::l("test_shared_photos").with_args(vec![
+    let lc = t!("test_shared_photos").with_args(vec![
         ("userName", "Roberto"),
         ("photoCount", "3"),
         ("userGender", "male"),
@@ -86,7 +111,7 @@ async fn translation_with_plural_and_select() {
 async fn translation_with_number_selects_the_singular_plural_branch() {
     setup().await;
 
-    let lc = Lc::l("test_shared_photos")
+    let lc = t!("test_shared_photos")
         .with_arg("userName", "Roberto")
         .with_number("photoCount", 1)
         .with_arg("userGender", "male");
@@ -98,7 +123,7 @@ async fn translation_with_number_selects_the_singular_plural_branch() {
 async fn check_fallback_language() {
     setup().await;
 
-    let lc = Lc::l("test_hello_world");
+    let lc = t!("test_hello_world");
     let translation = lc.lookup(&Locale::resolve("xx-YY")); // Falls back to "en-US".
     assert_eq!(translation, Some("Hello world!".to_string()));
 }
@@ -107,7 +132,7 @@ async fn check_fallback_language() {
 async fn check_unknown_key() {
     setup().await;
 
-    let lc = Lc::l("non-existent-key");
+    let lc = t!("non-existent-key");
     let translation = lc.lookup(&Locale::resolve("en-US"));
     assert_eq!(translation, None);
 }
@@ -126,13 +151,13 @@ async fn literal_text_is_escaped_when_rendered_as_markup() {
     );
 }
 
-// Translation keys (`Lc::l()`/`Lc::t()`) are developer-authored `.ftl` content that may embed
-// HTML on purpose (e.g. `<strong>`), so `markup()` must keep rendering them unescaped.
+// Translation keys (`t!()`) are developer-authored `.ftl` content that may embed HTML on purpose
+// (e.g. `<strong>`), so `markup()` must keep rendering them unescaped.
 #[pagetop::test]
 async fn translated_text_is_not_escaped_when_rendered_as_markup() {
     setup().await;
 
-    let lc = Lc::l("test_hello_world");
+    let lc = t!("test_hello_world");
     let markup = lc.markup(&Locale::resolve("en-US"));
     assert_eq!(markup.into_string(), "Hello world!");
 }
@@ -218,7 +243,7 @@ async fn collation_key_orders_n_tilde_before_further_letters() {
 async fn collation_key_sorts_the_resolved_translation() {
     setup().await;
 
-    let lc = Lc::l("test_hello_world");
+    let lc = t!("test_hello_world");
     let key_en = lc.collation_key(&Locale::resolve("en-US"));
     let key_es = lc.collation_key(&Locale::resolve("es-ES"));
     assert_ne!(key_en, key_es);
@@ -229,7 +254,7 @@ async fn collation_key_sorts_the_resolved_translation() {
 async fn nested_lc_uses_the_same_language() {
     setup().await;
 
-    let lc = Lc::l("test_hello_user").with_lc("userName", Lc::l("test_hello_world"));
+    let lc = t!("test_hello_user").with_lc("userName", t!("test_hello_world"));
     assert_eq!(
         lc.lookup(&Locale::resolve("es-ES")),
         Some("¡Hola, ¡Hola mundo!!".to_string())
@@ -245,7 +270,7 @@ async fn nested_lc_uses_the_same_language() {
 async fn using_escapes_nested_fixed_text() {
     setup().await;
 
-    let lc = Lc::l("test_hello_user").with_lc("userName", Lc::n("<b>Ana</b>"));
+    let lc = t!("test_hello_user").with_lc("userName", Lc::n("<b>Ana</b>"));
     assert_eq!(
         lc.markup(&Locale::resolve("es-ES")).into_string(),
         "¡Hola, &lt;b&gt;Ana&lt;/b&gt;!"
@@ -257,7 +282,7 @@ async fn using_escapes_nested_fixed_text() {
 async fn lookup_keeps_nested_fixed_text() {
     setup().await;
 
-    let lc = Lc::l("test_hello_user").with_lc("userName", Lc::n("<b>Ana</b>"));
+    let lc = t!("test_hello_user").with_lc("userName", Lc::n("<b>Ana</b>"));
     assert_eq!(
         lc.lookup(&Locale::resolve("es-ES")),
         Some("¡Hola, <b>Ana</b>!".to_string())
@@ -269,8 +294,8 @@ async fn lookup_keeps_nested_fixed_text() {
 async fn using_escapes_the_arguments_of_a_nested_translation() {
     setup().await;
 
-    let inner = Lc::l("test_hello_user").with_arg("userName", "<i>Ana</i>");
-    let lc = Lc::l("test_hello_user").with_lc("userName", inner);
+    let inner = t!("test_hello_user").with_arg("userName", "<i>Ana</i>");
+    let lc = t!("test_hello_user").with_lc("userName", inner);
     assert_eq!(
         lc.markup(&Locale::resolve("es-ES")).into_string(),
         "¡Hola, ¡Hola, &lt;i&gt;Ana&lt;/i&gt;!!"
@@ -282,7 +307,7 @@ async fn using_escapes_the_arguments_of_a_nested_translation() {
 async fn nested_none_is_an_empty_argument() {
     setup().await;
 
-    let lc = Lc::l("test_hello_user").with_lc("userName", Lc::none());
+    let lc = t!("test_hello_user").with_lc("userName", Lc::none());
     assert_eq!(
         lc.lookup(&Locale::resolve("es-ES")),
         Some("¡Hola, !".to_string())

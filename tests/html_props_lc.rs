@@ -2,9 +2,12 @@ use pagetop::prelude::*;
 
 use std::borrow::Cow;
 
-// `button_delete` is a core translation: "Delete" in en-US and "Eliminar" in es-ES.
+// Translations of this test crate, so that `t!()` has a set of its own.
+include_locales!(LOCALES_TEST from "tests/locale");
+
+// `delete` is "Delete" in en-US and "Eliminar" in es-ES.
 fn delete() -> Lc {
-    Lc::l("button_delete")
+    t!("delete")
 }
 
 fn cx_with_lang(lang: &str) -> Context {
@@ -44,7 +47,7 @@ async fn set_with_lc_escapes_the_arguments_once() {
     let mut cx = cx_with_lang("en-US");
     let text = Props::default().with_prop(PropsOp::set(
         "title",
-        Lc::l("test_hello_user").with_arg("userName", r#"<a "b">&"#),
+        t!("test_hello_user").with_arg("userName", r#"<a "b">&"#),
     ));
     assert_eq!(
         render(&text, &mut cx),
@@ -54,7 +57,7 @@ async fn set_with_lc_escapes_the_arguments_once() {
     // Trusted markup is not inserted as markup in an attribute either.
     let markup = Props::default().with_prop(PropsOp::set(
         "title",
-        Lc::l("test_hello_user").with_markup("userName", html! { b { "x" } }),
+        t!("test_hello_user").with_markup("userName", html! { b { "x" } }),
     ));
     assert_eq!(
         render(&markup, &mut cx),
@@ -65,7 +68,7 @@ async fn set_with_lc_escapes_the_arguments_once() {
 #[pagetop::test]
 async fn set_with_lc_without_translation_leaves_the_attribute_out() {
     let props = Props::default()
-        .with_prop(PropsOp::set("title", Lc::l("no_such_key")))
+        .with_prop(PropsOp::set("title", t!("no_such_key")))
         .with_prop(PropsOp::set("aria-label", Lc::none()))
         .with_prop(PropsOp::set("data-x", "y"));
     assert_eq!(
@@ -171,7 +174,7 @@ async fn lookup_translates_into_the_given_language() {
 #[pagetop::test]
 async fn lookup_without_translation_returns_none() {
     let es = cx_with_lang("es-ES");
-    assert!(PropValue::from(Lc::l("no_such_key")).lookup(&es).is_none());
+    assert!(PropValue::from(t!("no_such_key")).lookup(&es).is_none());
     assert!(PropValue::from(Lc::none()).lookup(&es).is_none());
 }
 

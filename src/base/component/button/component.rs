@@ -306,7 +306,7 @@ impl Button {
     ///     .with_child(Button::save());
     /// ```
     pub fn save() -> Self {
-        Self::submit(Lc::l("button_save")).with_style(button::Style::Solid(Intent::Primary))
+        Self::submit(t!("button_save")).with_style(button::Style::Solid(Intent::Primary))
     }
 
     /// Crea el botón **«Guardar y nuevo»** de un formulario de alta.
@@ -323,7 +323,7 @@ impl Button {
     ///
     /// [`SaveAndNew::notice()`]: button::SaveAndNew::notice
     pub fn save_and_new() -> Self {
-        Self::submit(Lc::l("button_save_and_new"))
+        Self::submit(t!("button_save_and_new"))
             .with_name("save_and_new")
             .with_value("1")
             .with_style(button::Style::Outline(Intent::Primary))
@@ -344,7 +344,7 @@ impl Button {
     ///     .with_hidden_label(Lc::n("Item 1"));
     /// ```
     pub fn edit(route: impl Into<Route>) -> Self {
-        Self::anchor(Lc::l("button_edit"), route).with_style(button::Style::Solid(Intent::Primary))
+        Self::anchor(t!("button_edit"), route).with_style(button::Style::Solid(Intent::Primary))
     }
 
     /// Crea el botón **«Eliminar»** de un registro.
@@ -365,7 +365,7 @@ impl Button {
     ///     .with_prop(PropsOp::set("hx-confirm", "Delete «Item 1»?"));
     /// ```
     pub fn delete() -> Self {
-        Self::plain(Lc::l("button_delete")).with_style(button::Style::Solid(Intent::Severe))
+        Self::plain(t!("button_delete")).with_style(button::Style::Solid(Intent::Severe))
     }
 
     /// Crea el botón **«Cancelar»** que cierra un [`Dialog`] sin hacer nada.
@@ -390,7 +390,7 @@ impl Button {
     ///
     /// Para salir de un formulario hacia otra página se usa [`Button::cancel()`], que es un enlace.
     pub fn dismiss() -> Self {
-        Self::plain(Lc::l("button_cancel"))
+        Self::plain(t!("button_cancel"))
             .with_prop(PropsOp::set("data-dialog-dismiss", "modal"))
             .with_style(button::Style::Outline(Intent::Neutral))
     }
@@ -411,7 +411,7 @@ impl Button {
     /// Para cerrar un [`Dialog`] se usa [`Button::dismiss()`], que tiene el mismo texto pero no
     /// navega.
     pub fn cancel(route: impl Into<Route>) -> Self {
-        Self::anchor(Lc::l("button_cancel"), route).with_style(button::Style::Link)
+        Self::anchor(t!("button_cancel"), route).with_style(button::Style::Link)
     }
 
     /// Crea el enlace **«Volver»** para salir de una ficha o pantalla de sólo lectura.
@@ -425,7 +425,7 @@ impl Button {
     /// let back = Button::back("/items");
     /// ```
     pub fn back(route: impl Into<Route>) -> Self {
-        Self::anchor(Lc::l("button_back"), route).with_style(button::Style::Link)
+        Self::anchor(t!("button_back"), route).with_style(button::Style::Link)
     }
 
     // **< Button BUILDER >*************************************************************************

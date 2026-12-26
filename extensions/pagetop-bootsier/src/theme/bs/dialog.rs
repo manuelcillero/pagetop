@@ -42,7 +42,7 @@ pub(crate) async fn render(dialog: &Dialog, cx: &mut Context) -> Result<Markup, 
                             type="button"
                             class="btn-close"
                             data-bs-dismiss="modal"
-                            aria-label=[Lc::l("dialog_close").lookup(cx)]
+                            aria-label=[Dialog::close_label().lookup(cx)]
                         {}
                     }
                     div class="modal-body" { (body) }

@@ -1,9 +1,7 @@
 use crate::html::{Markup, PreEscaped, Render};
-use crate::{AutoDefault, CowStr, include_locales};
+use crate::{AutoDefault, CowStr, LOCALES_PAGETOP};
 
 use super::{LangId, LangIdExt, Locale};
-
-include_locales!(LOCALES_PAGETOP);
 
 use fluent_templates::Loader;
 use fluent_templates::StaticLoader as Locales;
@@ -83,9 +81,11 @@ fn needs_escape(text: &str) -> bool {
 /// Cada instancia puede representar:
 ///
 /// - Un texto puro (`n()`) que no requiere traducción.
-/// - Una clave para traducir un texto del conjunto de traducciones predefinidas de PageTop (`l()`).
 /// - Una clave para traducir de un conjunto concreto de traducciones (`t()`).
 /// - Ningún contenido (`none()`), para representar la ausencia en un campo `Lc` opcional.
+///
+/// Las claves se escriben normalmente con la macro [`t!`], que traduce con las del propio
+/// *crate*: `t!("clave")`.
 ///
 /// # ¿Cuál usar, `get()`, `lookup()` o `markup()`?
 ///
@@ -105,7 +105,7 @@ fn needs_escape(text: &str) -> bool {
 /// - [`markup()`] devuelve [`Markup`] para presentar al usuario, listo para insertarse en el
 ///   contenido de una plantilla (`(x.markup(cx))` dentro de [`html!`]). Nunca devuelve `None`, por
 ///   lo que una traducción no encontrada se convierte en marcado vacío. Para `n()` se escapa el
-///   texto, y también los argumentos de texto de `l()`/`t()`, para evitar HTML no controlado. Para
+///   texto, y también los argumentos de texto de `t()`, para evitar HTML no controlado. Para
 ///   valores de atributo, usa siempre [`lookup()`].
 ///
 /// # Ejemplo
@@ -114,35 +114,29 @@ fn needs_escape(text: &str) -> bool {
 ///
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
+/// include_locales!(LOCALES_CUSTOM);
+///
+/// # fn main() {
 /// // Texto literal sin traducción.
 /// let raw = Lc::n("© 2025 PageTop").get();
 ///
-/// // Traducción simple con clave y argumentos.
-/// let hello = Lc::l("greeting")
+/// // Traducción con una clave del crate, argumentos y fuente de idioma.
+/// let hello = t!("greeting")
 ///     .with_arg("name", "Manuel")
-///     .get();
-/// ```
+///     .lookup(&Locale::resolve("it"));
 ///
-/// También sirve para traducciones contra un conjunto de recursos concreto. Dentro del *crate* que
-/// los declara se escribe con la función `t()` que crea [`include_locales!`], atajo de `Lc::t()`
-/// para ese conjunto.
-///
-/// ```rust,no_run
-/// # use pagetop::prelude::*;
-/// include_locales!(LOCALES_CUSTOM);
-///
-/// // Traducción con clave, conjunto de traducciones y fuente de idioma.
-/// let bye = t("goodbye").lookup(&Locale::resolve("it"));
-///
-/// // Lo mismo sin el atajo.
-/// let bye = Lc::t("goodbye", &LOCALES_CUSTOM).lookup(&Locale::resolve("it"));
+/// // Lo mismo sin la macro, con la clave y el conjunto de traducciones.
+/// let hello = Lc::t("greeting", &LOCALES_CUSTOM)
+///     .with_arg("name", "Manuel")
+///     .lookup(&Locale::resolve("it"));
+/// # }
 /// ```
 ///
 /// [`get()`]: Self::get
 /// [`lookup()`]: Self::lookup
 /// [`markup()`]: Self::markup
 /// [`html!`]: crate::html::html
-/// [`include_locales!`]: crate::include_locales
+/// [`t!`]: crate::t
 #[derive(AutoDefault, Clone)]
 pub struct Lc {
     op: LcKind,
@@ -171,22 +165,12 @@ impl Lc {
         }
     }
 
-    /// **l** = «library». Crea una instancia con una clave del conjunto de traducciones
-    /// predefinidas propias de PageTop.
-    pub fn l(key: impl Into<CowStr>) -> Self {
-        Self {
-            op: LcKind::Translate(key.into()),
-            ..Default::default()
-        }
-    }
-
     /// **t** = «translate». Crea una instancia con una clave de un conjunto de traducciones
     /// específico.
     ///
-    /// Dentro del *crate* que declara las traducciones se usa el atajo `t(key)` que crea
-    /// [`include_locales!`], sin repetir el conjunto en cada llamada.
-    ///
-    /// [`include_locales!`]: crate::include_locales
+    /// Es lo que crea [`t!`](crate::t) con `t!("clave")` dentro del *crate* que declara las
+    /// traducciones con [`include_locales!`](crate::include_locales), sin repetir el conjunto en
+    /// cada llamada.
     pub fn t(key: impl Into<CowStr>, locales: &'static Locales) -> Self {
         Self {
             op: LcKind::Translate(key.into()),
@@ -260,8 +244,11 @@ impl Lc {
     ///
     /// ```rust,no_run
     /// # use pagetop::prelude::*;
+    /// # include_locales!(LOCALES_SAMPLE);
+    /// # fn main() {
     /// // "1 año" / "3 años", según el idioma y el valor de `n`.
-    /// let text = Lc::l("years_count").with_number("n", 3).get();
+    /// let text = t!("years_count").with_number("n", 3).get();
+    /// # }
     /// ```
     ///
     /// [`with_arg()`]: Self::with_arg
@@ -283,10 +270,13 @@ impl Lc {
     ///
     /// ```rust,no_run
     /// # use pagetop::prelude::*;
+    /// # include_locales!(LOCALES_SAMPLE);
+    /// # fn main() {
     /// let link = html! { a href="https://pagetop.cillero.es" { "PageTop" } };
-    /// let text = Lc::l("poweredby_pagetop")
-    ///     .with_markup("pagetop_link", link)
+    /// let text = t!("powered_by")
+    ///     .with_markup("link", link)
     ///     .markup(&Locale::resolve("es"));
+    /// # }
     /// ```
     ///
     /// [`markup()`]: Self::markup
@@ -313,9 +303,12 @@ impl Lc {
     ///
     /// ```rust,no_run
     /// # use pagetop::prelude::*;
-    /// let title = Lc::l("language");
-    /// let label = Lc::l("greeting").with_lc("name", title);
+    /// # include_locales!(LOCALES_SAMPLE);
+    /// # fn main() {
+    /// let title = t!("language");
+    /// let label = t!("greeting").with_lc("name", title);
     /// let text = label.lookup(&Locale::resolve("es"));
+    /// # }
     /// ```
     ///
     /// [`markup()`]: Self::markup
@@ -360,11 +353,14 @@ impl Lc {
     ///
     /// ```rust
     /// # use pagetop::prelude::*;
-    /// assert!(Lc::l("test_hello_world").has_key());
-    /// assert!(!Lc::l("test_hello_nobody").has_key());
-    /// assert!(Lc::l("test_hello_user").with_arg("userName", "Ana").has_key());
-    /// assert!(!Lc::l("test_hello_user").has_key());
+    /// # include_locales!(LOCALES_SAMPLE from "tests/locale");
+    /// # fn main() {
+    /// assert!(t!("test_hello_world").has_key());
+    /// assert!(!t!("test_hello_nobody").has_key());
+    /// assert!(t!("test_hello_user").with_arg("userName", "Ana").has_key());
+    /// assert!(!t!("test_hello_user").has_key());
     /// assert!(!Lc::n("Hello world!").has_key());
+    /// # }
     /// ```
     ///
     /// [`n()`]: Self::n
@@ -394,7 +390,10 @@ impl Lc {
     ///
     /// ```rust,no_run
     /// # use pagetop::prelude::*;
-    /// let text = Lc::l("greeting").with_arg("name", "Manuel").get();
+    /// # include_locales!(LOCALES_SAMPLE);
+    /// # fn main() {
+    /// let text = t!("greeting").with_arg("name", "Manuel").get();
+    /// # }
     /// ```
     pub fn get(&self) -> Option<String> {
         self.lookup(&Locale::default())
@@ -412,6 +411,7 @@ impl Lc {
     ///
     /// ```rust,no_run
     /// # use pagetop::prelude::*;
+    /// # include_locales!(LOCALES_SAMPLE);
     /// struct ResourceLang;
     ///
     /// impl LangId for ResourceLang {
@@ -420,8 +420,10 @@ impl Lc {
     ///     }
     /// }
     ///
+    /// # fn main() {
     /// let r = ResourceLang;
-    /// let text = Lc::l("greeting").with_arg("name", "Usuario").lookup(&r);
+    /// let text = t!("greeting").with_arg("name", "Usuario").lookup(&r);
+    /// # }
     /// ```
     ///
     /// [`markup()`]: Self::markup
@@ -434,23 +436,26 @@ impl Lc {
     ///
     /// Devuelve un marcado vacío si no aplica o no encuentra una traducción válida.
     ///
-    /// Las claves de traducción (`l()`/`t()`) son texto de confianza, con traducciones en ficheros
-    /// `.ftl` que pueden incluir marcado HTML (p. ej. `<strong>`, enlaces, etc.) que se insertan
-    /// tal cual. El texto literal (`n()`) y los argumentos de texto ([`with_arg()`]), en cambio,
-    /// suelen venir de datos en tiempo de ejecución que no deben interpretarse como marcado, por lo
-    /// que se escapan igual que cualquier otro valor interpolado con [`html!`]. El marcado de
-    /// confianza que se pasa como argumento con [`with_markup()`] se inserta sin escapar.
+    /// Las claves de traducción (`t()`) son texto de confianza, con traducciones en ficheros `.ftl`
+    /// que pueden incluir marcado HTML (p. ej. `<strong>`, enlaces, etc.) que se insertan tal cual.
+    /// El texto literal (`n()`) y los argumentos de texto ([`with_arg()`]), en cambio, suelen venir
+    /// de datos en tiempo de ejecución que no deben interpretarse como marcado, por lo que se
+    /// escapan igual que cualquier otro valor interpolado con [`html!`]. El marcado de confianza
+    /// que se pasa como argumento con [`with_markup()`] se inserta sin escapar.
     ///
     /// No debe usarse para un valor de atributo (`attr=(...)` en [`html!`]): el marcado de
-    /// confianza que se aplica en `l()`/`t()` no tiene sentido ahí, y podría romper el delimitador
-    /// del atributo si la traducción contuviera una comilla. Para atributos, usa siempre
-    /// [`lookup()`] en su lugar.
+    /// confianza que se aplica en `t()` no tiene sentido ahí, y podría romper el delimitador del
+    /// atributo si la traducción contuviera una comilla. Para atributos, usa siempre [`lookup()`]
+    /// en su lugar.
     ///
     /// # Ejemplo
     ///
     /// ```rust,no_run
     /// # use pagetop::prelude::*;
-    /// let html = Lc::l("welcome.message").markup(&Locale::resolve("es"));
+    /// # include_locales!(LOCALES_SAMPLE);
+    /// # fn main() {
+    /// let html = t!("welcome-message").markup(&Locale::resolve("es"));
+    /// # }
     /// ```
     ///
     /// [`with_arg()`]: Self::with_arg

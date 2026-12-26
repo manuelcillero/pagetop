@@ -1,7 +1,6 @@
 use pagetop::prelude::*;
 
 use crate::settings::{SettingFieldType, SettingsSchema, get_or};
-use crate::t;
 
 /// Formulario de un [`SettingsSchema`], con los valores guardados en la tabla `settings`.
 ///
@@ -176,7 +175,7 @@ impl Component for ConfigForm {
                 }
                 div class="admin-form-actions" {
                     button class="admin-btn admin-btn-primary" type="submit" {
-                        (t("config-save-label").markup(cx))
+                        (t!("config-save-label").markup(cx))
                     }
                 }
             }

@@ -1,4 +1,4 @@
-use crate::{global, trace, util};
+use crate::{global, t, trace, util};
 
 use super::languages::{LANGUAGES, SUPPORTED};
 use super::{LanguageIdentifier, Lc, langid};
@@ -217,7 +217,7 @@ impl Locale {
     pub fn supported_languages() -> Vec<(&'static LanguageIdentifier, Lc)> {
         SUPPORTED
             .iter()
-            .map(|(langid, key)| (*langid, Lc::l(*key)))
+            .map(|(langid, key)| (*langid, t!(*key)))
             .collect()
     }
 

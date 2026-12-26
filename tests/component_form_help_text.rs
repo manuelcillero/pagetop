@@ -3,6 +3,9 @@ use pagetop::prelude::*;
 // The help text of a field gets an id and the control points to it with `aria-describedby`, so
 // screen readers announce it when the control gets the focus.
 
+// Translations of this test crate, so that `t!()` has a set of its own.
+include_locales!(LOCALES_TEST from "tests/locale");
+
 async fn render(component: &mut impl Component) -> String {
     component
         .render(&mut Context::default())
@@ -188,7 +191,7 @@ async fn help_class_can_be_replaced() {
 async fn help_without_translation_keeps_the_linked_element() {
     let cx = Context::default();
     // A missing translation still renders the element, so `aria-describedby` never dangles.
-    let missing = Lc::l("no_such_key_for_help");
+    let missing = t!("no_such_key_for_help");
     let field = form::parts::Help::new(&missing, Some("edit-x-input"));
     assert_eq!(field.id(), Some("edit-x-input-help"));
     assert_eq!(

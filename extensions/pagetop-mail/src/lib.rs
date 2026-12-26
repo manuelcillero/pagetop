@@ -109,15 +109,15 @@ struct Welcome {
 
 impl MailTemplate for Welcome {
     fn subject(&self, cx: &Context) -> String {
-        t("welcome-subject").lookup(cx).unwrap_or_default()
+        t!("welcome-subject").lookup(cx).unwrap_or_default()
     }
 
     fn html(&self, cx: &Context) -> Option<Markup> {
-        let greeting = t("welcome-greeting").with_arg("name", self.name.clone());
+        let greeting = t!("welcome-greeting").with_arg("name", self.name.clone());
         Some(html! {
             p { (greeting.markup(cx)) }
             p {
-                a href=(absolute_url("/shop")) { (t("welcome-visit").markup(cx)) }
+                a href=(absolute_url("/shop")) { (t!("welcome-visit").markup(cx)) }
             }
         })
     }
@@ -131,6 +131,7 @@ async fn welcome(request: HttpRequest) -> Result<(), MailError> {
         .send()
         .await
 }
+# fn main() {}
 ```
 
 ## Enlaces en los correos
@@ -311,11 +312,11 @@ pub struct Mail;
 #[async_trait]
 impl Extension for Mail {
     fn name(&self) -> Lc {
-        t("extension_name")
+        t!("extension_name")
     }
 
     fn description(&self) -> Lc {
-        t("extension_description")
+        t!("extension_description")
     }
 
     #[cfg(feature = "queue")]

@@ -367,11 +367,11 @@ pub struct Cron;
 #[async_trait]
 impl Extension for Cron {
     fn name(&self) -> Lc {
-        t("extension_name")
+        t!("extension_name")
     }
 
     fn description(&self) -> Lc {
-        t("extension_description")
+        t!("extension_description")
     }
 
     fn settings(&self) -> Option<&'static dyn LoadSettings> {

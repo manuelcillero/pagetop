@@ -89,17 +89,21 @@
 //! Y *voilà*, sólo queda operar con los idiomas soportados por PageTop usando [`Locale`] y traducir
 //! textos con [`Lc`].
 //!
-//! La macro declara también la función `t()`, que traduce con las claves de esos recursos.
-//! Declarada en la raíz del *crate*, se usa en cualquiera de sus módulos con `use crate::t;`:
+//! Los textos se traducen con la macro [`t!`](crate::t), que llega con el preludio: `t!("clave")`
+//! traduce con las claves de esos recursos.
 //!
 //! ```rust,no_run
 //! # use pagetop::prelude::*;
-//! # include_locales!(LOCALES_SAMPLE);
-//! let hello = t("hello-user").with_arg("userName", "Ana");
+//! include_locales!(LOCALES_SAMPLE);
+//!
+//! fn hello(name: &str) -> Lc {
+//!     t!("hello-user").with_arg("userName", name.to_owned())
+//! }
+//! # fn main() {}
 //! ```
 //!
-//! `t("hello-user")` equivale a `Lc::t("hello-user", &LOCALES_SAMPLE)`. Dónde declararla y qué
-//! cuidar, en [`include_locales!`](crate::include_locales).
+//! `t!("hello-user")` equivale a `Lc::t("hello-user", &LOCALES_SAMPLE)`. Dónde declarar los
+//! recursos y qué cuidar, en [`include_locales!`](crate::include_locales).
 
 pub use fluent_templates;
 pub use unic_langid::{CharacterDirection, LanguageIdentifier};
@@ -126,33 +130,25 @@ pub use lc::Lc;
 ///
 /// - `$dir_locales`, con los subdirectorios de cada idioma. Por ejemplo, `"files/ftl"` o
 ///   `"assets/translations"`. Si no se indica, se usará el directorio por defecto `"src/locale"`.
-/// - `$core_locales`, que añade un conjunto de traducciones que se cargan para **todos** los
-///   idiomas. Sirve para definir textos comunes que no tienen por qué duplicarse en cada
-///   subdirectorio de idioma.
+/// - `$core_locales`, un archivo FTL que se carga para **todos** los idiomas, con los textos que
+///   no cambian con el idioma (un nombre propio, una marca), para no repetirlos en el subdirectorio
+///   de cada uno.
 ///
 /// Cada extensión o tema puede definir sus propios recursos de traducción usando esta macro. Para
 /// más detalles sobre el sistema de localización consulta el módulo [`locale`](crate::locale).
 ///
 /// # Qué declara
 ///
-/// La macro declara dos elementos en el módulo donde se invoca, los dos con alcance de *crate*
-/// (`pub(crate)`):
-///
-/// - La variable estática `$LOCALES`, con las traducciones.
-/// - La función `t(key)`, que crea un [`Lc`](crate::locale::Lc) con una clave de esas
-///   traducciones. Es el atajo de [`Lc::t()`](crate::locale::Lc::t) para el propio *crate*:
-///   `t("greeting")` equivale a `Lc::t("greeting", &LOCALES_SAMPLE)`. La clave puede ser un
-///   literal o una cadena que se calcula, como `t(util::join!("color-", name))`.
-///
-/// Dentro del *crate* se traduce siempre con `t()`. Si no se usa, no hay aviso de código sin usar.
+/// La macro declara la variable estática `$LOCALES`, con las traducciones y alcance de *crate*
+/// (`pub(crate)`), y un alias oculto con el que la macro [`t!`](crate::t) la encuentra sin
+/// nombrarla. Dentro del *crate* se traduce siempre con `t!("clave")`, que equivale a
+/// `Lc::t("clave", &LOCALES_SAMPLE)`.
 ///
 /// # Dónde se declara
 ///
 /// Una sola vez, en la raíz del *crate* (`lib.rs`, o `main.rs` en una aplicación sin biblioteca),
-/// para que las traducciones y `t()` estén al alcance de todos sus módulos:
-///
-/// - En la raíz, `t()` se usa directamente.
-/// - En cualquier otro módulo, se importa con `use crate::t;`.
+/// porque `t!` busca allí las traducciones. La macro `t!` llega con el preludio, así que sirve
+/// igual en todos sus módulos:
 ///
 /// ```rust,no_run
 /// # use pagetop::prelude::*;
@@ -160,26 +156,27 @@ pub use lc::Lc;
 /// include_locales!(LOCALES_SAMPLE);
 ///
 /// fn welcome(name: &str) -> Lc {
-///     t("welcome").with_arg("name", name.to_owned())
+///     t!("welcome").with_arg("name", name.to_owned())
 /// }
 ///
 /// // En cualquier otro módulo:
 /// mod notices {
 ///     use pagetop::prelude::*;
 ///
-///     use crate::t;
-///
 ///     pub fn count(total: u32) -> Lc {
-///         t("notices").with_number("total", total)
+///         t!("notices").with_number("total", total)
 ///     }
 /// }
 /// # fn main() {}
 /// ```
 ///
-/// Al declarar `t`, la macro no compila dos veces en un mismo módulo, ni en uno que ya declare o
-/// importe por su nombre una función, una constante o una variable estática `t`. Y dentro del
-/// ámbito de una variable llamada `t` (`|t| ...`, `for t in ...`), la variable tapa la función: hay
-/// que renombrar la variable.
+/// Declarada en otro módulo, `t!("clave")` no compila, porque no encuentra las traducciones en la
+/// raíz; declarada dos veces, no compila el alias.
+///
+/// Cada prueba de `tests/`, cada ejemplo de `examples/` y cada ejemplo de la documentación es un
+/// *crate* aparte: si usa `t!`, declara sus propias traducciones. Un ejemplo de la documentación
+/// necesita además su propio `fn main()`, porque rustdoc mete en uno el ejemplo que no lo tiene, y
+/// entonces la macro ya no está en la raíz.
 ///
 /// # Ejemplos
 ///
@@ -190,10 +187,10 @@ pub use lc::Lc;
 /// include_locales!(LOCALES_SAMPLE);
 /// ```
 ///
-/// Uso indicando recursos comunes (además de `"src/locale"`):
+/// Uso con un archivo para todos los idiomas (además de `"src/locale"`):
 ///
 /// ```rust,ignore
-/// include_locales!(LOCALES_SAMPLE, "src/core-locale");
+/// include_locales!(LOCALES_SAMPLE, "src/core-locale.ftl");
 /// ```
 ///
 /// Uso con un directorio de recursos Fluent alternativo:
@@ -219,10 +216,51 @@ macro_rules! include_locales {
             };
         }
 
-        // Sin `allow(dead_code)`, avisaría en todo crate que declare traducciones y no use `t()`.
-        #[allow(dead_code)]
-        pub(crate) fn t(key: impl Into<$crate::CowStr>) -> $crate::locale::Lc {
-            $crate::locale::Lc::t(key, &$LOCALES)
-        }
+        // Nombre fijo con el que `t!` encuentra las traducciones en la raíz del crate. Sin
+        // `allow(unused_imports)`, avisaría en todo crate que declare traducciones y no use `t!`.
+        #[doc(hidden)]
+        #[allow(unused_imports)]
+        pub(crate) use $LOCALES as __LOCALES;
+    };
+}
+
+// **< t! >*****************************************************************************************
+
+/// Crea un texto localizado ([`Lc`](crate::locale::Lc)) con una clave de traducción.
+///
+/// `t!("clave")` traduce con las claves del propio *crate*, las que declara
+/// [`include_locales!`](crate::include_locales) en su raíz. Equivale a
+/// [`Lc::t("clave", &LOCALES_SAMPLE)`](crate::locale::Lc::t).
+///
+/// La clave puede ser un literal o una cadena que se calcula, como
+/// `t!(util::join!("color-", name))`. El resultado es un `Lc` como cualquier otro: admite
+/// argumentos (`with_arg()`, `with_number()`...) y se traduce con `markup()`, `lookup()` o `get()`.
+///
+/// ```rust,no_run
+/// # use pagetop::prelude::*;
+/// include_locales!(LOCALES_SAMPLE);
+///
+/// fn greeting(name: &str) -> Lc {
+///     t!("greeting").with_arg("name", name.to_owned())
+/// }
+/// # fn main() {}
+/// ```
+///
+/// Cada *crate* traduce sólo con sus claves: las de PageTop y las de otras extensiones no están a
+/// su alcance. Así, una extensión se traduce a otro idioma con sus propios archivos, sin tocar
+/// PageTop, y cada texto se traduce para la pantalla en que aparece. Un texto que se repite en
+/// varios *crates* se traduce en cada uno aunque coincida, porque en otro idioma puede no
+/// coincidir: «Active» es «Activo» para un usuario y «Activa» para una cuenta. Es lo que recomienda
+/// la guía de buenas prácticas de localización de Mozilla, que creó Fluent:
+/// [no reutilizar un texto en contextos distintos](https://mozilla-l10n.github.io/documentation/localization/dev_best_practices.html#dont-reuse-strings-in-different-contexts).
+//
+// `crate` (y no `$crate`) es deliberado: se resuelve en el crate que invoca la macro, donde
+// `include_locales!` declara el alias. La coma final opcional es la que añade `rustfmt` al partir
+// una llamada larga.
+#[macro_export]
+#[allow(clippy::crate_in_macro_def)]
+macro_rules! t {
+    ( $key:expr $(,)? ) => {
+        $crate::locale::Lc::t($key, &crate::__LOCALES)
     };
 }

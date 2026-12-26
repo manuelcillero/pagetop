@@ -163,7 +163,7 @@ pub struct Pager {
     /// Devuelve la visibilidad del formulario para saltar directamente a una página.
     jump: PagerVisibility,
     /// Devuelve la etiqueta de accesibilidad (`aria-label`) del elemento `<nav>`.
-    #[default(Lc::l("pager_aria_label"))]
+    #[default(t!("pager_aria_label"))]
     aria_label: Lc,
 }
 
@@ -243,7 +243,7 @@ impl Component for Pager {
                     @let first = (page - 1) * items_per_page + 1;
                     @let last = (page * items_per_page).min(self.total_items());
                     span class="pager-summary" {
-                        (Lc::l("pager_summary")
+                        (t!("pager_summary")
                             .with_arg("first", first.to_string())
                             .with_arg("last", last.to_string())
                             .with_arg("total", self.total_items().to_string())
@@ -256,9 +256,9 @@ impl Component for Pager {
                             a class="page-link"
                                 href=[(!first_disabled).then(|| Self::page_route(&route, page - 1))]
                                 aria-disabled=[first_disabled.then_some("true")]
-                                aria-label=[Lc::l("pager_previous_aria_label").lookup(cx)] {
+                                aria-label=[t!("pager_previous_aria_label").lookup(cx)] {
                                 span class="page-link-icon" {
-                                    (Lc::l("pager_previous_label").markup(cx))
+                                    (t!("pager_previous_label").markup(cx))
                                 }
                             }
                         }
@@ -287,9 +287,9 @@ impl Component for Pager {
                             a class="page-link"
                                 href=[(!last_disabled).then(|| Self::page_route(&route, page + 1))]
                                 aria-disabled=[last_disabled.then_some("true")]
-                                aria-label=[Lc::l("pager_next_aria_label").lookup(cx)] {
+                                aria-label=[t!("pager_next_aria_label").lookup(cx)] {
                                 span class="page-link-icon" {
-                                    (Lc::l("pager_next_label").markup(cx))
+                                    (t!("pager_next_label").markup(cx))
                                 }
                             }
                         }
@@ -332,9 +332,9 @@ impl Component for Pager {
                             .with_value(Some(page)),
                     )
                     .with_child(
-                        Button::submit(Lc::l("pager_goto_button"))
+                        Button::submit(t!("pager_goto_button"))
                             .with_prop(PropsOp::add_classes("pager-jump-button"))
-                            .with_title(Lc::l("pager_goto_label")),
+                            .with_title(t!("pager_goto_label")),
                     )
                     .render(cx).await
                 }) }

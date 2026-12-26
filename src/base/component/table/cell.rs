@@ -4,7 +4,7 @@ use crate::prelude::*;
 ///
 /// El contenido es una lista [`Children`] para admitir cualquier número de componentes.
 /// [`Cell::new()`] añade un componente como contenido inicial, normalmente un [`Lc`] con un
-/// texto fijo ([`Lc::n()`]) o con una clave de traducción ([`Lc::l()`]/[`Lc::t()`]).
+/// texto fijo ([`Lc::n()`]) o con una clave de traducción ([`t!`]).
 ///
 /// Un `&str`, un `String` o un [`Lc`] se convierten directamente en `Cell`; para estos tipos no
 /// sería necesario llamar a [`Cell::new()`] de forma explícita.
@@ -12,9 +12,13 @@ use crate::prelude::*;
 /// ```rust,no_run
 /// use pagetop::prelude::*;
 ///
+/// include_locales!(LOCALES_SAMPLE);
+///
+/// # fn main() {
 /// let email: table::Cell = "ana@example.com".into();
-/// let label: table::Cell = Lc::l("table-status").into();
+/// let label: table::Cell = t!("table-status").into();
 /// let name = table::Cell::new(Html::with(|_| html! { "Julia" }));
+/// # }
 /// ```
 #[derive(AutoDefault, Clone, Debug, Getters)]
 pub struct Cell {

@@ -3,7 +3,7 @@ use crate::base::action::admin::{DeclareAdminPages, DeclareAdminSections};
 use crate::base::component::{Icon, icon};
 use crate::core::component::{Context, Contextual};
 use crate::locale::Lc;
-use crate::{Getters, Weight, builder_impl, trace, util};
+use crate::{Getters, Weight, builder_impl, t, trace, util};
 
 use super::bag::{AdminPageBag, AdminSectionBag};
 
@@ -509,7 +509,7 @@ fn default_sections() -> Vec<AdminSection> {
     sections
         .into_iter()
         .map(|(key, title, weight, icon)| {
-            AdminSection::new(key, Lc::l(title))
+            AdminSection::new(key, t!(title))
                 .with_weight(weight)
                 .with_icon(Icon::with(icon))
         })

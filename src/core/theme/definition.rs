@@ -8,6 +8,7 @@ use crate::global;
 use crate::html::{Markup, html};
 use crate::locale::Lc;
 use crate::response::Page;
+use crate::t;
 use crate::web::http::StatusCode;
 
 /// Interfaz común que debe implementar cualquier tema de PageTop.
@@ -338,14 +339,14 @@ pub trait Theme: Extension + Send + Sync {
         if let Some(parent) = self.parent() {
             return parent.error_403(page);
         }
-        page.alter_title(Lc::l("error403_title")).alter_child_in(
+        page.alter_title(t!("error403_title")).alter_child_in(
             &CoreRegions::Content,
             ChildOp::Prepend(
                 Html::with(move |cx| {
                     html! {
                         div {
-                            h1 { (Lc::l("error403_alert").markup(cx)) }
-                            p { (Lc::l("error403_help").markup(cx)) }
+                            h1 { (t!("error403_alert").markup(cx)) }
+                            p { (t!("error403_help").markup(cx)) }
                         }
                     }
                 })
@@ -364,14 +365,14 @@ pub trait Theme: Extension + Send + Sync {
         if let Some(parent) = self.parent() {
             return parent.error_404(page);
         }
-        page.alter_title(Lc::l("error404_title")).alter_child_in(
+        page.alter_title(t!("error404_title")).alter_child_in(
             &CoreRegions::Content,
             ChildOp::Prepend(
                 Html::with(move |cx| {
                     html! {
                         div {
-                            h1 { (Lc::l("error404_alert").markup(cx)) }
-                            p { (Lc::l("error404_help").markup(cx)) }
+                            h1 { (t!("error404_alert").markup(cx)) }
+                            p { (t!("error404_help").markup(cx)) }
                         }
                     }
                 })
@@ -416,7 +417,7 @@ pub trait Theme: Extension + Send + Sync {
             &CoreRegions::Content,
             ChildOp::Prepend(
                 Intro::custom()
-                    .with_title(Lc::l("error_code").with_arg("code", code.to_string()))
+                    .with_title(t!("error_code").with_arg("code", code.to_string()))
                     .with_slogan(Lc::n(code.to_string()))
                     .with_child(Html::with(move |cx| {
                         html! {

@@ -99,7 +99,7 @@ impl Component for Dialog {
                         type="button"
                         class="dialog-close"
                         data-dialog-dismiss="modal"
-                        aria-label=[Lc::l("dialog_close").lookup(cx)]
+                        aria-label=[Self::close_label().lookup(cx)]
                     {}
                 }
                 div class="dialog-body" { (body) }
@@ -148,5 +148,15 @@ impl Dialog {
     pub fn with_footer(mut self, op: impl Into<ChildOp>) -> Self {
         self.footer.alter_child(op.into());
         self
+    }
+
+    // **< Dialog GETTERS >*************************************************************************
+
+    /// Devuelve el texto del botón de cierre para los lectores de pantalla.
+    ///
+    /// Usa la clave `dialog_close`. Sirve a los temas que pintan su propio diálogo, para que su
+    /// botón de cierre diga lo mismo.
+    pub fn close_label() -> Lc {
+        t!("dialog_close")
     }
 }

@@ -20,7 +20,7 @@ button_back = Volver
 dialog_close = Cerrar diálogo
 
 # Dropdown component.
-dropdown_toggle = Alternar menú desplegable
+dropdown_toggle = Mostrar/ocultar menú
 dropdown_default_title = Menú desplegable
 
 # Form components.
@@ -75,7 +75,7 @@ list_view_summary = { $count ->
 }
 
 # Navbar component.
-navbar_toggle = Alternar navegación
+navbar_toggle = Mostrar/ocultar navegación
 
 # Pager component.
 pager_aria_label = Navegación de páginas

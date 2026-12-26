@@ -58,7 +58,7 @@ pub struct Table {
     /// Devuelve las filas de datos de la tabla, en orden de aparición.
     rows: Vec<table::Row>,
     /// Devuelve el mensaje mostrado cuando no hay filas, o `None` si está desactivado.
-    #[default(Some(Lc::l("table_empty")))]
+    #[default(Some(t!("table_empty")))]
     empty: Option<Lc>,
 }
 

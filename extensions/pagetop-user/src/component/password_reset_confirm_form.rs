@@ -3,7 +3,6 @@
 use pagetop::prelude::*;
 
 use crate::component::{PasswordConfirm, error_banner};
-use crate::t;
 
 /// Formulario para elegir la nueva contraseña desde el enlace de recuperación.
 ///
@@ -27,9 +26,9 @@ impl Component for PasswordResetConfirmForm {
             .with_id("user-new-password-form")
             .with_method(form::Method::Post)
             .with_child(error_banner(self.error.clone()))
-            .with_child(PasswordConfirm::new().with_password_label(t("field-new-password")))
+            .with_child(PasswordConfirm::new().with_password_label(t!("field-new-password")))
             .with_child(
-                Button::submit(t("btn-set-password"))
+                Button::submit(t!("btn-set-password"))
                     .with_style(button::Style::Solid(Intent::Primary)),
             );
 

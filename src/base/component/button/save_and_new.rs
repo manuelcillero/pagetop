@@ -48,6 +48,6 @@ impl SaveAndNew {
 
     /// Aviso para el formulario vacío tras guardar: «Guardado. Puedes crear otro registro.».
     pub fn notice() -> Lc {
-        Lc::l("button_save_and_new_notice")
+        t!("button_save_and_new_notice")
     }
 }

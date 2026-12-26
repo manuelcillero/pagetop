@@ -11,7 +11,7 @@ use pagetop_seaorm::db::*;
 use pagetop_seaorm::install_migrations;
 
 use crate::transport::{self, Composed};
-use crate::{Email, MailError, config, outbox, t};
+use crate::{Email, MailError, config, outbox};
 
 use lettre::Address;
 use lettre::address::Envelope;
@@ -55,7 +55,7 @@ pub(crate) fn declare_jobs(jobs: &mut CronJobs) {
             Schedule::fixed_delay(Duration::minutes(1)),
             process,
         )
-        .with_title(t("queue_job_title")),
+        .with_title(t!("queue_job_title")),
     );
 }
 

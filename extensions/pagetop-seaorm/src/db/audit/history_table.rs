@@ -6,7 +6,6 @@ use std::fmt;
 use std::sync::Arc;
 
 use super::{HistoryEntry, REDACTED};
-use crate::t;
 
 type FnColumnLabel = Arc<dyn Fn(&str) -> Lc + Send + Sync>;
 type FnValue = Arc<dyn Fn(&str, &Json, &Context) -> Option<Lc> + Send + Sync>;
@@ -79,11 +78,11 @@ impl Component for HistoryTable {
     async fn prepare(&self, cx: &mut Context) -> Result<Markup, ComponentError> {
         let mut table = Table::new()
             .with_prop(PropsOp::add_classes("audit-history"))
-            .with_column(t("history-when"))
-            .with_column(t("history-who"))
-            .with_column(t("history-action"))
-            .with_column(t("history-changes"))
-            .with_empty(t("history-empty"));
+            .with_column(t!("history-when"))
+            .with_column(t!("history-who"))
+            .with_column(t!("history-action"))
+            .with_column(t!("history-changes"))
+            .with_empty(t!("history-empty"));
         for entry in self.entries() {
             let when = cx.format_datetime(entry.at(), DateFormat::Medium, TimeFormat::Short);
             let changes = html! {
@@ -172,8 +171,8 @@ impl HistoryTable {
 pub fn display_value(value: &Json) -> Lc {
     match value {
         Json::Null => Lc::n("-"),
-        Json::Bool(yes) => t(if *yes { "value-yes" } else { "value-no" }),
-        Json::String(text) if text == REDACTED => t("value-redacted"),
+        Json::Bool(yes) => t!(if *yes { "value-yes" } else { "value-no" }),
+        Json::String(text) if text == REDACTED => t!("value-redacted"),
         Json::String(text) => Lc::n(text.clone()),
         Json::Array(items) => {
             let mut text = String::new();

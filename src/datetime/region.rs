@@ -1,4 +1,5 @@
 use crate::locale::Lc;
+use crate::t;
 
 /// Regiones de la base de datos de zonas horarias de la IANA.
 ///
@@ -89,7 +90,7 @@ impl TzRegion {
 
     /// Devuelve el nombre traducido de la región (p. ej. «Europa» en español).
     pub fn label(&self) -> Lc {
-        Lc::l(match self {
+        t!(match self {
             Self::Africa => "timezone_region_africa",
             Self::America => "timezone_region_america",
             Self::Antarctica => "timezone_region_antarctica",

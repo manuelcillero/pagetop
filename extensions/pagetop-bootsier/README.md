@@ -64,9 +64,9 @@ async fn homepage(request: HttpRequest) -> Result<Markup, ErrorPage> {
         .with_theme(&Bootsier)
         .with_child(
             Block::new()
-                .with_title(Lc::l("sample_title"))
+                .with_title(t!("sample_title"))
                 .with_child(Html::with(|cx| html! {
-                    p { (Lc::l("sample_content").markup(cx)) }
+                    p { (t!("sample_content").markup(cx)) }
                 })),
         )
         .render().await

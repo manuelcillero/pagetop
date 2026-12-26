@@ -77,10 +77,10 @@ impl Component for Theme {
                 .name()
                 .lookup(cx)
                 .unwrap_or_else(|| default_theme.short_name().to_owned());
-            let label = Lc::l("select_theme_site_default").with_arg("theme", default_name);
+            let label = t!("select_theme_site_default").with_arg("theme", default_name);
             field.alter_item(("", label));
         } else if !known {
-            field.alter_item(("", Lc::l("select_theme_placeholder")));
+            field.alter_item(("", t!("select_theme_placeholder")));
         }
 
         for theme in themes {

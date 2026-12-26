@@ -29,7 +29,6 @@ use crate::provider::{self, UserField};
 use crate::role_path;
 use crate::service::role_admin;
 use crate::service::user_admin::{self, UserListParams, UserSortField};
-use crate::t;
 use crate::trail;
 use crate::user_path;
 
@@ -78,7 +77,7 @@ pub(crate) async fn list_get(
         let mut cx = Context::admin(request);
         Ok(HtmxResponse::new(table.render(&mut cx).await).into_response())
     } else {
-        let title = t("title-admin-users");
+        let title = t!("title-admin-users");
         Ok(Page::admin(request)
             .with_title(title)
             .with_child(search_filter(query.q))
@@ -101,7 +100,7 @@ fn search_filter(current_query: Option<String>) -> ListFilter {
                     .with_id("user-admin-search")
                     .with_name("q")
                     .with_value(current_query.unwrap_or_default())
-                    .with_placeholder(t("field-search-users")),
+                    .with_placeholder(t!("field-search-users")),
             ),
         "#user-list",
     )
@@ -179,7 +178,7 @@ pub(crate) async fn new_get(
     let page = Page::admin(request);
     let provider = external_provider(query.provider.as_deref(), page.context());
     let allow_admin_field = provider.is_none() && viewer_is_admin;
-    let title = t("title-admin-user-new");
+    let title = t!("title-admin-user-new");
     Ok(page
         .with_title(title)
         .with_child(
@@ -297,7 +296,7 @@ pub(crate) async fn new_post(
                 .with_is_admin(is_admin)
                 .with_fields(fields.controls())
                 .with_errors(errors);
-            let title = t("title-admin-user-new");
+            let title = t!("title-admin-user-new");
             Ok(page
                 .with_title(title)
                 .with_child(form_component)
@@ -379,7 +378,7 @@ async fn render_edit_page(
     // Bloquear y activar exige además `user:block_accounts` (ver `status_post`).
     let can_change_status = has_permission(&request, &UserPermission::BlockAccounts);
     let mut page = Page::admin(request);
-    let title = t("title-admin-user-edit");
+    let title = t!("title-admin-user-edit");
     let actions = edit_actions(
         id,
         EditActions {
@@ -490,12 +489,12 @@ fn edit_actions(user_id: i32, state: EditActions, cx: &mut Context) -> Flex {
 
     let blocks = next_status == "blocked";
     let mut status_button =
-        Button::submit(t(label_key)).with_style(button::Style::Solid(Intent::Neutral));
+        Button::submit(t!(label_key)).with_style(button::Style::Solid(Intent::Neutral));
     if blocks {
         status_button = hx_confirm::confirm(
             BLOCK_DIALOG,
             status_button.with_prop(PropsOp::set(hx::POST, status_action.to_string())),
-            t("confirm-block-account").with_arg("name", state.username.clone()),
+            t!("confirm-block-account").with_arg("name", state.username.clone()),
         );
     }
     let status_form = Form::new()
@@ -507,7 +506,7 @@ fn edit_actions(user_id: i32, state: EditActions, cx: &mut Context) -> Flex {
     let mut container = Flex::buttons();
     if state.can_reset_password {
         container = container.with_child(
-            Button::anchor(t("btn-reset-password"), password_href)
+            Button::anchor(t!("btn-reset-password"), password_href)
                 .with_style(button::Style::Solid(Intent::Neutral)),
         );
     }
@@ -516,8 +515,8 @@ fn edit_actions(user_id: i32, state: EditActions, cx: &mut Context) -> Flex {
         if blocks {
             container = container.with_child(hx_confirm::dialog(
                 BLOCK_DIALOG,
-                t("confirm-block-title"),
-                Button::plain(t("btn-block")).with_style(button::Style::Solid(Intent::Severe)),
+                t!("confirm-block-title"),
+                Button::plain(t!("btn-block")).with_style(button::Style::Solid(Intent::Severe)),
             ));
         }
     }
@@ -537,7 +536,7 @@ fn edit_actions(user_id: i32, state: EditActions, cx: &mut Context) -> Flex {
                 .with_child(form::Hidden::field("provider", provider))
                 .with_child(form::Hidden::field("op", op))
                 .with_child(
-                    Button::submit(t(key).with_arg("provider", name))
+                    Button::submit(t!(key).with_arg("provider", name))
                         .with_style(button::Style::Solid(Intent::Neutral)),
                 ),
         );
@@ -546,10 +545,10 @@ fn edit_actions(user_id: i32, state: EditActions, cx: &mut Context) -> Flex {
     if state.can_toggle_admin {
         let admin_button = hx_confirm::confirm(
             ADMIN_DIALOG,
-            Button::submit(t(admin_label_key))
+            Button::submit(t!(admin_label_key))
                 .with_style(button::Style::Solid(Intent::Severe))
                 .with_prop(PropsOp::set(hx::POST, admin_action.to_string())),
-            t(admin_confirm_key).with_arg("name", state.username.clone()),
+            t!(admin_confirm_key).with_arg("name", state.username.clone()),
         );
         container = container
             .with_child(
@@ -561,8 +560,8 @@ fn edit_actions(user_id: i32, state: EditActions, cx: &mut Context) -> Flex {
             )
             .with_child(hx_confirm::dialog(
                 ADMIN_DIALOG,
-                t(admin_title_key),
-                Button::plain(t(admin_label_key)).with_style(button::Style::Solid(Intent::Severe)),
+                t!(admin_title_key),
+                Button::plain(t!(admin_label_key)).with_style(button::Style::Solid(Intent::Severe)),
             ));
     }
 
@@ -728,7 +727,7 @@ pub(crate) async fn view_get(
         .with_child(ChildOp::AddMany(extra_actions))
         .with_child(Button::back(back_href));
 
-    let title = t("title-admin-user-view");
+    let title = t!("title-admin-user-view");
     Ok(page
         .with_title(title)
         .with_child(details_block)
@@ -752,7 +751,7 @@ async fn user_view_roles(roles: &[role::Model], is_admin: bool, cx: &mut Context
 
     for r in roles {
         let system_badge = if r.locked {
-            Some(Badge::warning(t("badge-system-role")).render(cx).await)
+            Some(Badge::warning(t!("badge-system-role")).render(cx).await)
         } else {
             None
         };
@@ -769,10 +768,10 @@ async fn user_view_roles(roles: &[role::Model], is_admin: bool, cx: &mut Context
         );
     }
 
-    let mut block = Block::new().with_title(t("field-roles")).with_child(table);
+    let mut block = Block::new().with_title(t!("field-roles")).with_child(table);
     if is_admin {
         block = block.with_child(Html::with(|cx| {
-            html! { p { (t("help-admin-roles").markup(cx)) } }
+            html! { p { (t!("help-admin-roles").markup(cx)) } }
         }));
     }
     block
@@ -785,12 +784,12 @@ fn user_summary(user: &user::Model) -> Table {
         .with_prop(PropsOp::add_classes("user-admin-table"))
         .with_row(
             table::Row::new()
-                .with_cell(t("field-username-admin"))
+                .with_cell(t!("field-username-admin"))
                 .with_cell(user.username.as_str()),
         )
         .with_row(
             table::Row::new()
-                .with_cell(t("field-display-name"))
+                .with_cell(t!("field-display-name"))
                 .with_cell(user.display_name.as_deref().unwrap_or("-")),
         )
 }
@@ -806,7 +805,7 @@ pub(crate) async fn history_get(
     let Ok(user) = user_admin::find_user(id).await else {
         return Err(ErrorPage::NotFound(request));
     };
-    let title = t("title-admin-user-history").with_arg("name", user.username);
+    let title = t!("title-admin-user-history").with_arg("name", user.username);
     history_page(
         request,
         title,
@@ -845,7 +844,7 @@ fn history_column_label(column: &str) -> Lc {
                 .unwrap_or_else(|| Lc::n(column.to_owned()));
         }
     };
-    t(key)
+    t!(key)
 }
 
 // Valor de una columna del historial de una cuenta que se muestra a su manera (el estado, el
@@ -854,7 +853,7 @@ fn history_column_label(column: &str) -> Lc {
 fn history_value(column: &str, value: &Json, cx: &Context) -> Option<Lc> {
     match (column, value) {
         ("status", Json::String(name)) => account::Status::parse(name)
-            .map(|status| t(crate::component::admin::status_key(status))),
+            .map(|status| t!(crate::component::admin::status_key(status))),
         ("email_verified_at", Json::String(at)) => {
             DateTime::parse_from_rfc3339(at).ok().map(|at| {
                 Lc::n(cx.format_datetime(at.to_utc(), DateFormat::Medium, TimeFormat::Short))
@@ -881,7 +880,7 @@ fn identities_text(identities: &Map<String, Json>, cx: &Context) -> Lc {
             text.push_str(": ");
             text.push_str(external_id);
         } else if let Some(person) = state.get("pending").and_then(Json::as_str) {
-            let pending = t("value-origin-pending").with_arg("provider", label);
+            let pending = t!("value-origin-pending").with_arg("provider", label);
             text.push_str(&pending.lookup(cx).unwrap_or_default());
             text.push_str(" (");
             text.push_str(person);
@@ -989,7 +988,7 @@ pub(crate) async fn password_get(
 ) -> Result<Response, ErrorPage> {
     let user = require_manageable(&request, id).await?;
     let page = Page::admin(request);
-    let title = t("title-admin-user-password");
+    let title = t!("title-admin-user-password");
     let page = page.with_title(title).with_child(user_summary(&user));
     let mut page = match external_password(&user).await {
         Some(note) => page.with_child(note),
@@ -1008,7 +1007,7 @@ async fn external_password(user: &user::Model) -> Option<Html> {
     let label = policy.provider_label().clone();
     Some(Html::with(move |cx| {
         let note =
-            t("help-password-managed").with_arg("provider", label.lookup(cx).unwrap_or_default());
+            t!("help-password-managed").with_arg("provider", label.lookup(cx).unwrap_or_default());
         html! { p { (note.markup(cx)) } }
     }))
 }
@@ -1047,7 +1046,7 @@ pub(crate) async fn password_post(
         }
         Err(err) => {
             let page = Page::admin(request);
-            let title = t("title-admin-user-password");
+            let title = t!("title-admin-user-password");
             Ok(page
                 .with_title(title)
                 .with_child(user_summary(&user))

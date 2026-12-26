@@ -1,6 +1,7 @@
 use crate::AutoDefault;
 use crate::core::AnyInfo;
 use crate::locale::Lc;
+use crate::t;
 
 // **< RegionName >*********************************************************************************
 
@@ -128,10 +129,10 @@ impl RegionName for CoreRegions {
     #[inline]
     fn label(&self) -> Lc {
         match self {
-            Self::Header => Lc::l("region_header"),
-            Self::Aside => Lc::l("region_aside"),
-            Self::Content => Lc::l("region_content"),
-            Self::Footer => Lc::l("region_footer"),
+            Self::Header => t!("region_header"),
+            Self::Aside => t!("region_aside"),
+            Self::Content => t!("region_content"),
+            Self::Footer => t!("region_footer"),
         }
     }
 }
@@ -202,8 +203,8 @@ impl TemplateName for CoreTemplates {
     #[inline]
     fn label(&self) -> Lc {
         match self {
-            Self::Standard => Lc::l("template_standard"),
-            Self::Admin => Lc::l("template_admin"),
+            Self::Standard => t!("template_standard"),
+            Self::Admin => t!("template_admin"),
         }
     }
 }

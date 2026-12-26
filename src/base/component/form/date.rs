@@ -161,7 +161,7 @@ impl Component for Field {
             Kind::Time => input::time_hint(cx),
             Kind::DateTime => input::datetime_hint(cx),
         };
-        let format = Lc::l("input_format_help").with_arg("format", hint.clone());
+        let format = t!("input_format_help").with_arg("format", hint.clone());
         let format = form::parts::Help::suffixed(&format, input_id.as_deref(), "-format");
         let help = form::parts::Help::new(self.help(), input_id.as_deref());
         let label = form::parts::Label::new(self.label(), input_id.as_deref())

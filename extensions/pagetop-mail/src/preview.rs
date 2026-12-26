@@ -14,7 +14,7 @@
 
 use pagetop::prelude::*;
 
-use crate::{Email, t, transport};
+use crate::{Email, transport};
 
 /// Ruta de la lista de vistas previas. Cada correo se ve en `{PREVIEW_PATH}/{clave}`.
 pub const PREVIEW_PATH: &str = "/mail/preview";
@@ -126,13 +126,13 @@ impl DeclareMailPreviews {
 // GET {PREVIEW_PATH} - Lista de las vistas previas.
 pub(crate) async fn list_get(request: HttpRequest) -> Result<Markup, ErrorPage> {
     Page::new(request)
-        .with_title(t("preview_title"))
+        .with_title(t!("preview_title"))
         .with_child(Html::with(|cx| {
             let previews = MailPreviews::collect();
             html! {
-                h1 { (t("preview_title").markup(cx)) }
+                h1 { (t!("preview_title").markup(cx)) }
                 @if previews.previews.is_empty() {
-                    p { (t("preview_empty").markup(cx)) }
+                    p { (t!("preview_empty").markup(cx)) }
                 } @else {
                     ul {
                         @for preview in &previews.previews {
@@ -176,7 +176,7 @@ fn preview_path(key: &str) -> String {
 }
 
 fn render_preview(cx: &mut Context, title: &Lc, email: &Email) -> Markup {
-    let none = t("preview_none");
+    let none = t!("preview_none");
     let list = |mailboxes: &[crate::Mailbox]| {
         let mut list = String::new();
         for mailbox in mailboxes {
@@ -199,11 +199,11 @@ fn render_preview(cx: &mut Context, title: &Lc, email: &Email) -> Markup {
         ("preview_subject", Some(email.subject().to_owned())),
     ];
     html! {
-        p { a href=(cx.route(PREVIEW_PATH)) { (t("preview_back").markup(cx)) } }
+        p { a href=(cx.route(PREVIEW_PATH)) { (t!("preview_back").markup(cx)) } }
         h1 { (title.markup(cx)) }
         dl {
             @for (label, value) in headers {
-                dt { (t(label).markup(cx)) }
+                dt { (t!(label).markup(cx)) }
                 dd {
                     @match value.filter(|v| !v.is_empty()) {
                         Some(value) => (value),
@@ -211,7 +211,7 @@ fn render_preview(cx: &mut Context, title: &Lc, email: &Email) -> Markup {
                     }
                 }
             }
-            dt { (t("preview_attachments").markup(cx)) }
+            dt { (t!("preview_attachments").markup(cx)) }
             dd {
                 @if email.attachments().is_empty() {
                     em { (none.markup(cx)) }
@@ -232,16 +232,16 @@ fn render_preview(cx: &mut Context, title: &Lc, email: &Email) -> Markup {
             }
         }
         @if let Some(html) = email.html() {
-            h2 { (t("preview_html").markup(cx)) }
+            h2 { (t!("preview_html").markup(cx)) }
             // `sandbox` vacío aísla el correo: sin scripts, sin formularios y sin navegar desde él.
             iframe
-                title=[t("preview_html").lookup(cx)]
+                title=[t!("preview_html").lookup(cx)]
                 srcdoc=(html.as_str())
                 sandbox=""
                 style="width: 100%; height: 640px; border: 1px solid #d1d5db;" {}
         }
         @if let Some(text) = email.text() {
-            h2 { (t("preview_text").markup(cx)) }
+            h2 { (t!("preview_text").markup(cx)) }
             pre style="white-space: pre-wrap;" { (text) }
         }
     }

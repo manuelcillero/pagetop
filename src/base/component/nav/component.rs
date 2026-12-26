@@ -163,7 +163,7 @@ impl Nav {
         };
 
         self.alter_item(
-            nav::Item::link(Lc::l("admin_dashboard"), admin_path(""))
+            nav::Item::link(t!("admin_dashboard"), admin_path(""))
                 .with_icon_start(Icon::with(icon::Core::Gear)),
         );
         for section in registry.sections() {
