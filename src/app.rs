@@ -190,7 +190,8 @@ impl Application {
     /// Antes de atender la primera petición arranca los servicios en segundo plano de las
     /// extensiones (ver [`Extension::start()`]). Si alguna falla, detiene las que ya arrancaron y
     /// termina el proceso con el código de salida `1`, igual que un error al preparar la
-    /// aplicación.
+    /// aplicación. Con todo listo, escribe en las trazas (nivel `INFO`) la dirección en la que
+    /// escucha.
     ///
     /// Se detiene de forma ordenada con Ctrl+C o, en Unix, con la señal `SIGTERM` (la que envían
     /// `systemd` o Docker al detener un servicio). En ese momento deja de aceptar conexiones,
@@ -238,6 +239,18 @@ impl Application {
         }
 
         let listener = tokio::net::TcpListener::from_std(std_listener)?;
+        // La dirección enlazada, no la configurada: `localhost` puede quedar en `[::1]` o en
+        // `127.0.0.1`, según cómo se resuelva. Si escucha en todas las interfaces (`0.0.0.0` o
+        // `::`), muestra `localhost`, la dirección que se abre en el propio equipo.
+        let local_addr = listener.local_addr()?;
+        if local_addr.ip().is_unspecified() {
+            trace::info!(
+                "Listening on http://localhost:{} and open to the network",
+                local_addr.port()
+            );
+        } else {
+            trace::info!("Listening on http://{local_addr}");
+        }
         // Con la dirección de cada conexión, para `HttpRequest::client_ip()`.
         let service = router.into_make_service_with_connect_info::<std::net::SocketAddr>();
         let result = axum::serve(listener, service)
