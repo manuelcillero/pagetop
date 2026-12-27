@@ -143,6 +143,7 @@ Para simplificar el flujo de trabajo, el repositorio incluye varios **alias de C
 | Comando                 | Descripción                                                     |
 |-------------------------|-----------------------------------------------------------------|
 | `cargo ts`              | Lanza **todos los tests** de `pagetop`                          |
+| `cargo ta`              | Lanza **todos los tests** de `pagetop` con todas sus *features* |
 | `cargo ts --test util`  | Lanza los tests de integración del archivo `tests/util.rs`      |
 | `cargo ts --doc locale` | Lanza los *doctests* de `pagetop` cuyo *path* contiene `locale` |
 | `cargo tw`              | Lanza **todos los tests** del *workspace*                       |
@@ -150,7 +151,7 @@ Para simplificar el flujo de trabajo, el repositorio incluye varios **alias de C
 
 > **Nota**
 > * Todos los alias, excepto `cargo td`, aplican la *feature* `testing` para los *crates* que la
->   declaren.
+>   declaren; `cargo ta`, además, las opcionales de `pagetop`, como `tls`.
 > * Cuando lanza **todos los tests** se incluyen las pruebas unitarias, de integración y *doctests*.
 > * Los alias suprimen las trazas del registro de eventos. Para activarlas usa directamente
 >   `cargo test`.

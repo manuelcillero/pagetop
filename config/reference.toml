@@ -143,6 +143,29 @@ secure_cookies   = false               # Marca las cookies como Secure, para que
                                        # delante del nombre, para que otro subdominio no pueda
                                        # suplantarlas; cambiarlo cierra las sesiones abiertas.
 
+[server.tls]                           # HTTPS sin proxy inverso (feature 'tls' de pagetop).
+mode             = "off"               # "off" -> HTTP, solo o tras un proxy con HTTPS; "files" ->
+                                       # con 'cert' y 'key'; "self-signed" -> certificado que
+                                       # genera PageTop. Con HTTPS, en 'server.bind_port' y con
+                                       # las cookies siempre Secure (sin 'secure_cookies', cambiar
+                                       # entre HTTP y HTTPS cierra las sesiones abiertas). Sin la
+                                       # feature, otro modo que no sea "off" impide arrancar.
+cert             = ""                  # Con "files": PEM con el certificado y sus intermedios
+                                       # (p. ej. fullchain.pem). Al renovarlo, reiniciar.
+key              = ""                  # Con "files": PEM con la clave privada del certificado.
+names            = []                  # Con "self-signed": nombres o IP además de localhost,
+                                       # 127.0.0.1 y ::1, p. ej. ["inventory.intranet"].
+dir              = "tls"               # Con "self-signed": directorio de self-signed.pem (el
+                                       # certificado que se instala como de confianza en cada
+                                       # equipo) y self-signed.key. Se reutiliza mientras cubra
+                                       # los nombres y le queden más de 30 días (dura 825).
+redirect_port    = 0                   # Puerto HTTP que sólo redirige a HTTPS (307), p. ej. 80
+                                       # con 'server.bind_port' = 443. 0 -> sin redirección.
+hsts_max_age_secs = 0                  # Segundos que el navegador recuerda que aquí sólo se entra
+                                       # por HTTPS (HSTS); mientras, no deja aceptar un certificado
+                                       # no válido. Al activarlo, 300; cuando todo vaya bien,
+                                       # 2592000 (30 días). 0 -> sin HSTS.
+
 [upload]
 dir              = "uploads"           # Directorio de los archivos subidos, absoluto o relativo al
                                        # directorio de trabajo. Se crea al guardar el primero.
@@ -213,8 +236,8 @@ transport             = "log"          # Entrega de los correos:
                                        # cambiar sus cabeceras (entornos de pruebas o
                                        # preproducción).
 #base_url             = "https://example.com"
-                                       # URL pública para los enlaces de los correos. Sin valor,
-                                       # http://{bind_address}:{bind_port} (sólo para desarrollo).
+                                       # URL pública de los enlaces de los correos. Sin valor, la de
+                                       # escucha (p. ej. http://localhost:8080), sólo en desarrollo.
 previews              = false          # Vistas previas de los correos en /mail/preview. Sólo en
                                        # desarrollo: cualquiera que conozca la ruta las ve.
 delivery_timeout_secs = 300            # Tiempo máximo de cada entrega, en segundos (1 a 86400),

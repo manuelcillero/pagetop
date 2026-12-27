@@ -123,3 +123,31 @@ async fn trusted_origins_are_normalized_and_validated() {
         assert!(error.to_string().contains("invalid origin"), "{error}");
     }
 }
+
+#[pagetop::test]
+async fn listen_url_takes_the_scheme_the_server_serves() {
+    let mut server = ServerSettings::default();
+    assert_eq!(server.listen_url(), "http://localhost:8080");
+    // With HTTPS served by the application itself, an `http://` link would not open.
+    server.tls.mode = global::TlsMode::SelfSigned;
+    assert_eq!(server.listen_url(), "https://localhost:8080");
+}
+
+#[pagetop::test]
+async fn listen_url_gives_an_address_the_browser_opens() {
+    let url = |address: &str| {
+        ServerSettings {
+            bind_address: address.to_owned(),
+            ..Default::default()
+        }
+        .listen_url()
+    };
+    // Listening on every interface, as in a container: not a valid or reliable link.
+    assert_eq!(url("0.0.0.0"), "http://localhost:8080");
+    assert_eq!(url("::"), "http://localhost:8080");
+    assert_eq!(url("[::]"), "http://localhost:8080");
+    // An IPv6 address goes in brackets; any other address or name, as it is.
+    assert_eq!(url("::1"), "http://[::1]:8080");
+    assert_eq!(url("192.168.1.20"), "http://192.168.1.20:8080");
+    assert_eq!(url("app.intranet"), "http://app.intranet:8080");
+}

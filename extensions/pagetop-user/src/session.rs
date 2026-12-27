@@ -47,7 +47,8 @@ pub(crate) static COOKIE_NAME: LazyLock<String> = LazyLock::new(|| web::cookie_n
 /// Construye el valor de la cabecera `Set-Cookie` para la cookie de sesión.
 ///
 /// Con `remember`, la cookie dura `remember_idle_secs`; sin él, es de sesión del navegador. Se
-/// marca como `Secure` según `secure_cookies` de `[server]`.
+/// marca como `Secure` con `secure_cookies` de `[server]` o con HTTPS en el propio servidor
+/// (`[server.tls]`).
 pub(crate) fn build_cookie(sid: &str, remember: bool) -> String {
     let max_age = remember
         .then(|| u64::try_from(config::SETTINGS.session.remember_idle_secs).unwrap_or_default());

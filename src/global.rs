@@ -3,11 +3,12 @@
 use crate::core::extension::all::StartupError;
 use crate::web::cookie;
 use crate::web::http::{HeaderName, Uri};
-use crate::{config, settings};
+use crate::{config, settings, util};
 
 use serde::de::Error;
 use serde::{Deserialize, Deserializer};
 
+use std::net::IpAddr;
 use std::sync::LazyLock;
 
 mod lang_negotiation;
@@ -21,6 +22,9 @@ pub use log_rolling::LogRolling;
 
 mod log_format;
 pub use log_format::LogFormat;
+
+mod tls_mode;
+pub use tls_mode::TlsMode;
 
 // **< SETTINGS >***********************************************************************************
 
@@ -43,7 +47,8 @@ pub(crate) fn check_settings() -> Result<(), StartupError> {
     check_section::<DevSettings>()?;
     check_section::<LogSettings>()?;
     check_section::<ServerSettings>()?;
-    check_section::<UploadSettings>()
+    check_section::<UploadSettings>()?;
+    check_tls(&SETTINGS.server)
 }
 
 fn check_section<T: config::SettingsSection>() -> Result<(), StartupError> {
@@ -255,7 +260,7 @@ pub struct ServerSettings {
     /// Dirección de enlace para el servidor web.
     #[default = "localhost"]
     pub bind_address: String,
-    /// Puerto de escucha del servidor web.
+    /// Puerto de escucha del servidor web, que atiende HTTPS si lo activa [`tls`](Self::tls).
     #[default = 8080]
     pub bind_port: u16,
     /// Tamaño máximo en bytes del cuerpo de una petición que se lee entero en memoria (por defecto
@@ -343,8 +348,45 @@ pub struct ServerSettings {
     /// *cookies* (algunos, como Chrome o Firefox, sí en `localhost`) y dejarían de funcionar el
     /// inicio de sesión, los mensajes tras una redirección y los filtros recordados de los
     /// listados.
+    ///
+    /// Si el propio servidor atiende HTTPS ([`tls`](Self::tls)), las *cookies* se marcan siempre
+    /// como `Secure`, aunque valga `false`. Con `false`, activar o desactivar ese HTTPS también
+    /// cierra las sesiones abiertas.
     #[default = false]
     pub secure_cookies: bool,
+    /// HTTPS sin *proxy* inverso, en la subsección `[server.tls]`. Ver [`TlsSettings`].
+    pub tls: TlsSettings,
+}
+
+impl ServerSettings {
+    /// Devuelve la URL de la dirección de escucha del servidor, p. ej. `http://localhost:8080`.
+    ///
+    /// Se compone con [`bind_address`](Self::bind_address) y [`bind_port`](Self::bind_port), con
+    /// `https://` si el propio servidor atiende HTTPS ([`tls`](Self::tls)) y con `localhost` si
+    /// escucha en todas las interfaces (`0.0.0.0` o `::`). Una dirección IPv6 va entre corchetes.
+    ///
+    /// **No es la URL pública de la aplicación.** Detrás de un *proxy* inverso, o si un contenedor
+    /// publica otro puerto, los usuarios entran por otra URL que PageTop no conoce, y que no debe
+    /// deducirse de la cabecera `Host`, porque la elige el cliente. Sirve como valor de reserva en
+    /// desarrollo, como hace `pagetop-mail` si no se configura `base_url`.
+    pub fn listen_url(&self) -> String {
+        let scheme = match self.tls.mode {
+            TlsMode::Off => "http://",
+            _ => "https://",
+        };
+        // `0.0.0.0` no abre en todos los sistemas y navegadores, y con `::` la URL no sería válida.
+        let address = self.bind_address.as_str();
+        let host = match address
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .parse::<IpAddr>()
+        {
+            Ok(ip) if ip.is_unspecified() => "localhost".to_owned(),
+            Ok(IpAddr::V6(ip)) => util::join!("[", ip.to_string(), "]"),
+            _ => address.to_owned(),
+        };
+        util::join!(scheme, host, ":", self.bind_port.to_string())
+    }
 }
 
 // Orígenes para `trusted_origins`, tal y como los envía un navegador en la cabecera `Origin`: en
@@ -436,6 +478,126 @@ fn header_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::
     Ok(name.to_owned())
 }
 
+/// Subsección **`[server.tls]`** de la configuración: HTTPS sin *proxy* inverso.
+///
+/// Por defecto, el servidor atiende HTTP, y el HTTPS, si hace falta, lo pone delante un *proxy*
+/// inverso. Con [`mode`](Self::mode) en `"files"` o en `"self-signed"`, el propio servidor atiende
+/// HTTPS en [`bind_port`](ServerSettings::bind_port), con TLS 1.2 o 1.3, y las *cookies* se marcan
+/// siempre como `Secure` (ver [`secure_cookies`](ServerSettings::secure_cookies)). Necesita la
+/// *feature* `tls` de PageTop; sin ella, un modo distinto de `"off"` impide arrancar:
+///
+/// ```toml
+/// [dependencies]
+/// pagetop = { version = "...", features = ["tls"] }
+/// ```
+///
+/// | Caso                                                       | `mode`          | Ajustes         |
+/// |------------------------------------------------------------|-----------------|-----------------|
+/// | Sólo HTTP, o detrás de un *proxy* con HTTPS (por defecto)  | `"off"`         | -               |
+/// | Con el certificado de una autoridad, pública o propia      | `"files"`       | `cert` y `key`  |
+/// | Desarrollo, pruebas o una red interna sin autoridad propia | `"self-signed"` | `names` y `dir` |
+///
+/// En los dos modos, [`redirect_port`](Self::redirect_port) puede atender además HTTP en otro
+/// puerto sólo para redirigir a HTTPS, y [`hsts_max_age_secs`](Self::hsts_max_age_secs) pedir al
+/// navegador que no vuelva a entrar por HTTP.
+///
+/// # Certificado autofirmado
+///
+/// Con `"self-signed"`, PageTop genera al arrancar un certificado para `localhost`, `127.0.0.1`,
+/// `::1` y los nombres de [`names`](Self::names), válido 825 días, y lo guarda con su clave en
+/// [`dir`](Self::dir): `self-signed.pem` es el certificado y `self-signed.key`, la clave, que en
+/// Unix sólo puede leer su dueño. En los arranques siguientes lo reutiliza mientras cubra todos
+/// esos nombres y le queden más de 30 días; si no, genera otro, con otra clave, en su lugar.
+///
+/// Como no lo firma ninguna autoridad, el navegador avisa de que la conexión no es de confianza
+/// hasta que se acepta la excepción o se instala `self-signed.pem` como certificado de confianza en
+/// el equipo, y cada certificado nuevo hay que volver a instalarlo. Quien obtenga la clave puede
+/// suplantar el servidor, pero no a otros: el certificado no está autorizado a firmar certificados,
+/// como lo estaría una autoridad.
+#[settings]
+pub struct TlsSettings {
+    /// Cómo atiende HTTPS el servidor: `"off"` (por defecto), `"files"` o `"self-signed"`. Ver
+    /// [`TlsMode`].
+    pub mode: TlsMode,
+    /// Archivo PEM con el certificado del servidor seguido de los intermedios de su cadena (el que
+    /// muchas autoridades llaman `fullchain.pem`), absoluto o relativo al directorio de trabajo.
+    /// Obligatorio con `"files"`.
+    ///
+    /// La aplicación lo lee al arrancar: al renovar el certificado, hay que reiniciarla.
+    #[default = ""]
+    pub cert: String,
+    /// Archivo PEM con la clave privada del certificado, en PKCS#8, PKCS#1 o SEC1, absoluto o
+    /// relativo al directorio de trabajo. Obligatorio con `"files"`. Si no corresponde al
+    /// certificado, la aplicación no arranca.
+    #[default = ""]
+    pub key: String,
+    /// Nombres de servidor o direcciones IP del certificado autofirmado, además de `localhost`,
+    /// `127.0.0.1` y `::1`, p. ej. `["inventory.intranet", "192.168.1.20"]`. Sólo con
+    /// `"self-signed"`. Uno no válido impide arrancar.
+    pub names: Vec<String>,
+    /// Directorio del certificado autofirmado, absoluto o relativo al directorio de trabajo. Sólo
+    /// con `"self-signed"`. Se crea si no existe, y PageTop sustituye en él `self-signed.pem` y
+    /// `self-signed.key` cada vez que genera otro certificado.
+    #[default = "tls"]
+    pub dir: String,
+    /// Puerto HTTP que sólo redirige las peticiones a HTTPS, p. ej. `80` con `bind_port = 443`.
+    /// Con *0* (por defecto), no se atiende HTTP. Sólo con HTTPS y distinto de
+    /// [`bind_port`](ServerSettings::bind_port); si no, la aplicación no arranca.
+    ///
+    /// La redirección es temporal (`307 Temporary Redirect`), para que el navegador no la recuerde
+    /// si ese puerto vuelve a servir la aplicación por HTTP.
+    #[default = 0]
+    pub redirect_port: u16,
+    /// Segundos durante los que el navegador recuerda que en este servidor sólo se entra por HTTPS
+    /// (cabecera `Strict-Transport-Security`, HSTS), p. ej. `2592000` (30 días). Con *0* (por
+    /// defecto), no se envía. Sólo con HTTPS; si no, la aplicación no arranca.
+    ///
+    /// Tras la primera respuesta por HTTPS, el navegador cambia él mismo `http://` por `https://`
+    /// antes de enviar nada a ese nombre, así que nadie puede quedarse con una primera petición por
+    /// HTTP sin cifrar y hacerse pasar por la aplicación. Vale para el nombre con el que se entra,
+    /// en cualquier puerto, pero no para sus subdominios; si se entra por una dirección IP, el
+    /// navegador no lo recuerda. No se envía por [`redirect_port`](Self::redirect_port).
+    ///
+    /// Es difícil de deshacer: hasta que pasa ese tiempo, el navegador no vuelve a entrar en ese
+    /// nombre por HTTP, y ante un certificado que no es de confianza no deja aceptar la excepción.
+    /// Con `"self-signed"`, el navegador sólo lo recuerda en los equipos que han instalado el
+    /// certificado, y en ellos no se podrá entrar en cuanto PageTop genere otro, hasta instalarlo o
+    /// hasta que pase ese tiempo.
+    ///
+    /// Al activarlo, conviene subirlo por etapas, como recomienda
+    /// [hstspreload.org](https://hstspreload.org/): `300` (5 minutos), `604800` (una semana) y
+    /// `2592000` (30 días), comprobando en cada una que nada falla. Cada respuesta renueva el
+    /// plazo, así que en una aplicación que se usa a diario un mes protege casi como un año
+    /// (`31536000`), que sólo compensa en una web que se visita de tarde en tarde, con un
+    /// certificado de una autoridad que se renueve a tiempo.
+    #[default = 0]
+    pub hsts_max_age_secs: u64,
+}
+
+// Comprueba lo que no se puede comprobar en cada ajuste de `[server.tls]` por separado.
+fn check_tls(server: &ServerSettings) -> Result<(), StartupError> {
+    let tls = &server.tls;
+    let problem = if tls.mode != TlsMode::Off && !cfg!(feature = "tls") {
+        "HTTPS needs the `tls` feature of pagetop; enable it or set mode = \"off\""
+    } else if tls.mode == TlsMode::Files
+        && (tls.cert.trim().is_empty() || tls.key.trim().is_empty())
+    {
+        "mode = \"files\" needs the cert and key files"
+    } else if tls.redirect_port != 0 && tls.mode == TlsMode::Off {
+        "redirect_port needs HTTPS; set mode to \"files\" or \"self-signed\""
+    } else if tls.redirect_port != 0 && tls.redirect_port == server.bind_port {
+        "redirect_port must differ from bind_port of [server]"
+    } else if tls.hsts_max_age_secs != 0 && tls.mode == TlsMode::Off {
+        "hsts_max_age_secs needs HTTPS; set mode to \"files\" or \"self-signed\""
+    } else {
+        return Ok(());
+    };
+    Err(StartupError::InvalidSettings {
+        section: "server.tls",
+        source: problem.into(),
+    })
+}
+
 /// Sección **`[upload]`** de la configuración. Forma parte de [`Settings`].
 ///
 /// Ajustes para guardar en el servidor los archivos subidos con [`Upload`](crate::web::Upload).
@@ -474,6 +636,7 @@ pub struct UploadSettings {
 #[cfg(test)]
 mod tests {
     use super::{AppSettings, DevSettings, LogSettings, ServerSettings, UploadSettings, config};
+    use super::{TlsMode, check_tls};
 
     // `reference.toml` documents every option; with unknown keys rejected, loading it proves that
     // it only documents keys that exist, with values of the right type.
@@ -486,5 +649,41 @@ mod tests {
         config::load_from_str::<LogSettings>(REFERENCE).unwrap();
         config::load_from_str::<ServerSettings>(REFERENCE).unwrap();
         config::load_from_str::<UploadSettings>(REFERENCE).unwrap();
+    }
+
+    #[test]
+    fn tls_mode_is_read_without_case() {
+        let server =
+            config::load_from_str::<ServerSettings>("[server.tls]\nmode = \"Self-Signed\"")
+                .unwrap();
+        assert_eq!(server.tls.mode, TlsMode::SelfSigned);
+        assert!(config::load_from_str::<ServerSettings>("[server.tls]\nmode = \"on\"").is_err());
+    }
+
+    #[test]
+    fn tls_settings_that_cannot_work_stop_the_startup() {
+        let mut server = ServerSettings::default();
+        assert!(check_tls(&server).is_ok());
+        // Redirecting to HTTPS needs HTTPS.
+        server.tls.redirect_port = 8081;
+        assert!(check_tls(&server).is_err());
+        // And so does HSTS.
+        server.tls.redirect_port = 0;
+        server.tls.hsts_max_age_secs = 300;
+        assert!(check_tls(&server).is_err());
+        server.tls.redirect_port = 8081;
+
+        // Without the `tls` feature, any mode other than "off" stops the startup.
+        server.tls.mode = TlsMode::SelfSigned;
+        assert_eq!(check_tls(&server).is_ok(), cfg!(feature = "tls"));
+        server.tls.redirect_port = server.bind_port;
+        assert!(check_tls(&server).is_err());
+
+        server.tls.redirect_port = 0;
+        server.tls.mode = TlsMode::Files;
+        server.tls.cert = "cert.pem".to_owned();
+        assert!(check_tls(&server).is_err());
+        server.tls.key = "key.pem".to_owned();
+        assert_eq!(check_tls(&server).is_ok(), cfg!(feature = "tls"));
     }
 }

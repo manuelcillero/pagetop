@@ -57,8 +57,9 @@ pub struct MailSettings {
     pub redirect_to: Option<String>,
     /// URL pública de la aplicación (p. ej. `"https://example.com"`), para construir los enlaces
     /// absolutos de los correos con [`absolute_url()`](crate::absolute_url). Debe empezar por
-    /// `http://` o `https://`, o la aplicación no arranca. Sin valor, se usa la dirección y el
-    /// puerto de escucha del servidor (`http://localhost:8080`), que sólo sirve en desarrollo.
+    /// `http://` o `https://`, o la aplicación no arranca. Sin valor, se usa la dirección de
+    /// escucha del servidor ([`listen_url()`](pagetop::global::ServerSettings::listen_url), p. ej.
+    /// `http://localhost:8080`), que sólo sirve en desarrollo.
     pub base_url: Option<String>,
     /// Ofrece en `/mail/preview` las vistas previas de los correos que declaran las extensiones
     /// (ver [`preview`](crate::preview)). Sólo para desarrollo: muestra las plantillas a cualquiera

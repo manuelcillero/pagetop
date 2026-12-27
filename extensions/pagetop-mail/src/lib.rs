@@ -373,8 +373,8 @@ impl Extension for Mail {
 /// Devuelve la URL absoluta de una ruta de la aplicación, para los enlaces de los correos.
 ///
 /// Antepone a la ruta la URL pública configurada en `mail.base_url` o, si no hay ninguna, la
-/// dirección y el puerto de escucha del servidor (sólo útil en desarrollo). Una ruta que ya es una
-/// URL externa (`https://...`) se devuelve sin cambios.
+/// dirección de escucha ([`listen_url()`](pagetop::global::ServerSettings::listen_url), sólo útil
+/// en desarrollo). Una ruta que ya es una URL externa (`https://...`) se devuelve sin cambios.
 ///
 /// Si la ruta debe conservar el idioma de la petición en curso, constrúyela con
 /// [`Context::route()`].
@@ -408,15 +408,7 @@ fn base_url() -> &'static str {
             .and_then(util::non_blank)
         {
             Some(url) => url.trim_end_matches('/').to_owned(),
-            None => {
-                let server = &global::SETTINGS.server;
-                util::join!(
-                    "http://",
-                    &server.bind_address,
-                    ":",
-                    server.bind_port.to_string()
-                )
-            }
+            None => global::SETTINGS.server.listen_url(),
         }
     });
     &BASE_URL

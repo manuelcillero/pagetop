@@ -1,4 +1,5 @@
 [alias]
 ts = ["test", "--features", "testing"]                  # cargo ts
+ta = ["test", "--all-features"]                         # cargo ta
 tw = ["test", "--workspace", "--features", "testing"]   # cargo tw
 td = ["test", "--doc", "-p"]                            # cargo td <crate>

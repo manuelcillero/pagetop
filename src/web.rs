@@ -118,9 +118,9 @@
 //! (`<prefijo>_session`).
 //!
 //! Las de PageTop y sus extensiones propias se crean con [`cookie_header()`], que les da los
-//! mismos atributos: `HttpOnly`, `SameSite=Lax` y, si la aplicación se sirve por HTTPS y así se
-//! indica en [`secure_cookies`](crate::global::ServerSettings::secure_cookies) de `[server]`,
-//! `Secure`.
+//! mismos atributos: `HttpOnly`, `SameSite=Lax` y, si la aplicación se sirve por HTTPS, `Secure`,
+//! con [`secure_cookies`](crate::global::ServerSettings::secure_cookies) de `[server]` activado o
+//! cuando el propio servidor atiende HTTPS ([`TlsSettings`](crate::global::TlsSettings)).
 //!
 //! ## Nombres
 //!
@@ -132,10 +132,10 @@
 //! «PageTop App», `pagetop_app`. Un nombre sin letras latinas ni cifras da `pagetop`, con un aviso
 //! al arrancar.
 //!
-//! Con `secure_cookies`, las que valen para toda la aplicación (la de los mensajes y la de la
-//! sesión de `pagetop-user`) llevan además `__Host-` delante: `__Host-gestion_de_equipos_flash`. El
-//! navegador sólo las acepta si las envía la propia aplicación por HTTPS, así que ningún otro
-//! servidor puede colocarlas en su lugar. Las de los listados no lo llevan: se limitan a la ruta de
+//! Con `Secure`, las que valen para toda la aplicación (la de los mensajes y la de la sesión de
+//! `pagetop-user`) llevan además `__Host-` delante: `__Host-gestion_de_equipos_flash`. El navegador
+//! sólo las acepta si las envía la propia aplicación por HTTPS, así que ningún otro servidor puede
+//! colocarlas en su lugar. Las de los listados no lo llevan: se limitan a la ruta de
 //! cada listado, y `__Host-` exige la ruta `/`. [`cookie_name()`] compone estos nombres para las
 //! *cookies* de las extensiones.
 //!
@@ -154,9 +154,8 @@
 //! aplicación debe tener su propio nombre de servidor (`inventario.example.com`,
 //! `gestion.example.com`): PageTop no fija `Domain` en sus *cookies*, así que el navegador sólo se
 //! las envía a ese servidor. Un subdominio comprometido sí puede colocar *cookies* para todo el
-//! dominio; con HTTPS y `secure_cookies`, `__Host-` le impide suplantar la sesión o los mensajes,
-//! y de lo que guarda PageTop sólo podría fijar los filtros de un listado, que se ven en el
-//! formulario.
+//! dominio; con HTTPS y `Secure`, `__Host-` le impide suplantar la sesión o los mensajes, y de lo
+//! que guarda PageTop sólo podría fijar los filtros de un listado, que se ven en el formulario.
 //!
 //! En desarrollo también sirven nombres de servidor distintos: para el navegador, `localhost` y
 //! `127.0.0.1` son servidores distintos, y también `inventario.localhost` y `gestion.localhost`,

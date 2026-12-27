@@ -13,8 +13,9 @@ pub(crate) const PREFIX_MAX_LEN: usize = 32;
 // Prefijo cuando el nombre de la aplicación no deja ninguno.
 const FALLBACK_PREFIX: &str = "pagetop";
 
-// Va delante del nombre con `secure_cookies`: el navegador sólo admite la *cookie* si llega por
-// HTTPS, con `Secure` y `Path=/` y sin `Domain`, así que ningún otro servidor puede colocarla.
+// Va delante del nombre de las *cookies* de toda la aplicación cuando son `Secure` (ver
+// `secure()`): el navegador sólo admite la *cookie* si llega por HTTPS, con `Secure` y `Path=/` y
+// sin `Domain`, así que ningún otro servidor puede colocarla.
 const HOST_PREFIX: &str = "__Host-";
 
 // Prefijo de las *cookies* de la aplicación: `cookie_prefix` de `[server]` o, si está vacío, el que
@@ -54,9 +55,10 @@ pub(crate) fn prefix() -> &'static str {
 /// Devuelve el nombre de una *cookie* de la aplicación que vale para todas sus rutas.
 ///
 /// Es el prefijo de la aplicación, `_` y `suffix`. En una aplicación llamada «Gestión de equipos»,
-/// `cookie_name("theme")` devuelve `gestion_de_equipos_theme`. Con
-/// [`secure_cookies`](crate::global::ServerSettings::secure_cookies) de `[server]` activado lleva
-/// además `__Host-` delante (`__Host-gestion_de_equipos_theme`): el navegador sólo acepta la
+/// `cookie_name("theme")` devuelve `gestion_de_equipos_theme`. Si las *cookies* son `Secure` (con
+/// [`secure_cookies`](crate::global::ServerSettings::secure_cookies) de `[server]` activado o con
+/// HTTPS en el propio servidor, ver [`TlsSettings`](crate::global::TlsSettings)), lleva además
+/// `__Host-` delante (`__Host-gestion_de_equipos_theme`): el navegador sólo acepta la
 /// *cookie* si la crea la propia aplicación por HTTPS para todas sus rutas, así que otro servidor
 /// del mismo dominio (otro subdominio) no puede colocar una con ese nombre.
 ///
@@ -89,7 +91,13 @@ pub fn cookie_name(suffix: &str) -> String {
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
         "cookie_name(): invalid suffix {suffix:?}, expected lowercase ASCII letters, digits and `_`"
     );
-    compose(prefix(), suffix, global::SETTINGS.server.secure_cookies)
+    compose(prefix(), suffix, secure(&global::SETTINGS.server))
+}
+
+// Si las *cookies* van con `Secure` (y las de toda la aplicación, con `__Host-`): con
+// `secure_cookies` o cuando el propio servidor atiende HTTPS.
+fn secure(server: &global::ServerSettings) -> bool {
+    server.secure_cookies || server.tls.mode != global::TlsMode::Off
 }
 
 fn compose(prefix: &str, suffix: &str, secure: bool) -> String {
@@ -139,7 +147,8 @@ pub(crate) fn is_valid_prefix(prefix: &str) -> bool {
 /// `SameSite=Lax`, para que el navegador no la envíe en las peticiones que otros sitios hacen a la
 /// aplicación, salvo cuando llevan al usuario a una de sus páginas con `GET` (al seguir un enlace,
 /// por ejemplo). Lleva además `Secure` si está activado
-/// [`secure_cookies`](crate::global::ServerSettings::secure_cookies) en `[server]`.
+/// [`secure_cookies`](crate::global::ServerSettings::secure_cookies) en `[server]` o si el propio
+/// servidor atiende HTTPS (ver [`TlsSettings`](crate::global::TlsSettings)).
 ///
 /// - `name` y `value` sólo pueden contener caracteres válidos en una *cookie* (RFC 6265), y `path`
 ///   no puede contener `;`. La función no los comprueba ni los codifica: un `;` añadiría atributos
@@ -167,13 +176,7 @@ pub fn cookie_header(name: &str, value: &str, path: &str, max_age: Option<u64>) 
         "cookie_header(): cookie {name:?} needs the path \"/\", the browser rejects a `__Host-` \
          cookie with any other"
     );
-    build(
-        name,
-        value,
-        path,
-        max_age,
-        global::SETTINGS.server.secure_cookies,
-    )
+    build(name, value, path, max_age, secure(&global::SETTINGS.server))
 }
 
 fn build(name: &str, value: &str, path: &str, max_age: Option<u64>, secure: bool) -> String {
@@ -226,6 +229,20 @@ mod tests {
     fn names_take_the_host_prefix_only_with_secure_cookies() {
         assert_eq!(compose("app", "session", false), "app_session");
         assert_eq!(compose("app", "session", true), "__Host-app_session");
+    }
+
+    #[test]
+    fn cookies_are_secure_whenever_the_server_itself_serves_https() {
+        let mut server = global::ServerSettings::default();
+        assert!(!secure(&server));
+        server.secure_cookies = true;
+        assert!(secure(&server));
+        // With HTTPS served by the application, `secure_cookies = false` does not apply.
+        server.secure_cookies = false;
+        for mode in [global::TlsMode::Files, global::TlsMode::SelfSigned] {
+            server.tls.mode = mode;
+            assert!(secure(&server));
+        }
     }
 
     #[test]

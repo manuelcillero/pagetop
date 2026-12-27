@@ -21,6 +21,9 @@ use tracing_appender::non_blocking::WorkerGuard;
 
 use std::io::Error;
 
+#[cfg(feature = "tls")]
+mod tls;
+
 /// Punto de entrada de una aplicación PageTop.
 ///
 /// Orquesta el arranque de la aplicación. Primero se instancia con [`Application::new()`] o
@@ -187,6 +190,10 @@ impl Application {
     /// Enlaza el puerto del servidor web (puede fallar con [`std::io::Error`] si el puerto ya está
     /// en uso o el proceso carece de permisos) y ejecuta el bucle de atención de peticiones.
     ///
+    /// Si el propio servidor atiende HTTPS (ver [`TlsSettings`](crate::global::TlsSettings)),
+    /// prepara antes el certificado, y si no puede, termina el proceso con el código de salida `1`.
+    /// Con [`redirect_port`](crate::global::TlsSettings::redirect_port), enlaza también ese puerto.
+    ///
     /// Antes de atender la primera petición arranca los servicios en segundo plano de las
     /// extensiones (ver [`Extension::start()`]). Si alguna falla, detiene las que ya arrancaron y
     /// termina el proceso con el código de salida `1`, igual que un error al preparar la
@@ -218,44 +225,89 @@ impl Application {
     /// [`Extension::start()`]: crate::core::extension::Extension::start
     /// [`Extension::shutdown()`]: crate::core::extension::Extension::shutdown
     pub async fn run(mut self) -> Result<(), Error> {
-        let addr = format!(
-            "{}:{}",
-            global::SETTINGS.server.bind_address,
-            global::SETTINGS.server.bind_port
-        );
+        let server = &global::SETTINGS.server;
 
-        // Enlaza el puerto de forma síncrona para detectar errores.
-        let std_listener = std::net::TcpListener::bind(&addr)?;
-        std_listener.set_nonblocking(true)?;
+        // Prepara el certificado de HTTPS antes de enlazar ningún puerto.
+        #[cfg(feature = "tls")]
+        let tls = match tls::server_config(&server.tls) {
+            Ok(tls) => tls,
+            Err(err) => Self::abort_startup(self.tracing.take(), StartupError::Tls(err)),
+        };
+
+        // Enlaza el puerto del servidor y, con HTTPS, el que sólo redirige desde HTTP.
+        let listener = Self::listen(&server.bind_address, server.bind_port)?;
+        #[cfg(feature = "tls")]
+        let redirect = match server.tls.redirect_port {
+            0 => None,
+            port => Some(Self::listen(&server.bind_address, port)?),
+        };
 
         let router = match Self::build_router() {
             Ok(router) => router,
             Err(err) => Self::abort_startup(self.tracing.take(), err),
         };
+        // Con `hsts_max_age_secs`, en todas las respuestas por HTTPS; nunca en la redirección.
+        #[cfg(feature = "tls")]
+        let router = tls::with_hsts(router, &server.tls);
 
         // Con el puerto ya enlazado, arranca los servicios en segundo plano de las extensiones.
         if let Err(err) = extension::all::start_extensions().await {
             Self::abort_startup(self.tracing.take(), err);
         }
 
-        let listener = tokio::net::TcpListener::from_std(std_listener)?;
         // La dirección enlazada, no la configurada: `localhost` puede quedar en `[::1]` o en
         // `127.0.0.1`, según cómo se resuelva. Si escucha en todas las interfaces (`0.0.0.0` o
         // `::`), muestra `localhost`, la dirección que se abre en el propio equipo.
         let local_addr = listener.local_addr()?;
+        let scheme = if server.tls.mode == global::TlsMode::Off {
+            "http"
+        } else {
+            "https"
+        };
         if local_addr.ip().is_unspecified() {
             trace::info!(
-                "Listening on http://localhost:{} and open to the network",
+                "Listening on {scheme}://localhost:{} and open to the network",
                 local_addr.port()
             );
         } else {
-            trace::info!("Listening on http://{local_addr}");
+            trace::info!("Listening on {scheme}://{local_addr}");
         }
+        #[cfg(feature = "tls")]
+        let redirect = redirect.map(|listener| {
+            let port = server.tls.redirect_port;
+            trace::info!("Redirecting HTTP on port {port} to HTTPS");
+            tokio::spawn(tls::serve_redirect(listener, local_addr.port()))
+        });
+
         // Con la dirección de cada conexión, para `HttpRequest::client_ip()`.
         let service = router.into_make_service_with_connect_info::<std::net::SocketAddr>();
+        #[cfg(feature = "tls")]
+        let result = match tls {
+            // `tap_io()` no cambia nada: axum sólo da la dirección de cada conexión
+            // (`ConnectInfo`) con su `TcpListener` o con un `Listener` envuelto así.
+            Some(config) => {
+                let listener = tls::TlsListener::new(listener, config);
+                let listener = axum::serve::ListenerExt::tap_io(listener, |_| ());
+                axum::serve(listener, service)
+                    .with_graceful_shutdown(shutdown_signal())
+                    .await
+            }
+            None => {
+                axum::serve(listener, service)
+                    .with_graceful_shutdown(shutdown_signal())
+                    .await
+            }
+        };
+        #[cfg(not(feature = "tls"))]
         let result = axum::serve(listener, service)
             .with_graceful_shutdown(shutdown_signal())
             .await;
+
+        // La redirección no tiene nada en curso que merezca esperar.
+        #[cfg(feature = "tls")]
+        if let Some(redirect) = redirect {
+            redirect.abort();
+        }
 
         // Detenido el servidor, detiene los servicios de las extensiones y vuelca las trazas.
         extension::all::shutdown_extensions().await;
@@ -271,6 +323,18 @@ impl Application {
     /// [`Routes`](crate::web::Routes)), que con [`run()`](Self::run) detendría el arranque.
     pub fn test(self) -> Router {
         Self::build_router().unwrap_or_else(|err| panic!("{err}"))
+    }
+
+    // Enlaza `address:port` de forma síncrona para detectar errores, con la dirección en el error:
+    // con HTTPS puede haber dos puertos.
+    fn listen(address: &str, port: u16) -> Result<tokio::net::TcpListener, Error> {
+        let addr = format!("{address}:{port}");
+        std::net::TcpListener::bind(&addr)
+            .and_then(|listener| {
+                listener.set_nonblocking(true)?;
+                tokio::net::TcpListener::from_std(listener)
+            })
+            .map_err(|err| Error::new(err.kind(), format!("cannot listen on {addr}: {err}")))
     }
 
     // Construye el router con las rutas, el middleware y los archivos estáticos de todas las

@@ -52,6 +52,11 @@ pub enum StartupError {
         .0.join(", ")
     )]
     InvalidAdminRoutes(Vec<String>),
+    /// No se puede preparar HTTPS (ver [`TlsSettings`](crate::global::TlsSettings)): p. ej. el
+    /// certificado no se puede leer o no corresponde a su clave.
+    #[cfg(feature = "tls")]
+    #[error("Cannot set up HTTPS")]
+    Tls(#[source] BoxError),
 }
 
 // **< REGISTRO DE LAS EXTENSIONES >****************************************************************
