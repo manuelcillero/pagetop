@@ -196,6 +196,7 @@ include_locales!(LOCALES_CATALOG);
 
 pub mod config;
 pub mod csv;
+pub mod import;
 pub mod schema;
 
 mod catalog;

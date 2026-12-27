@@ -456,8 +456,9 @@ import_max_rows = 5000                 # Filas que admite como mucho un CSV impo
                                        # la cabecera ni las filas sin texto.
 import_max_size = 4_194_304            # Tamaño máximo en bytes de un CSV importado (4 MiB), al
                                        # subirlo y al confirmarlo, con cada salto de línea como un
-                                       # byte. 0 -> sin límite propio. Si 'upload.max_request_size'
-                                       # es menor, entonces manda él (contado con todo el envío).
+                                       # byte. 0 -> sin límite propio. 'upload.max_request_size'
+                                       # limita además todo el envío: conviene que sea al menos el
+                                       # doble.
 
 
 # **< pagetop-bootsier >****************************************************************************

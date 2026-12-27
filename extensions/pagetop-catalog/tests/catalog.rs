@@ -15,7 +15,7 @@
 use pagetop::prelude::*;
 use pagetop_catalog::{
     Catalog, CatalogBag, DeclareCatalogs, DeclareDeactivationGuards, Field, FieldGroup,
-    FieldRecord, FieldRecords, FieldValue, Guard, GuardBag, GuardResult,
+    FieldRecord, FieldRecords, FieldValue, Guard, GuardBag, GuardResult, import,
 };
 use pagetop_seaorm::db::*;
 use pagetop_seaorm::install_migrations;
@@ -651,6 +651,15 @@ async fn id_of(client: &Client, list: &str, code: &str) -> i32 {
 
 // **< Scenarios >**********************************************************************************
 
+// The file of an import admits the smaller of its own limit and `upload.max_request_size` (256 KiB
+// here); with 0, only the other one.
+#[pagetop::test]
+async fn the_file_of_an_import_admits_the_smaller_limit() {
+    assert_eq!(import::max_size(1024), Some(1024));
+    assert_eq!(import::max_size(1024 * 1024), Some(256 * 1024));
+    assert_eq!(import::max_size(0), Some(256 * 1024));
+}
+
 #[pagetop::test]
 async fn catalog_administration() {
     let app = Application::prepare(&TestApp).await.test();
@@ -1217,14 +1226,21 @@ async fn a_csv_is_exported_and_imported(client: &Client) {
             reply.body
         );
     }
-    // Nor when the whole request exceeds `upload.max_request_size` (256 KiB here), with a small
-    // CSV and a large field after it: the server stops reading it, and the message is the same.
+    // Nor when the whole request exceeds `upload.max_request_size` (256 KiB here): the message is
+    // the same. A test request arrives in one chunk, so here it is the request that is too large.
+    let huge = format!("{csv}\n{}", "x".repeat(300 * 1024));
+    let reply = client.upload("/admin/tests/colors/import", &huge).await;
+    assert_eq!(reply.status, Status::OK);
+    assert!(
+        reply.body.contains("The file is too large: at most 64 KiB"),
+        "{}",
+        reply.body
+    );
+    // A second file is not a form of an import.
     let boundary = "----catalog-test-boundary";
-    let body = format!(
+    let part = format!(
         "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"data.csv\"\r\n\
-         \r\n{csv}\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"pad\"\r\n\r\n{}\r\n\
-         --{boundary}--\r\n",
-        "x".repeat(300 * 1024)
+         \r\n{csv}\r\n"
     );
     let request = web::test::TestRequest::post()
         .uri("/admin/tests/colors/import")
@@ -1233,14 +1249,8 @@ async fn a_csv_is_exported_and_imported(client: &Client) {
             "content-type",
             format!("multipart/form-data; boundary={boundary}"),
         )
-        .body(body);
-    let reply = client.send(request).await;
-    assert_eq!(reply.status, Status::OK);
-    assert!(
-        reply.body.contains("The file is too large: at most 64 KiB"),
-        "{}",
-        reply.body
-    );
+        .body(format!("{part}{part}--{boundary}--\r\n"));
+    assert_eq!(client.send(request).await.status, Status::BAD_REQUEST);
     // Each line break counts one byte, `\n` or `\r\n`, as the browser sends them back to confirm
     // (the field is not a file): this CSV of 64 KiB with only `\n` is confirmed below with `\r\n`.
     let full = format!("{csv}{}", "\n".repeat(65_536 - csv.len()));

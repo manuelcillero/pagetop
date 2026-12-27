@@ -43,16 +43,19 @@ pub struct CatalogSettings {
     /// Sin contar la cabecera ni las filas sin texto.
     #[default = 5000]
     pub import_max_rows: usize,
-    /// Tamaño máximo en bytes de un CSV importado (por defecto 4 MiB), al subirlo y al confirmarlo:
-    /// se lee entero en memoria. Cada salto de línea cuenta como un byte, sea `\n` o `\r\n`,
-    /// porque el navegador los devuelve como `\r\n` al confirmar. Es independiente de
+    /// Tamaño máximo en bytes de un CSV importado (por defecto 4 MiB).
+    ///
+    /// Se comprueba al subirlo y al confirmarlo, porque las dos veces se lee entero en memoria.
+    /// Cada salto de línea cuenta como un byte, sea `\n` o `\r\n`, porque el navegador los
+    /// devuelve como `\r\n` al confirmar. Es independiente de
     /// [`max_body_size`](pagetop::global::ServerSettings::max_body_size), que limita todos los
     /// formularios, también los públicos, porque importar exige el permiso de gestión del
     /// catálogo. Con *0* no tiene límite propio.
     ///
     /// [`max_request_size`](pagetop::global::UploadSettings::max_request_size) limita además el
-    /// envío entero, contado tal cual llega, y conviene que sea mayor (por defecto, 32 MiB). Si es
-    /// menor, manda él, y un CSV que se le acerque puede caber al subirlo y no al confirmarlo. El
+    /// envío entero, contado tal cual llega: con los demás campos y, al confirmar, con cada salto
+    /// de línea del CSV como dos bytes. Conviene que sea al menos el doble (por defecto, 32 MiB);
+    /// si no, un CSV que se acerque al límite puede no caber, sobre todo al confirmarlo. El
     /// formulario indica siempre el menor de los dos.
     #[default = 4_194_304]
     pub import_max_size: usize,
