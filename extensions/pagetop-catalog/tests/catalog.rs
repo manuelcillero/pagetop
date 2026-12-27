@@ -1292,6 +1292,42 @@ async fn a_csv_is_exported_and_imported(client: &Client) {
         "{}",
         reply.body
     );
+    // Each row is told by its line, also after blank lines, and the separator comes from the first
+    // line that is not blank.
+    let reply = client
+        .upload(
+            "/admin/tests/colors/import",
+            "\n\ncode;name\nRED;Crimson\n\nRED;Red\n",
+        )
+        .await;
+    assert!(
+        reply.body.contains("The code is repeated in line 4."),
+        "{}",
+        reply.body
+    );
+    // At most `import_max_rows` rows (5000 here), not counting the header or the rows without
+    // text. Rows with an error before reading the database, so that the preview is quick.
+    let rows: String = (1..=5000).map(|i| format!("C{i},x,?\n")).collect();
+    let reply = client
+        .upload(
+            "/admin/tests/colors/import",
+            &format!("code,name,is_dark\n{rows},,\n"),
+        )
+        .await;
+    assert!(reply.body.contains("5000 with errors"), "{}", reply.body);
+    let reply = client
+        .upload(
+            "/admin/tests/colors/import",
+            &format!("code,name,is_dark\n{rows}C0,x,?\n"),
+        )
+        .await;
+    assert!(
+        reply
+            .body
+            .contains("The file has too many rows: at most 5000 can be imported at once."),
+        "{}",
+        reply.body
+    );
 
     // Confirmed: everything in one operation, recorded as an import.
     let reply = client

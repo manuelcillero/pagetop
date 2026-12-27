@@ -6,16 +6,19 @@
 //! tabulador o un retorno de carro llevan delante un apóstrofo, para que la hoja de cálculo no los
 //! tome por una fórmula (alguien podría haber guardado `=HYPERLINK(...)` en un nombre).
 //!
-//! [`decode()`] lee lo mismo de vuelta: detecta el separador (`,` o `;`) en la cabecera, admite
-//! campos entre comillas con separadores, comillas dobladas y saltos de línea, ignora la marca de
-//! orden de bytes y las líneas vacías, y quita el apóstrofo que añade `encode()`.
+//! [`decode()`] lee lo mismo de vuelta, cada fila con la línea en la que empieza: detecta el
+//! separador (`,` o `;`) en la primera línea que no está en blanco, admite campos entre comillas
+//! con separadores, comillas dobladas y saltos de línea, ignora la marca de orden de bytes y las
+//! filas sin texto, quita el apóstrofo que añade `encode()` y se detiene al pasar del número de
+//! filas que se le indica.
 //!
 //! ```rust
 //! use pagetop_catalog::csv;
 //!
 //! let rows = vec![vec!["code".to_string(), "name".to_string()], vec!["A".into(), "x; y".into()]];
-//! let bytes = csv::encode(&rows, ';');
-//! assert_eq!(csv::decode(&String::from_utf8(bytes).unwrap()).unwrap(), rows);
+//! let text = String::from_utf8(csv::encode(&rows, ';')).unwrap();
+//! let read = csv::decode(&text, 1000).unwrap();
+//! assert_eq!(read, vec![(1, rows[0].clone()), (2, rows[1].clone())]);
 //! ```
 
 const BOM: &str = "\u{FEFF}";
@@ -52,15 +55,30 @@ pub fn encode(rows: &[Vec<String>], separator: char) -> Vec<u8> {
     out.into_bytes()
 }
 
-/// Error al leer un CSV: unas comillas sin cerrar en la línea indicada.
+/// Error al leer un CSV.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("unclosed quotes in the CSV, starting at line {0}")]
-pub struct DecodeError(pub usize);
+pub enum DecodeError {
+    /// Unas comillas sin cerrar, desde la línea indicada.
+    #[error("unclosed quotes in the CSV, starting at line {0}")]
+    UnclosedQuotes(usize),
+    /// Más filas de las admitidas.
+    #[error("the CSV has more rows than admitted")]
+    TooManyRows,
+}
 
-/// Lee las filas de `text`, con el separador de su primera línea: `;` si la tiene, si no `,`.
-pub fn decode(text: &str) -> Result<Vec<Vec<String>>, DecodeError> {
+/// Lee las filas de `text`, cada una con la línea en la que empieza.
+///
+/// El separador es el de la primera línea que no está en blanco: `;` si lo tiene, si no `,`. Una
+/// fila sin texto en ninguna celda (una línea en blanco, `;;` o sólo espacios) no se devuelve ni
+/// cuenta. Las líneas son las del texto, separadas por `\n` o `\r\n`: una celda con saltos de línea
+/// ocupa varias. Con más de `max_rows` filas, se detiene al pasar de ellas, sin leer el resto, y
+/// devuelve [`DecodeError::TooManyRows`].
+pub fn decode(text: &str, max_rows: usize) -> Result<Vec<(usize, Vec<String>)>, DecodeError> {
     let text = text.strip_prefix(BOM).unwrap_or(text);
-    let first_line = text.lines().next().unwrap_or_default();
+    let first_line = text
+        .lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or_default();
     let separator = if first_line.contains(';') { ';' } else { ',' };
 
     let mut rows = Vec::new();
@@ -68,6 +86,7 @@ pub fn decode(text: &str) -> Result<Vec<Vec<String>>, DecodeError> {
     let mut field = String::new();
     let mut in_quotes = false;
     let mut line = 1;
+    let mut row_line = 1;
     let mut quote_line = 1;
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
@@ -82,8 +101,9 @@ pub fn decode(text: &str) -> Result<Vec<Vec<String>>, DecodeError> {
                 quote_line = line;
             }
             '\n' if !in_quotes => {
+                end_row(&mut rows, row_line, &mut row, &mut field, max_rows)?;
                 line += 1;
-                end_row(&mut rows, &mut row, &mut field);
+                row_line = line;
             }
             '\r' if !in_quotes && chars.peek() == Some(&'\n') => {}
             c if c == separator && !in_quotes => row.push(unguard(std::mem::take(&mut field))),
@@ -96,18 +116,30 @@ pub fn decode(text: &str) -> Result<Vec<Vec<String>>, DecodeError> {
         }
     }
     if in_quotes {
-        return Err(DecodeError(quote_line));
+        return Err(DecodeError::UnclosedQuotes(quote_line));
     }
-    end_row(&mut rows, &mut row, &mut field);
+    end_row(&mut rows, row_line, &mut row, &mut field, max_rows)?;
     Ok(rows)
 }
 
-fn end_row(rows: &mut Vec<Vec<String>>, row: &mut Vec<String>, field: &mut String) {
+// Termina la fila que empieza en la línea `line`. Una sin texto se descarta, y la que pasa de
+// `max_rows` detiene la lectura.
+fn end_row(
+    rows: &mut Vec<(usize, Vec<String>)>,
+    line: usize,
+    row: &mut Vec<String>,
+    field: &mut String,
+    max_rows: usize,
+) -> Result<(), DecodeError> {
     row.push(unguard(std::mem::take(field)));
-    let row = std::mem::take(row);
-    if !(row.len() == 1 && row[0].is_empty()) {
-        rows.push(row);
+    if row.iter().all(|field| field.trim().is_empty()) {
+        row.clear();
+    } else if rows.len() == max_rows {
+        return Err(DecodeError::TooManyRows);
+    } else {
+        rows.push((line, std::mem::take(row)));
     }
+    Ok(())
 }
 
 // Quita el apóstrofo que `encode()` pone delante de lo que parece una fórmula.

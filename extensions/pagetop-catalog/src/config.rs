@@ -39,6 +39,8 @@ pub struct CatalogSettings {
     /// separador se detecta en la cabecera del archivo.
     pub csv_separator: CsvSeparator,
     /// Filas que admite como mucho un CSV importado de una vez.
+    ///
+    /// Sin contar la cabecera ni las filas sin texto.
     #[default = 5000]
     pub import_max_rows: usize,
     /// Tamaño máximo en bytes de un CSV importado (por defecto 4 MiB), al subirlo y al confirmarlo:

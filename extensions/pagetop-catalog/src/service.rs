@@ -13,6 +13,7 @@ use std::iter;
 
 use crate::catalog::{Catalog, Field, FieldKind};
 use crate::config;
+use crate::csv::{self, DecodeError};
 use crate::declare::{catalog as find_catalog, guard_reasons};
 use crate::record::{FieldValue, Record};
 use crate::schema::{
@@ -2072,24 +2073,27 @@ pub(crate) async fn plan_import(
     cx: &Context,
 ) -> Result<ImportPlan, DbErr> {
     let mut plan = ImportPlan::default();
-    let rows = match crate::csv::decode(text) {
+    let max_rows = config::SETTINGS.import_max_rows;
+    // Con la cabecera, que no cuenta.
+    let rows = match csv::decode(text, max_rows.saturating_add(1)) {
         Ok(rows) => rows,
         Err(err) => {
-            plan.errors
-                .push(t!("import-error-quotes").with_number("line", err.0 as u32));
+            plan.errors.push(match err {
+                DecodeError::UnclosedQuotes(line) => {
+                    t!("import-error-quotes").with_number("line", line as u32)
+                }
+                DecodeError::TooManyRows => {
+                    let max = u32::try_from(max_rows).unwrap_or(u32::MAX);
+                    t!("import-error-too-many").with_number("max", max)
+                }
+            });
             return Ok(plan);
         }
     };
-    let Some((header, data)) = rows.split_first() else {
+    let Some(((_, header), data)) = rows.split_first() else {
         plan.errors.push(t!("import-error-empty"));
         return Ok(plan);
     };
-    if data.len() > config::SETTINGS.import_max_rows {
-        plan.errors.push(
-            t!("import-error-too-many").with_number("max", config::SETTINGS.import_max_rows as u32),
-        );
-        return Ok(plan);
-    }
     let known = csv_header(catalog);
     let header: Vec<String> = header.iter().map(|h| h.trim().to_owned()).collect();
     for (i, column) in header.iter().enumerate() {
@@ -2142,7 +2146,7 @@ pub(crate) async fn plan_import(
             let keys = record_keys(target).await?;
             keys.map(|(id, key)| (key, id)).collect()
         } else if let Some(source) = field.records() {
-            let written = data.iter().filter_map(|values| values.get(i));
+            let written = data.iter().filter_map(|(_, values)| values.get(i));
             let keys = distinct(
                 written
                     .map(|value| value.trim())
@@ -2169,8 +2173,8 @@ pub(crate) async fn plan_import(
             .and_then(|i| values.get(i))
             .map_or(String::new(), |v| v.trim().to_owned())
     };
-    for (index, values) in data.iter().enumerate() {
-        let line = index + 2;
+    for (line, values) in data {
+        let line = *line;
         let cell = |column: &str| {
             header
                 .iter()

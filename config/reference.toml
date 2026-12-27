@@ -452,7 +452,8 @@ list_page_size  = 25                   # Registros por página en el listado de 
 csv_separator   = ","                  # Separador de los CSV que se exportan: "," o ";" (el que
                                        # espera Excel en España, Francia...). Al importar se
                                        # detecta en la cabecera.
-import_max_rows = 5000                 # Filas que admite como mucho un CSV importado.
+import_max_rows = 5000                 # Filas que admite como mucho un CSV importado, sin contar
+                                       # la cabecera ni las filas sin texto.
 import_max_size = 4_194_304            # Tamaño máximo en bytes de un CSV importado (4 MiB), al
                                        # subirlo y al confirmarlo, con cada salto de línea como un
                                        # byte. 0 -> sin límite propio. Si 'upload.max_request_size'
