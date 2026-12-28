@@ -24,11 +24,12 @@
 // ($dropdown-bg) and of breadcrumbs ($breadcrumb-bg), color of the group titles of dropdown menus
 // ($dropdown-header-color, a lighter gray than their items in light mode, nearly white in dark
 // mode), color of the legends of fieldsets (darker than Bootstrap's secondary color in light mode,
-// since their thin weight makes them lighter), and shadow of focused fields
-// ($input-focus-box-shadow), and border of a field with a warning (`.form-field-warning`), for
-// each color mode. On a dark background the primary color barely shows, so the dark mode uses a
-// lighter tint of it with more opacity; the warning color is too light for a border on a light
-// background (below a 3:1 contrast), so the light mode darkens it.
+// since their thin weight makes them lighter), shadow of focused fields ($input-focus-box-shadow)
+// and of focused invalid ones (`:user-invalid`), and border and focus shadow of a field with a
+// warning (`.form-field-warning`), each shadow in the color of its border, for each color mode.
+// On a dark background the primary color barely shows, so the dark mode uses a lighter tint of it
+// with more opacity, as Bootstrap does with the invalid color; the warning color is too light for a
+// border on a light background (below a 3:1 contrast), so the light mode darkens it.
 :root,
 [data-bs-theme="light"] {
   --bootsier-input-bg: #f1f3f4;
@@ -40,7 +41,12 @@
   --bootsier-dropdown-header-color: rgba(var(--bs-body-color-rgb), .65);
   --bootsier-legend-color: rgba(var(--bs-body-color-rgb), .9);
   --bootsier-focus-shadow: 0 0 2px #{rgba($primary, .15)}, 0 0 6px #{rgba($primary, .35)};
+  --bootsier-invalid-focus-shadow:
+    0 0 2px #{rgba($form-invalid-color, .15)}, 0 0 6px #{rgba($form-invalid-color, .35)};
   --bootsier-warning-border: #{shade-color($warning, 30%)};
+  --bootsier-warning-focus-shadow:
+    0 0 2px #{rgba(shade-color($warning, 30%), .15)},
+    0 0 6px #{rgba(shade-color($warning, 30%), .35)};
 }
 
 @include color-mode(dark, true) {
@@ -54,7 +60,10 @@
   --bootsier-legend-color: var(--bs-secondary-color);
   --bootsier-focus-shadow:
     0 0 2px #{rgba(tint-color($primary, 60%), .4)}, 0 0 6px #{rgba(tint-color($primary, 60%), .7)};
+  --bootsier-invalid-focus-shadow:
+    0 0 2px #{rgba($form-invalid-color-dark, .4)}, 0 0 6px #{rgba($form-invalid-color-dark, .7)};
   --bootsier-warning-border: #{$warning};
+  --bootsier-warning-focus-shadow: 0 0 2px #{rgba($warning, .4)}, 0 0 6px #{rgba($warning, .7)};
 }
 
 // Disabled form fields also fade as disabled buttons do.
@@ -82,14 +91,40 @@
 }
 
 // Warning on the value of a field (`form::parts::Warning`): the text in the color of the warning
-// messages, and the control framed in the warning color, also with the focus, as Bootstrap frames
-// an invalid field. Not as an invalid one: the value can be sent.
+// messages, and the control framed in the warning color, also its focus shadow, as Bootstrap frames
+// an invalid field. Not as an invalid one: the value can be sent. The border needs no rule of its
+// own while focused: it comes after Bootstrap's focus, with the same specificity.
 .form-warning {
   color: var(--bs-warning-text-emphasis);
 }
-.form-field-warning > :is(.form-control, .form-select),
-.form-field-warning > :is(.form-control, .form-select):focus {
+.form-field-warning > :is(.form-control, .form-select) {
   border-color: var(--bootsier-warning-border);
+}
+.form-field-warning > :is(.form-control, .form-select):focus {
+  box-shadow: var(--bootsier-warning-focus-shadow);
+}
+
+// Field that the browser rejects (a required one left empty, a value that does not match its
+// pattern, a malformed email...), once the user has changed and left it or has tried to send the
+// form: the control framed in the color of invalid fields, also its focus shadow or ring, and the
+// label of a check in that color, as Bootstrap shows an invalid field (`.is-invalid`). With
+// `:user-invalid`, not `:invalid`, which already holds when the page loads (Bootstrap only uses it
+// inside `.was-validated`, which needs JavaScript). In rules of their own, since a browser that
+// does not know the pseudo-class drops the whole rule. After the warning and Bootstrap's focus,
+// whose border it replaces also while focused (same specificity).
+:is(.form-control, .form-select):user-invalid,
+.form-check-input:user-invalid {
+  border-color: var(--bs-form-invalid-border-color);
+}
+:is(.form-control, .form-select):user-invalid:focus {
+  box-shadow: var(--bootsier-invalid-focus-shadow);
+}
+.form-check-input:user-invalid:focus {
+  box-shadow:
+    0 0 $focus-ring-blur $focus-ring-width rgba(var(--bs-danger-rgb), $focus-ring-opacity);
+}
+.form-check-input:user-invalid ~ .form-check-label {
+  color: var(--bs-form-invalid-color);
 }
 
 // The buttons of a form (`Flex::buttons()`) a little further from the last field or fieldset; the

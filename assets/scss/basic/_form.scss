@@ -177,14 +177,46 @@ input:disabled + label {
 
 // Warning on the value of a field (`form::parts::Warning`): the text in the color of the warning
 // messages, and the control framed in a darker warning color (the plain one would not reach a 3:1
-// contrast with the background), also with the focus. Not as an invalid one: the value can be sent.
+// contrast with the background), also its focus shadow. Not as an invalid one: the value can be
+// sent.
+$warning-border: color-mix(in srgb, var(--val-color--warning) 70%, black);
 .form-text.form-warning {
     font-style: normal;
     color: color-mix(in srgb, var(--val-color--warning) 40%, black);
 }
 .form-field-warning > select.form-select,
-.form-field-warning > input.form-control,
+.form-field-warning > input.form-control {
+    border-color: $warning-border;
+}
 .form-field-warning > select.form-select:focus,
 .form-field-warning > input.form-control:focus {
-    border-color: color-mix(in srgb, var(--val-color--warning) 70%, black);
+    border-color: $warning-border;
+    box-shadow: 0 0 0 0.2rem color-mix(in srgb, #{$warning-border} 25%, transparent);
+}
+
+// Field that the browser rejects (a required one left empty, a value that does not match its
+// pattern, a malformed email...), once the user has changed and left it or has tried to send the
+// form: the control framed in the danger color, also its focus shadow, and the label of a check in
+// that color. With `:user-invalid`, not `:invalid`, which already holds when the page loads, and in
+// rules of their own, since a browser that does not know the pseudo-class drops the whole rule.
+// After the focus and the warning, whose border it replaces also while focused (same specificity).
+// A native check box ignores its border and its shadow, so it gets an outline, which replaces the
+// focus ring of the browser: thicker and further apart while focused, so that the focus still
+// shows.
+.form-field :is(input.form-control, select.form-select, textarea.form-control):user-invalid {
+    border-color: var(--val-color--danger);
+}
+.form-field :is(input.form-control, select.form-select, textarea.form-control):user-invalid:focus {
+    box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--val-color--danger) 25%, transparent);
+}
+.form-check-input:user-invalid {
+    outline: 2px solid var(--val-color--danger);
+    outline-offset: 1px;
+}
+.form-check-input:user-invalid:focus-visible {
+    outline-width: 3px;
+    outline-offset: 2px;
+}
+.form-check-input:user-invalid ~ .form-check-label {
+    color: var(--val-color--danger);
 }
