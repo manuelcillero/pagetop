@@ -497,9 +497,11 @@ body {
         }
         // The animation never ends, so each piece stays a stacking context of its own, and a list
         // it displays (a dropdown, the options of a field) would stay under the following pieces.
-        // The piece in use goes over them.
-        .intro-text-body > :not(.block):focus-within,
-        .intro-text-body .block-body > :focus-within {
+        // The piece in use goes over them. Except a `<dialog>`: in the top layer `relative`
+        // computes to `absolute`, so an open one would be placed at the top of the page instead of
+        // the window, and the browser would scroll up to its focus.
+        .intro-text-body > :not(.block, dialog):focus-within,
+        .intro-text-body .block-body > :not(dialog):focus-within {
             position: relative;
             z-index: 1;
         }
