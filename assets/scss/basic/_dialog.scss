@@ -1,7 +1,12 @@
+// The browser centers a modal `<dialog>` vertically (`margin: auto`): this one opens in the upper
+// part of the window, and its height leaves the same gap below, so a long one still fits and
+// scrolls inside. On a narrow screen it keeps a small gap on each side.
 .dialog {
     padding: 0;
-    width: 100%;
+    margin-top: 10vh;
+    width: calc(100% - 1rem);
     max-width: 32rem;
+    max-height: 80vh;
     color: var(--val-color--text);
     background-color: var(--val-color--bg);
     border: none;
