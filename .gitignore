@@ -12,3 +12,6 @@
 **/local.toml
 .env
 .vscode
+
+# Certificado autofirmado de HTTPS y su clave privada ([server.tls])
+**/tls/
