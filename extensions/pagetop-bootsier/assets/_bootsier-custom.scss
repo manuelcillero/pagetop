@@ -105,9 +105,12 @@ form > .flex-buttons {
 }
 
 // Fieldset outlined only by a soft shadow (Bootstrap's reboot already removes the border), with a
-// floating legend.
+// floating legend. With a background of its own it also takes the text color of the color mode:
+// inherited, the text would take that of a component with colors of its own, as `Intro`, whose
+// fixed dark text cannot be read on the background of the dark mode.
 fieldset {
   position: relative;
+  color: var(--bs-body-color);
   background-color: var(--bootsier-fieldset-bg);
   border-radius: var(--bs-border-radius);
   // Offset down with a negative spread: strongest below, softer at the sides, faintest on top.
