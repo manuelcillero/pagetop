@@ -100,6 +100,7 @@ pub(crate) async fn render(field: &Field, cx: &mut Context) -> Result<Markup, Co
                 value=[field.value().as_deref()]
                 minlength=[field.minlength()]
                 maxlength=[field.maxlength()]
+                pattern=[field.pattern()]
                 placeholder=[placeholder]
                 inputmode=[field.inputmode()]
                 autocomplete=(autocomplete)

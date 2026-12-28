@@ -172,6 +172,8 @@ pub struct Field {
     /// Devuelve la longitud máxima permitida en caracteres.
     #[getters(copy)]
     maxlength: Option<u16>,
+    /// Devuelve la expresión regular que debe cumplir el valor del campo.
+    pattern: Option<CowStr>,
     /// Devuelve el texto indicativo del campo.
     placeholder: Lc,
     /// Devuelve la configuración de autocompletado del campo (`off` por defecto).
@@ -261,6 +263,7 @@ impl Component for Field {
                     value=[self.value().as_deref()]
                     minlength=[self.minlength()]
                     maxlength=[self.maxlength()]
+                    pattern=[self.pattern()]
                     placeholder=[self.placeholder().lookup(cx)]
                     inputmode=[self.inputmode()]
                     autocomplete=(autocomplete)
@@ -458,6 +461,121 @@ impl Field {
     /// Establece la longitud máxima permitida en caracteres (`None` para no imponer límite).
     pub fn with_maxlength(mut self, maxlength: impl Into<Option<u16>>) -> Self {
         self.maxlength = maxlength.into();
+        self
+    }
+
+    /// Establece la expresión regular que debe cumplir el valor (atributo `pattern`).
+    ///
+    /// Al enviar el formulario, el navegador comprueba el valor y, si no la cumple, no lo envía:
+    /// lleva el foco al primer campo que falla y muestra junto a él un mensaje genérico. El tema
+    /// puede destacar además los campos que fallan (Basic y Bootsier los enmarcan en el color de
+    /// error). Así el usuario corrige el formato sin esperar la respuesta del servidor, pero **no
+    /// sustituye a la comprobación del servidor**, porque una petición puede llegar sin pasar por
+    /// el formulario: el servidor comprueba siempre el valor.
+    ///
+    /// Vale en todos los tipos del campo. Una cadena vacía quita la expresión y el atributo no se
+    /// pinta, porque `pattern=""` sólo admitiría el campo vacío.
+    ///
+    /// # La expresión
+    ///
+    /// - Es una expresión regular de **JavaScript**, que compila el navegador, no de Rust (el
+    ///   *crate* `regex`). Se escribe sin barras (`[0-9]{5}`, no `/[0-9]{5}/`), mejor como cadena
+    ///   literal sin escapes (`r"..."`), para que las `\` lleguen tal cual.
+    /// - La cumple el **valor entero**, no una parte: el navegador la envuelve en `^(?:` y `)$`,
+    ///   así que no hacen falta `^` ni `$`.
+    /// - Distingue mayúsculas de minúsculas: para admitir las dos se escriben ambas
+    ///   (`[0-9A-Fa-f]`).
+    /// - Los espacios cuentan. Si el servidor quita los de los extremos, la expresión los admite
+    ///   (`\s*` al principio y al final); si no, el navegador rechazaría un valor pegado con un
+    ///   espacio que el servidor aceptaría. `\s` reconoce los mismos espacios que `str::trim()`
+    ///   de Rust salvo dos caracteres invisibles: U+FEFF, que sólo reconoce `\s`, y U+0085, que
+    ///   sólo quita `trim()`. Con uno de ellos en un extremo, el navegador deja pasar un valor que
+    ///   el servidor rechaza, o rechaza uno que el servidor aceptaría.
+    /// - Se compila con el indicador `v`, en todos los navegadores desde 2023. Con él, dentro de
+    ///   una clase de caracteres se escapan con `\` los signos `(`, `)`, `[`, `]`, `{`, `}`, `/`,
+    ///   `-`, `\` y `|` que deban ser literales: `[0-9A-F\-]`, no `[0-9A-F-]`. Fuera de una clase,
+    ///   el guion no se escapa (`[A-Z]{3}-[0-9]{4}`).
+    /// - **Una expresión que no compila se ignora sin avisar al usuario:** el campo admite
+    ///   cualquier valor, y el navegador sólo lo anota en su consola. Se puede probar antes en esa
+    ///   consola escrita entre barras, con el mismo indicador: `/[0-9A-F-]/v` da un
+    ///   `SyntaxError`, y `/[0-9A-F\-]/v` no.
+    ///
+    /// # Cuándo no se comprueba
+    ///
+    /// - Con el campo vacío: para exigir un valor está [`with_required()`](Self::with_required).
+    /// - En un campo de sólo lectura (también con [`with_plaintext()`](Self::with_plaintext)) o
+    ///   deshabilitado, que el navegador no comprueba. Tampoco en uno blindado
+    ///   ([`Field::strict_text()`] o [`Field::strict_password()`]) hasta que recibe el foco, porque
+    ///   hasta entonces es de sólo lectura.
+    /// - Si el formulario lleva `novalidate`, o el botón que lo envía, `formnovalidate`.
+    ///
+    /// # Cómo informar al usuario sobre el formato
+    ///
+    /// Como el mensaje del navegador es genérico, el formato se puede explicar en el texto de ayuda
+    /// ([`with_help()`](Self::with_help)), que se ve junto al campo y que los lectores de pantalla
+    /// leen con él, y, si sirve, con un ejemplo en el texto indicativo
+    /// ([`with_placeholder()`](Self::with_placeholder)). Si la expresión ya fija la longitud, sobra
+    /// [`with_maxlength()`](Self::with_maxlength): el navegador corta sin avisar lo que se pega y
+    /// pasa del máximo, y lo que queda puede no cumplir la expresión sin que se vea por qué, o
+    /// cumplirla siendo otro valor (con `[0-9]{5}` y un máximo de 5, `280011` se queda en `28001`,
+    /// que se envía).
+    ///
+    /// # Ejemplos
+    ///
+    /// Un código postal de cinco cifras, con el teclado numérico en los móviles:
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// let postal_code = form::input::Field::text()
+    ///     .with_name("postal_code")
+    ///     .with_label(Lc::n("Postal code"))
+    ///     .with_help(Lc::n("Five digits, such as 28001."))
+    ///     .with_inputmode(form::input::Mode::Numeric)
+    ///     .with_pattern("[0-9]{5}");
+    /// ```
+    ///
+    /// Una dirección MAC que se puede pegar tal como la da cada sistema (`9C-C7-D3-22-51-EC`,
+    /// `9c:c7:d3:22:51:ec` o `9cc7.d322.51ec`), en mayúsculas o en minúsculas, con o sin
+    /// separadores. El servidor quita los espacios de los extremos y los separadores, comprueba que
+    /// quedan 12 cifras hexadecimales y la guarda siempre en la misma forma; la expresión admite
+    /// lo mismo (salvo U+FEFF y U+0085 en los extremos, como se explica arriba), con el guion
+    /// escapado en las dos clases:
+    ///
+    /// ```rust
+    /// # use pagetop::prelude::*;
+    /// let mac = form::input::Field::text()
+    ///     .with_name("mac")
+    ///     .with_label(Lc::n("MAC address"))
+    ///     .with_help(Lc::n("12 hexadecimal digits, with or without separators."))
+    ///     .with_placeholder(Lc::n("9C-C7-D3-22-51-EC"))
+    ///     .with_pattern(r"\s*[\-:.]*(?:[0-9A-Fa-f][\-:.]*){12}\s*");
+    ///
+    /// // En el servidor, la misma regla.
+    /// fn normalize_mac(value: &str) -> Option<String> {
+    ///     let digits: String = value
+    ///         .trim()
+    ///         .chars()
+    ///         .filter(|c| !matches!(c, '-' | ':' | '.'))
+    ///         .collect();
+    ///     if digits.len() != 12 || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+    ///         return None;
+    ///     }
+    ///     let mut normalized = String::with_capacity(17);
+    ///     for (i, c) in digits.chars().enumerate() {
+    ///         if i > 0 && i % 2 == 0 {
+    ///             normalized.push('-');
+    ///         }
+    ///         normalized.push(c.to_ascii_uppercase());
+    ///     }
+    ///     Some(normalized)
+    /// }
+    ///
+    /// assert_eq!(normalize_mac(" 9cc7.d322.51ec ").as_deref(), Some("9C-C7-D3-22-51-EC"));
+    /// assert_eq!(normalize_mac("9C-C7-D3-22-51-E"), None);
+    /// ```
+    pub fn with_pattern(mut self, pattern: impl Into<CowStr>) -> Self {
+        let pattern = pattern.into();
+        self.pattern = (!pattern.is_empty()).then_some(pattern);
         self
     }
 

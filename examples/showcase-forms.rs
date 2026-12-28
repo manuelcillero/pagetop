@@ -172,6 +172,20 @@ async fn showcase_forms(request: HttpRequest) -> Result<Markup, ErrorPage> {
                                             .with_placeholder(t!("placeholder_phone")),
                                     )
                                     .with_child(
+                                        form::input::Field::text()
+                                            .with_name("postal_code")
+                                            .with_label(t!("label_postal_code"))
+                                            .with_placeholder(t!("placeholder_postal_code"))
+                                            .with_help(t!("help_postal_code"))
+                                            // Abre el teclado numérico en móviles y tabletas, pero
+                                            // no impide escribir letras.
+                                            .with_inputmode(form::input::Mode::Numeric)
+                                            // Si no son cinco cifras, el tema lo marca en rojo al
+                                            // salir del campo y el navegador no envía el
+                                            // formulario; el servidor lo comprobaría igualmente.
+                                            .with_pattern("[0-9]{5}"),
+                                    )
+                                    .with_child(
                                         form::input::Field::url()
                                             .with_name("website")
                                             .with_label(t!("label_url"))
