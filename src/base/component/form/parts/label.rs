@@ -3,10 +3,11 @@ use crate::prelude::*;
 /// Etiqueta de un campo de formulario, con la marca opcional de campo obligatorio.
 ///
 /// Muestra la etiqueta del campo y, si es obligatorio ([`with_required()`](Self::with_required)),
-/// le añade un asterisco con un texto emergente traducido (`field_required`). Se renderiza con
-/// [`render()`](Self::render), que genera un `<label>`, o nada si el texto es [`Lc::none()`]. La
-/// clase predeterminada (`form-label`, o `form-check-label` en [`check()`](Self::check)) puede
-/// cambiarse con [`with_class()`](Self::with_class).
+/// le añade un asterisco con un texto emergente traducido (`field_required`), que los lectores de
+/// pantalla no leen: anuncian que el campo es obligatorio por el atributo `required` del control.
+/// Se renderiza con [`render()`](Self::render), que genera un `<label>`, o nada si el texto es
+/// [`Lc::none()`]. La clase predeterminada (`form-label`, o `form-check-label` en
+/// [`check()`](Self::check)) puede cambiarse con [`with_class()`](Self::with_class).
 ///
 /// Se puede crear con:
 ///
@@ -87,9 +88,12 @@ impl<'a> Label<'a> {
                 label for=[self.for_id] id=[self.id()] class=(self.class) {
                     (self.text.lookup(cx).unwrap_or_default())
                     @if self.required {
+                        // Oculto a los lectores de pantalla, que ya anuncian el `required` del
+                        // control: si no, leerían el asterisco como parte del nombre del campo.
                         span
                             class="form-required"
                             title=[t!("field_required").lookup(cx)]
+                            aria-hidden="true"
                         {
                             "*"
                         }

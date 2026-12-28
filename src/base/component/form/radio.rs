@@ -68,7 +68,9 @@ impl<V: AsRef<str>> From<(V, Lc)> for Item {
 ///
 /// Si se activa el modo en línea [`with_inline()`](Field::with_inline), los botones se disponen
 /// horizontalmente. El atributo `required` se propaga a todos los botones del grupo para cumplir
-/// con la especificación HTML.
+/// con la especificación HTML, y el contenedor (`role="radiogroup"`) lleva además `aria-required`:
+/// ARIA marca como obligatorio el grupo, no cada botón, y no todos los lectores de pantalla
+/// anuncian el `required` de un botón de opción.
 ///
 /// La opción que va marcada se indica con su valor, con [`with_value()`](Field::with_value): en el
 /// ejemplo, `"annual"` marca «Annual». Sirve para mostrar lo que hay guardado o, si el formulario
@@ -149,6 +151,8 @@ impl Component for Field {
         let name = self.name().as_deref().unwrap();
         let container_id = self.id().unwrap();
         // El contenedor agrupa las opciones: su etiqueta y su texto de ayuda describen al grupo.
+        // Dice también si es obligatorio: ARIA lo marca en el grupo, no en cada botón, y no todos
+        // los lectores de pantalla anuncian el `required` de un botón de opción.
         let label =
             form::parts::Label::group(self.label(), &container_id).with_required(*self.required());
         let help = form::parts::Help::new(self.help(), Some(&container_id));
@@ -156,7 +160,8 @@ impl Component for Field {
         Ok(html! {
             div
                 (self.props().unpack(cx))
-                role="group"
+                role="radiogroup"
+                aria-required=[self.required().then_some("true")]
                 aria-labelledby=[label.id()]
                 aria-describedby=[help.id()]
             {
@@ -271,7 +276,7 @@ impl Field {
     /// Establece si la selección de alguna opción del grupo es obligatoria.
     ///
     /// El atributo `required` se propaga a todos los botones del grupo para cumplir con la
-    /// especificación HTML.
+    /// especificación HTML, y el contenedor lleva `aria-required` para los lectores de pantalla.
     pub fn with_required(mut self, required: bool) -> Self {
         self.required = required;
         self

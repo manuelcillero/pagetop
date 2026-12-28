@@ -22,6 +22,8 @@ async fn a_control_label_points_to_the_control() {
     );
 }
 
+// The mark is hidden from screen readers, which announce the `required` of the control; read, the
+// asterisk would become part of the accessible name of the field.
 #[pagetop::test]
 async fn required_fields_get_the_translated_mark() {
     let cx = Context::default().with_langid(&Locale::resolve("en-US"));
@@ -29,9 +31,11 @@ async fn required_fields_get_the_translated_mark() {
         .with_required(true)
         .render(&cx)
         .into_string();
-    assert!(
-        html.contains(r#"<span class="form-required" title="This field is required">*</span>"#)
+    let mark = concat!(
+        r#"<span class="form-required" title="This field is required" "#,
+        r#"aria-hidden="true">*</span>"#
     );
+    assert!(html.contains(mark), "{html}");
 }
 
 #[pagetop::test]

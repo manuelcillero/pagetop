@@ -25,9 +25,12 @@
 //! - **No dejan referencias rotas**. Sin texto, o sin identificador al que enlazar, no se genera la
 //!   relación.
 //!
-//! La marca de obligatorio (`*`) es texto de la etiqueta. Que el campo es obligatorio lo determina
-//! el atributo `required` del propio control, que pone cada componente, igual que el `role="group"`
-//! del contenedor de un grupo. Los atributos `aria-describedby` y `aria-labelledby` también los
+//! La marca de obligatorio (`*`) se ve en la etiqueta, pero los lectores de pantalla no la leen
+//! (`aria-hidden`), para que no forme parte del nombre del campo. Que el campo es obligatorio lo
+//! determina y lo anuncia el atributo `required` del propio control, que pone cada componente,
+//! igual que el `role` del contenedor de un grupo; en un grupo de botones de opción lo anuncia
+//! también el contenedor, con `aria-required`, porque no todos los lectores de pantalla anuncian el
+//! `required` de cada botón. Los atributos `aria-describedby` y `aria-labelledby` también los
 //! escribe el componente, con los identificadores que dan [`Help::id()`], [`Warning::id()`] y
 //! [`Label::id()`].
 //!
@@ -67,7 +70,8 @@
 //! };
 //! # assert_eq!(markup.into_string(), concat!(
 //! #     r#"<label for="edit-name-input" class="form-label">Name"#,
-//! #     r#"<span class="form-required" title="This field is required">*</span></label>"#,
+//! #     r#"<span class="form-required" title="This field is required" "#,
+//! #     r#"aria-hidden="true">*</span></label>"#,
 //! #     r#"<input type="text" id="edit-name-input" aria-describedby="edit-name-input-help">"#,
 //! #     r#"<div id="edit-name-input-help" class="form-text">As on your ID card.</div>"#,
 //! # ));
@@ -77,7 +81,7 @@
 //!
 //! ```html
 //! <label for="edit-name-input" class="form-label">
-//!     Name<span class="form-required" title="This field is required">*</span>
+//!     Name<span class="form-required" title="This field is required" aria-hidden="true">*</span>
 //! </label>
 //! <input type="text" id="edit-name-input" aria-describedby="edit-name-input-help">
 //! <div id="edit-name-input-help" class="form-text">As on your ID card.</div>

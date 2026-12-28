@@ -90,8 +90,8 @@ async fn checks_and_radios_are_labelled_groups_with_help_text() {
             .with_item(form::radio::Item::new("1", Lc::n("One"))),
     )
     .await;
-    for (html, id) in [(check, "edit-g"), (radio, "edit-h")] {
-        assert!(html.contains(r#"role="group""#), "{html}");
+    for (html, id, role) in [(check, "edit-g", "group"), (radio, "edit-h", "radiogroup")] {
+        assert!(html.contains(&format!(r#"role="{role}""#)), "{html}");
         assert!(
             html.contains(&format!(r#"aria-labelledby="{id}-label""#)),
             "{html}"
