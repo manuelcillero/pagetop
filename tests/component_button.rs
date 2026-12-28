@@ -297,3 +297,35 @@ async fn anchor_keeps_a_target_set_with_props() {
     let html = button.render(&mut Context::default()).await.into_string();
     assert!(html.contains(r#"target="_top""#), "{html}");
 }
+
+#[pagetop::test]
+async fn formnovalidate_is_absent_by_default() {
+    let mut button = Button::submit(Lc::n("Save"));
+    let html = button.render(&mut Context::default()).await.into_string();
+
+    assert!(!html.contains("formnovalidate"), "{html}");
+}
+
+#[pagetop::test]
+async fn submit_button_renders_formnovalidate() {
+    let mut button = Button::submit(Lc::n("Save draft")).with_novalidate(true);
+    let html = button.render(&mut Context::default()).await.into_string();
+
+    assert!(html.contains(" formnovalidate"), "{html}");
+}
+
+// The attribute only applies to a submit button: neither the other kinds nor a link get it.
+#[pagetop::test]
+async fn formnovalidate_is_only_rendered_in_a_submit_button() {
+    for button in [
+        Button::reset(Lc::n("Clear")),
+        Button::plain(Lc::n("Open")),
+        Button::submit(Lc::n("Save")).with_kind(button::Kind::Plain),
+        Button::anchor(Lc::n("Edit"), "/items/1/edit"),
+    ] {
+        let mut button = button.with_novalidate(true);
+        let html = button.render(&mut Context::default()).await.into_string();
+
+        assert!(!html.contains("formnovalidate"), "{html}");
+    }
+}

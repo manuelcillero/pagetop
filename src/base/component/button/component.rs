@@ -112,6 +112,8 @@ pub struct Button {
     autofocus: bool,
     /// Devuelve si el botón está deshabilitado.
     disabled: bool,
+    /// Devuelve si el botón envía el formulario sin comprobar sus campos (sólo en uno de envío).
+    novalidate: bool,
 }
 
 #[async_trait]
@@ -220,6 +222,7 @@ impl Component for Button {
                 title=[self.title().lookup(cx)]
                 autofocus[*self.autofocus()]
                 disabled[*self.disabled()]
+                formnovalidate[*self.novalidate() && *self.kind() == button::Kind::Submit]
             {
                 (content)
             }
@@ -548,6 +551,29 @@ impl Button {
     /// Establece si el botón está deshabilitado.
     pub fn with_disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Establece si el botón envía el formulario sin comprobar sus campos.
+    ///
+    /// Pinta el atributo `formnovalidate`, que hace con este botón lo que
+    /// [`Form::with_novalidate()`] con todo el formulario: el navegador lo envía aunque algún campo
+    /// no cumpla lo que pide, y sólo lo comprueba el servidor. Sirve para un botón que no necesita
+    /// los datos completos, como uno que guarda un borrador; los demás botones del formulario
+    /// siguen comprobándolos.
+    ///
+    /// Sólo vale en un botón de envío ([`Button::submit()`] o [`button::Kind::Submit`]): en los
+    /// demás, y en uno que se pinta como enlace, no se pinta.
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// let draft = Button::submit(Lc::n("Save draft"))
+    ///     .with_name("draft")
+    ///     .with_value("1")
+    ///     .with_novalidate(true);
+    /// ```
+    pub fn with_novalidate(mut self, novalidate: bool) -> Self {
+        self.novalidate = novalidate;
         self
     }
 }

@@ -13,6 +13,8 @@ use crate::base::component::form;
 /// - `enctype`: codificación de los datos enviados (ver [`form::Enctype`]); los formularios con
 ///   archivos necesitan [`form::Enctype::Multipart`].
 /// - `accept-charset`: juego de caracteres aceptado (por defecto es `"UTF-8"`).
+/// - `novalidate`: el formulario se envía sin que el navegador compruebe sus campos (ver
+///   [`Form::with_novalidate()`]).
 /// - `children`: contenido del formulario.
 ///
 /// Con el método `POST`, el formulario empieza con un campo oculto, `pagetop_expected_user`, con el
@@ -65,6 +67,8 @@ pub struct Form {
     /// Devuelve el juego de caracteres aceptado por el formulario.
     #[default(_code = "AttrValue::new(\"UTF-8\")")]
     charset: AttrValue,
+    /// Devuelve si el formulario se envía sin que el navegador compruebe sus campos.
+    novalidate: bool,
     /// Devuelve la lista de componentes del formulario.
     children: Children,
 }
@@ -106,6 +110,7 @@ impl Component for Form {
                 method=[method]
                 enctype=[enctype]
                 accept-charset=[self.charset().as_deref()]
+                novalidate[*self.novalidate()]
             {
                 @if let Some(expected_user) = expected_user {
                     input type="hidden" name=(web::expected_user::FIELD) value=(expected_user);
@@ -164,6 +169,23 @@ impl Form {
     /// Por defecto se utiliza `"UTF-8"`.
     pub fn with_charset(mut self, charset: impl AsRef<str>) -> Self {
         self.charset.alter_str(charset);
+        self
+    }
+
+    /// Establece si el formulario se envía sin que el navegador compruebe sus campos.
+    ///
+    /// Por defecto, el navegador no envía un formulario con algún campo que no cumple lo que pide
+    /// (un campo obligatorio vacío, una longitud, un formato con
+    /// [`with_pattern()`](form::input::Field::with_pattern), un correo o una URL mal escritos):
+    /// lleva el foco al primero que falla y muestra un mensaje junto a él. Con `true` se pinta el
+    /// atributo `novalidate` y el formulario se envía tal cual: sólo lo comprueba el servidor, que
+    /// debe hacerlo siempre, y su respuesta dice qué falla. El tema puede seguir destacando los
+    /// campos que no cumplen tras cambiarlos y salir de ellos (Basic y Bootsier lo hacen).
+    ///
+    /// Para no comprobarlos sólo al pulsar uno de los botones, como uno que guarda un borrador,
+    /// está [`Button::with_novalidate()`].
+    pub fn with_novalidate(mut self, novalidate: bool) -> Self {
+        self.novalidate = novalidate;
         self
     }
 

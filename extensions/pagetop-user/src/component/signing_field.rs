@@ -258,7 +258,7 @@ impl Component for SigningField {
                     .with_name(switch_name)
                     .with_value("1")
                     .with_style(button::Style::Outline(Intent::Neutral))
-                    .with_prop(PropsOp::set("formnovalidate", "")),
+                    .with_novalidate(true),
             );
 
         let fieldset = fieldset.with_child(buttons).render(cx).await;

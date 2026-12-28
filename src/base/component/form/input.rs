@@ -507,7 +507,8 @@ impl Field {
     ///   deshabilitado, que el navegador no comprueba. Tampoco en uno blindado
     ///   ([`Field::strict_text()`] o [`Field::strict_password()`]) hasta que recibe el foco, porque
     ///   hasta entonces es de sólo lectura.
-    /// - Si el formulario lleva `novalidate`, o el botón que lo envía, `formnovalidate`.
+    /// - Si el formulario lleva `novalidate` ([`Form::with_novalidate()`]), o el botón que lo
+    ///   envía, `formnovalidate` ([`Button::with_novalidate()`]).
     ///
     /// # Cómo informar al usuario sobre el formato
     ///

@@ -105,7 +105,7 @@ impl Component for LoginForm {
         if strict {
             form = form
                 .with_prop(PropsOp::set("autocomplete", "off"))
-                .with_prop(PropsOp::set("novalidate", "novalidate"));
+                .with_novalidate(true);
         }
 
         let form = form.render(cx).await;
