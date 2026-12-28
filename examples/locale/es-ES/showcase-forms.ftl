@@ -22,7 +22,7 @@ placeholder_url = https://ejemplo.com
 label_search = Búsqueda
 placeholder_search = Término de búsqueda...
 help_name = Introduce tu nombre completo tal como aparece en tu documento de identidad.
-help_email = Solo usaremos tu correo para enviarte notificaciones importantes.
+help_email = Sólo usaremos tu correo para enviarte notificaciones importantes.
 
 fieldset_textarea = Texto multilínea
 label_comment = Comentario
