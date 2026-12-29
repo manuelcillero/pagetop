@@ -60,6 +60,9 @@ $form-label-font-size: $font-size-base - .125rem;
 // Lighter help text than Bootstrap's (.75 opacity), still above a 4.5:1 contrast in both color
 // modes (4.9:1 on white).
 $form-text-color: rgba(var(--bs-body-color-rgb), .65);
+// Light placeholders, so that they do not look like typed values: deliberately below a 4.5:1
+// contrast (2.1:1 on the background of fields), since the label and help text say what to type.
+$input-placeholder-color: rgba(var(--bs-body-color-rgb), .35);
 
 // Table cells centered vertically, as in the Basic theme: with Bootstrap's default (top), a cell
 // holding a button is taller and the text of the other cells sticks to the top of the row. Header
