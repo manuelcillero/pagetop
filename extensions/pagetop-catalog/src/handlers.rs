@@ -913,6 +913,10 @@ async fn form_page(
         }),
         _ => catalog.form_help().clone(),
     };
+    // El foco va al primer campo que se puede escribir: el código en un alta o, si no lo hay o es
+    // de sólo lectura, el nombre. Sin confirmar el cambio, el control de la confirmación pone el
+    // foco en lo que falta; el navegador sólo atiende el primer `autofocus` de la página.
+    let focus = !readonly && !matches!(err, Some(CatalogError::NotConfirmed(_)));
     let mut fields = form::Fieldset::new()
         .with_help(help)
         .with_disabled(readonly);
@@ -929,7 +933,8 @@ async fn form_page(
                 })
                 .with_maxlength(u16::try_from(catalog.code_max_len()).ok())
                 .with_readonly(editing)
-                .with_required(!editing),
+                .with_required(!editing)
+                .with_autofocus(focus && !editing),
         );
     }
     // Sin nombre en el idioma predeterminado (tras cambiarlo), «Nombre» puede quedar vacío, pero
@@ -950,7 +955,8 @@ async fn form_page(
             .with_label(t!("field-name"))
             .with_help(name_help)
             .with_maxlength(NAME_MAX_LEN as u16)
-            .with_required(stored.is_none()),
+            .with_required(stored.is_none())
+            .with_autofocus(focus && (editing || !catalog.has_code())),
     );
     for (index, (field, value)) in catalog.fields().iter().zip(&input.values).enumerate() {
         match catalog.group_of(index) {

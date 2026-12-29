@@ -523,11 +523,24 @@ async fn a_creation_is_confirmed(client: &Client) {
     let new = format!("{LIST}/new");
     let fields = [("code", "COLD"), ("name", "Cold"), ("max_temp", "-25")];
 
-    // Without a reason, the form comes back with what was written and the problem.
+    // The focus goes to the code, as in any other catalog.
+    let page = client.get(&new).await;
+    let code = page
+        .body
+        .split("<input")
+        .find(|input| input.contains(r#" name="code""#))
+        .and_then(|input| input.split('>').next())
+        .unwrap_or_else(|| panic!("no code in {}", page.body));
+    assert!(code.contains(" autofocus"), "{}", page.body);
+
+    // Without a reason, the form comes back with what was written and the problem. The focus is
+    // left to the control, which is what has to be filled in: the browser only attends the first
+    // `autofocus` of the page.
     let reply = client.post(&new, &fields).await;
     reply.assert_control("create", "no-reason");
     assert!(reply.body.contains(r#"value="COLD""#), "{}", reply.body);
     assert!(reply.body.contains(r#"value="-25""#), "{}", reply.body);
+    assert!(!reply.body.contains("autofocus"), "{}", reply.body);
     assert_eq!(count("1 = 1").await, 0);
     assert!(changes().is_empty());
 
@@ -786,6 +799,7 @@ async fn row_actions_are_confirmed_in_their_own_page(client: &Client) {
     assert!(page.body.contains("will no longer be offered"));
     assert!(!page.body.contains("How to fill in a rule."));
     assert!(page.body.contains("<fieldset disabled"), "{}", page.body);
+    assert!(!page.body.contains("autofocus"), "{}", page.body);
     assert!(page.body.contains(">Cancel<"), "{}", page.body);
     assert_eq!(hidden(&page, "row_version"), "1");
     // An inactive reference is shown marked, without the warning of an edit: nothing is saved here.

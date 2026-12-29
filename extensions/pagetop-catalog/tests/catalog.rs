@@ -687,6 +687,7 @@ async fn catalog_administration() {
     a_record_without_code_is_found_by_its_name(&client).await;
     names_move_to_the_default_language_on_start(&client).await;
     a_form_painted_with_another_default_language_is_refused(&client).await;
+    forms_open_with_the_focus_on_the_first_field(&client).await;
     references_are_offered_in_alphabetical_order(&client).await;
 }
 
@@ -2756,6 +2757,54 @@ async fn a_form_painted_with_another_default_language_is_refused(client: &Client
     assert!(reply.body.contains(refused), "{}", reply.body);
     let created = "SELECT COUNT(*) FROM colors WHERE code = 'MVC'";
     assert_eq!(scalar(created).await, 0);
+}
+
+// The names of the fields of `body` that take the focus when the page opens.
+fn focused(body: &str) -> Vec<String> {
+    body.split('<')
+        .filter_map(|element| element.split('>').next())
+        .filter(|tag| tag.split_whitespace().any(|attr| attr == "autofocus"))
+        .map(|tag| {
+            tag.split_once(r#" name=""#)
+                .and_then(|(_, rest)| rest.split('"').next())
+                .unwrap_or_default()
+                .to_owned()
+        })
+        .collect()
+}
+
+// A form opens with the focus on the first field that can be written: the code of a new record or,
+// if the catalog has no code or it cannot change, the name; none if nothing can change.
+async fn forms_open_with_the_focus_on_the_first_field(client: &Client) {
+    let families = "/admin/tests/families";
+    let new = client.get(&format!("{families}/new"), "manager").await;
+    assert_eq!(focused(&new.body), ["code"], "{}", new.body);
+    let sizes = client.get("/admin/tests/sizes/new", "manager").await;
+    assert_eq!(focused(&sizes.body), ["name"], "{}", sizes.body);
+
+    let fields = [("code", "FOCUS"), ("name", "Focus")];
+    let reply = client
+        .post(&format!("{families}/new"), &fields, "manager")
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    let edit = format!("{families}/{}/edit", id_of(client, families, "FOCUS").await);
+    let reply = client.get(&edit, "manager").await;
+    assert_eq!(focused(&reply.body), ["name"], "{}", reply.body);
+    let reply = client.get(&edit, "viewer").await;
+    assert!(focused(&reply.body).is_empty(), "{}", reply.body);
+
+    // Also when the form comes back with an error.
+    let reply = client
+        .post(&format!("{families}/new"), &fields, "manager")
+        .await;
+    assert!(
+        reply
+            .body
+            .contains("Another record already has the same Code."),
+        "{}",
+        reply.body
+    );
+    assert_eq!(focused(&reply.body), ["code"], "{}", reply.body);
 }
 
 // The records of a reference are offered by weight and then by the name shown, without telling
