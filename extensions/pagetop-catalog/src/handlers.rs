@@ -190,15 +190,13 @@ fn record_label(
     name.to_owned()
 }
 
-// Nombre de cada registro del catálogo, por `id`, con si está activo, en el orden de presentación.
+// Nombre de cada registro del catálogo, por `id`, con si está activo, en el orden de presentación:
+// por peso y por el nombre que se muestra, sin distinguir mayúsculas ni acentos en el idioma de
+// `cx`; con los bytes del nombre, `DELL` iría antes que `acer`.
 async fn labels(catalog: &Catalog, cx: &Context) -> Result<Vec<(i32, String, bool)>, CatalogError> {
     let qualifiers = qualifier_names(catalog, cx).await?;
     let mut records = service::all(catalog).await?;
-    records.sort_by(|a, b| {
-        a.weight()
-            .cmp(&b.weight())
-            .then_with(|| a.name().cmp(b.name()))
-    });
+    records.sort_by_cached_key(|r| (r.weight(), cx.collation_key(r.localized_name(cx)), r.id()));
     Ok(records
         .iter()
         .map(|r| {

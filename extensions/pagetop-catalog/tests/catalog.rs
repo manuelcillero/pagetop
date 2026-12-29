@@ -687,6 +687,7 @@ async fn catalog_administration() {
     a_record_without_code_is_found_by_its_name(&client).await;
     names_move_to_the_default_language_on_start(&client).await;
     a_form_painted_with_another_default_language_is_refused(&client).await;
+    references_are_offered_in_alphabetical_order(&client).await;
 }
 
 async fn permissions_are_derived_from_the_catalog(client: &Client) {
@@ -2755,4 +2756,45 @@ async fn a_form_painted_with_another_default_language_is_refused(client: &Client
     assert!(reply.body.contains(refused), "{}", reply.body);
     let created = "SELECT COUNT(*) FROM colors WHERE code = 'MVC'";
     assert_eq!(scalar(created).await, 0);
+}
+
+// The records of a reference are offered by weight and then by the name shown, without telling
+// upper from lower case or accents, in the form and in the filter of the list: with the bytes of
+// the names, "Abeto" and "Bison" would come before "aardvark" and "Ábaco".
+async fn references_are_offered_in_alphabetical_order(client: &Client) {
+    let families = [
+        ("ORD1", "Bison"),
+        ("ORD2", "aardvark"),
+        ("ORD3", "Abeto"),
+        ("ORD4", "Ábaco"),
+    ];
+    for (code, name) in families {
+        let reply = client
+            .post(
+                "/admin/tests/families/new",
+                &[("code", code), ("name", name)],
+                "manager",
+            )
+            .await;
+        assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    }
+    let order = |body: &str| {
+        let mut found: Vec<(usize, &str)> = families
+            .iter()
+            .map(|(code, name)| {
+                let label = format!("{code} - {name}");
+                let at = body
+                    .find(&label)
+                    .unwrap_or_else(|| panic!("no {label} in {body}"));
+                (at, *name)
+            })
+            .collect();
+        found.sort();
+        found.into_iter().map(|(_, name)| name).collect::<Vec<_>>()
+    };
+    let expected = ["aardvark", "Ábaco", "Abeto", "Bison"];
+    let form = client.get("/admin/tests/colors/new", "manager").await;
+    assert_eq!(order(&form.body), expected);
+    let list = client.get("/admin/tests/sizes", "manager").await;
+    assert_eq!(order(&list.body), expected);
 }
