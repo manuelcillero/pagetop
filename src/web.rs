@@ -300,7 +300,7 @@ pub(crate) mod cookie;
 pub use cookie::{cookie_header, cookie_name};
 
 use axum::body::Body;
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRequestParts, OriginalUri};
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -364,6 +364,9 @@ impl HttpRequest {
     }
 
     /// Devuelve la URI completa de la petición, incluyendo la *query string* si la hay.
+    ///
+    /// Dentro de un `Router` anidado con [`Routes::nest()`] incluye su prefijo, a diferencia del
+    /// extractor `Uri` de Axum.
     pub fn uri(&self) -> &str {
         self.0
             .uri
@@ -373,6 +376,9 @@ impl HttpRequest {
     }
 
     /// Devuelve la ruta (*path*) de la petición, sin la *query string*.
+    ///
+    /// Como [`uri()`](Self::uri), incluye el prefijo de un `Router` anidado: en una página de
+    /// `routes.nest("/garden", ...)` es `/garden/plots`, no `/plots`.
     pub fn path(&self) -> &str {
         self.0.uri.path()
     }
@@ -458,11 +464,20 @@ impl HttpRequest {
     /// la recibe un *handler*.
     ///
     /// Copia las cabeceras y las extensiones que haya en ese momento: lo que se inserte después en
-    /// `parts` no aparecerá en la `HttpRequest` creada.
+    /// `parts` no aparecerá en la `HttpRequest` creada. La URI es la de `OriginalUri` de Axum si
+    /// está entre las extensiones (la que recibió el `Router`, con el prefijo de un `Router`
+    /// anidado), y si no, la de `parts`.
     pub fn from_parts(parts: &http::request::Parts) -> Self {
+        // Dentro de un `Router` anidado, `parts.uri` llega sin el prefijo. Axum guarda la URI que
+        // recibió el primer `Router` en `OriginalUri`; sin ella (unas partes creadas a mano, una
+        // capa fuera del `Router`), la URI no se ha recortado.
+        let uri = parts
+            .extensions
+            .get::<OriginalUri>()
+            .map_or(&parts.uri, |original| &original.0);
         HttpRequest(Arc::new(RequestParts {
             method: parts.method.clone(),
-            uri: parts.uri.clone(),
+            uri: uri.clone(),
             headers: parts.headers.clone(),
             extensions: parts.extensions.clone(),
         }))
