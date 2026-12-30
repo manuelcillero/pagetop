@@ -708,6 +708,7 @@ async fn account_flows() {
     a_failing_auditor_undoes_every_write(&client).await;
     accounts_and_roles_show_their_history(&client).await;
     records_offer_editing_only_what_can_be_managed(&client).await;
+    the_table_density_is_kept_in_the_account(&client).await;
 }
 
 async fn registration_requires_confirming_the_address(client: &Client) {
@@ -3810,5 +3811,96 @@ async fn records_offer_editing_only_what_can_be_managed(client: &Client) {
     assert_eq!(
         client.get(&edit, Some(&session)).await.status,
         Status::FORBIDDEN
+    );
+}
+
+async fn the_table_density_is_kept_in_the_account(client: &Client) {
+    let admin_id = query_i64("SELECT id FROM users WHERE username_key = 'admin'", "id")
+        .await
+        .unwrap()
+        .to_string();
+    let saved = async || {
+        let sql = format!("SELECT table_density FROM users WHERE id = {admin_id}");
+        let row = dbconn()
+            .query_one(sea_orm::Statement::from_string(DbBackend::Sqlite, sql))
+            .await
+            .unwrap()
+            .unwrap();
+        row.try_get::<Option<String>>("", "table_density").unwrap()
+    };
+    let choose = async |density: &str, session: Option<&str>| {
+        let request = web::test::TestRequest::post()
+            .uri("/pagetop/table-density")
+            .header("sec-fetch-site", "same-origin")
+            .header(
+                "pagetop-expected-user",
+                session.map_or("", |_| admin_id.as_str()),
+            )
+            .form(format!("density={density}"));
+        client.send(with_session(request, session)).await.status
+    };
+    let admin = client.login("admin", "admin-password").await.unwrap();
+    changes();
+
+    // The lists offer the selector, and send each choice to be kept in the account.
+    let list = client.get("/admin/user/users", Some(&admin)).await;
+    assert!(
+        list.body.contains(r#"data-save="/pagetop/table-density""#),
+        "{}",
+        list.body
+    );
+    assert!(
+        list.body.contains(r#"class="table user-admin-table""#),
+        "{}",
+        list.body
+    );
+    assert_eq!(saved().await, None);
+
+    // Kept in a task of its own, as the user who chose it.
+    assert_eq!(choose("compact", Some(&admin)).await, Status::NO_CONTENT);
+    for _ in 0..200 {
+        if saved().await.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert_eq!(saved().await.as_deref(), Some("compact"));
+    assert_eq!(
+        changes(),
+        [format!(
+            "{admin_id} users {admin_id} admin update table_density=null->\"compact\""
+        )]
+    );
+
+    // A new session, without the cookie of the browser session, starts with it.
+    let again = client.login("admin", "admin-password").await.unwrap();
+    let list = client.get("/admin/user/users", Some(&again)).await;
+    assert!(
+        list.body
+            .contains(r#"class="table table-xs user-admin-table""#),
+        "{}",
+        list.body
+    );
+
+    // Choosing it again writes nothing, and nobody can choose it without a session.
+    assert_eq!(choose("compact", Some(&again)).await, Status::NO_CONTENT);
+    assert_eq!(choose("normal", None).await, Status::NO_CONTENT);
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(changes(), Vec::<String>::new());
+    assert_eq!(saved().await.as_deref(), Some("compact"));
+
+    // The history of the account shows it in the language of the reader.
+    let history = client
+        .get(
+            &format!("/admin/user/users/{admin_id}/history"),
+            Some(&again),
+        )
+        .await;
+    assert!(
+        history
+            .body
+            .contains("<li>Table view: - -&gt; Compact</li>"),
+        "{}",
+        history.body
     );
 }

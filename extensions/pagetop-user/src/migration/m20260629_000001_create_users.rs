@@ -28,6 +28,9 @@ impl MigrationTrait for Migration {
                     .col(string_len_null(Users::Language, 35))
                     .col(string_len_null(Users::Timezone, 64))
                     .col(string_len_null(Users::Theme, 64))
+                    // Densidad de las tablas de los listados que eligió (`"compact"`), con el
+                    // nombre de `table::Density` del núcleo.
+                    .col(string_len_null(Users::TableDensity, 16))
                     .col(string_len_null(Users::DisplayName, 128))
                     // Texto libre «Sobre mí» que el propio usuario escribe en su perfil.
                     .col(text_null(Users::About))
@@ -70,6 +73,7 @@ pub enum Users {
     Language,
     Timezone,
     Theme,
+    TableDensity,
     DisplayName,
     About,
     LastLoginAt,

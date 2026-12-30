@@ -29,6 +29,9 @@ pub struct Model {
     pub timezone: Option<String>,
     /// Nombre corto del tema preferido (p. ej. `"Bootsier"`), si tiene uno.
     pub theme: Option<String>,
+    /// Densidad de las tablas de los listados que eligió el usuario (p. ej. `"compact"`), con el
+    /// nombre de `table::Density`, si eligió alguna.
+    pub table_density: Option<String>,
     pub display_name: Option<String>,
     /// Texto libre «Sobre mí» que el propio usuario escribe en su perfil.
     pub about: Option<String>,

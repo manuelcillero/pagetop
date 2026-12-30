@@ -186,11 +186,13 @@ pub(crate) async fn load_user_from_session(
     let language = user_model.language.take();
     let timezone = user_model.timezone.take();
     let theme = user_model.theme.take();
+    let table_density = user_model.table_density.take();
     let account = Account::new(user_model, permissions, parse_data(&sess.data));
     let current_user = CurrentUser::authenticated(account.id(), account.display())
         .with_language(language.as_deref())
         .with_timezone(timezone.as_deref())
-        .with_theme(theme.as_deref());
+        .with_theme(theme.as_deref())
+        .with_table_density(table_density.as_deref());
 
     (current_user, Some(account), renewed_cookie)
 }

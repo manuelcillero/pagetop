@@ -250,6 +250,11 @@ pub(crate) fn user_change(before: Option<&UserState>, after: &UserState) -> Opti
         ("language", old.map(|m| &m.language), &new.language),
         ("timezone", old.map(|m| &m.timezone), &new.timezone),
         ("theme", old.map(|m| &m.theme), &new.theme),
+        (
+            "table_density",
+            old.map(|m| &m.table_density),
+            &new.table_density,
+        ),
     ] {
         push(
             &mut fields,

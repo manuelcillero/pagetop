@@ -68,6 +68,23 @@ pub(crate) fn offer_login(request: &HttpRequest) -> Option<Response> {
     })
 }
 
+// **< remember_table_density >*********************************************************************
+
+// Guarda en la cuenta la densidad que el usuario acaba de elegir en el selector de un listado
+// (acción `TableDensityChanged`), para dársela en sus próximas sesiones. En una tarea propia,
+// porque las acciones son síncronas. Si falla, sólo se pierde esa preferencia, que el navegador
+// recuerda igualmente hasta que se cierra.
+pub(crate) fn remember_table_density(request: &HttpRequest, density: table::Density) {
+    let Some(user_id) = current_user_id(request) else {
+        return;
+    };
+    tokio::spawn(async move {
+        if let Err(err) = user_admin::set_table_density(user_id, density).await {
+            trace::warn!("user {user_id}: failed to save the table density: {err}");
+        }
+    });
+}
+
 // **< profile_get >********************************************************************************
 
 /// GET /user - Perfil del usuario autenticado. Redirige al formulario de inicio de sesión si no hay

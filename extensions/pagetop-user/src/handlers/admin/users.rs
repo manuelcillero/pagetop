@@ -833,6 +833,7 @@ fn history_column_label(column: &str) -> Lc {
         "language" => "field-language",
         "timezone" => "field-timezone",
         "theme" => "field-theme",
+        "table_density" => "field-table-density",
         "status" => "col-status",
         "is_admin" => "field-is-admin",
         "password" => "field-password",
@@ -848,8 +849,8 @@ fn history_column_label(column: &str) -> Lc {
 }
 
 // Valor de una columna del historial de una cuenta que se muestra a su manera (el estado, el
-// instante en que se verificó el email y los vínculos con proveedores), en el idioma de quien lo
-// consulta; `None` para mostrarlo como el de cualquier otra columna.
+// instante en que se verificó el email, los vínculos con proveedores y la densidad de las tablas),
+// en el idioma de quien lo consulta; `None` para mostrarlo como el de cualquier otra columna.
 fn history_value(column: &str, value: &Json, cx: &Context) -> Option<Lc> {
     match (column, value) {
         ("status", Json::String(name)) => account::Status::parse(name)
@@ -860,6 +861,13 @@ fn history_value(column: &str, value: &Json, cx: &Context) -> Option<Lc> {
             })
         }
         ("identities", Json::Object(identities)) => Some(identities_text(identities, cx)),
+        ("table_density", Json::String(name)) => table::Density::parse(name).map(|density| {
+            t!(match density {
+                table::Density::Normal => "value-density-normal",
+                table::Density::Comfortable => "value-density-comfortable",
+                table::Density::Compact => "value-density-compact",
+            })
+        }),
         _ => None,
     }
 }

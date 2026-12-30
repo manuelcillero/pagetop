@@ -517,6 +517,40 @@ async fn insert_user_roles(
     Ok(())
 }
 
+// **< set_table_density >**************************************************************************
+
+/// Guarda la densidad de las tablas de los listados que eligió el propio usuario en el selector de
+/// un `ListView`, para dársela en sus próximas sesiones. Si ya la tenía, no escribe nada; si no, la
+/// escribe en una transacción, en la que se entrega el cambio a los auditores como hecho por él.
+pub(crate) async fn set_table_density(
+    user_id: i32,
+    density: table::Density,
+) -> Result<(), AuthError> {
+    let name = density.as_str();
+    transaction_write::<_, _, AuthError>(|txn| {
+        Box::pin(async move {
+            let before = UserState::locked(txn, user_id).await?;
+            user::Entity::update_many()
+                .col_expr(user::Column::TableDensity, query::Expr::value(name))
+                .col_expr(user::Column::UpdatedAt, query::Expr::value(Utc::now()))
+                .filter(user::Column::Id.eq(user_id))
+                .filter(
+                    query::Condition::any()
+                        .add(user::Column::TableDensity.is_null())
+                        .add(user::Column::TableDensity.ne(name)),
+                )
+                .exec(txn)
+                .await?;
+            let after = UserState::read(txn, user_id).await?;
+            let change = trail::user_change(Some(&before), &after);
+            trail::deliver(txn, Some(user_id), change).await?;
+            Ok(())
+        })
+    })
+    .await
+    .map_err(flatten_txn_err)
+}
+
 // **< set_user_status >****************************************************************************
 
 /// Cambia el estado de la cuenta. Rechaza que un usuario se bloquee a sí mismo o bloquee al último

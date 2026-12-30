@@ -689,6 +689,8 @@ impl Extension for User {
             action::auth::CheckPermission::new(middleware::check_rbac_permission),
             // Ofrece el inicio de sesión a un usuario anónimo sin acceso a una ruta.
             action::auth::AnonymousDenied::new(handlers::account::offer_login),
+            // Guarda en la cuenta la densidad de las tablas que elige el usuario en los listados.
+            action::list::TableDensityChanged::new(handlers::account::remember_table_density),
             // Registra los permisos propios de la extensión.
             action::auth::DeclarePermissions::new(permission::declare_builtin_permissions),
             // Declara las páginas de usuarios, roles, bloques y permisos en el panel.
