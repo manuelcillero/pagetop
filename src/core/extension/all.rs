@@ -257,9 +257,9 @@ pub fn configure_routes(router: Router) -> Result<Router, StartupError> {
         crate::web::get(|| async { crate::web::http::StatusCode::NOT_FOUND }),
     );
 
-    // La ruta a la que el selector de densidad de los listados avisa de la elegida, sólo si alguna
-    // extensión quiere enterarse.
     let mut routes = Routes::new(router);
+
+    // Ruta a la que avisa el selector de densidad, sólo si alguna extensión quiere enterarse.
     if crate::base::action::list::TableDensityChanged::is_registered() {
         routes = routes.public_route(
             crate::base::component::list_view::DENSITY_PATH,

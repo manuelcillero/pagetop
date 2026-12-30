@@ -45,7 +45,7 @@ async fn renders_the_parts_in_a_fixed_order() {
 }
 
 #[pagetop::test]
-async fn without_actions_there_is_no_actions_row() {
+async fn without_actions_or_rows_there_is_no_actions_row() {
     let mut list = ListView::new().with_table(table());
     let html = list.render(&mut Context::default()).await.into_string();
 
@@ -164,14 +164,22 @@ fn pressed(html: &str) -> &str {
 }
 
 #[pagetop::test]
-async fn the_density_selector_is_rendered_hidden_under_a_table_with_rows() {
-    let list = ListView::new().with_table(rows()).with_pager(pager());
+async fn the_density_selector_is_rendered_hidden_above_a_table_with_rows() {
+    let list = ListView::new()
+        .with_table(rows())
+        .with_pager(pager())
+        .with_action(Button::anchor(Lc::n("New item"), "/items/new"));
     let html = render(list, context(None, None)).await;
 
-    let table = html.find("<table").expect("table");
+    // In the actions row, after the buttons.
+    let actions = html.find("list-view-actions").expect("actions");
+    let button = html.find("New item").expect("button");
     let selector = html.find(r#"class="list-view-density""#).expect("selector");
-    let pager = html.find("<nav").expect("pager");
-    assert!(table < selector && selector < pager, "{html}");
+    let table = html.find("<table").expect("table");
+    assert!(
+        actions < button && button < selector && selector < table,
+        "{html}"
+    );
     assert!(
         html.contains(r#"role="group" aria-label="Table view""#),
         "{html}"
@@ -204,6 +212,16 @@ async fn the_density_selector_is_rendered_hidden_under_a_table_with_rows() {
         );
     }
     assert_eq!(pressed(&html), "normal");
+}
+
+#[pagetop::test]
+async fn without_actions_the_density_selector_has_the_actions_row_to_itself() {
+    let html = render(ListView::new().with_table(rows()), context(None, None)).await;
+
+    let actions = html.find("list-view-actions").expect("actions");
+    let selector = html.find(r#"class="list-view-density""#).expect("selector");
+    let table = html.find("<table").expect("table");
+    assert!(actions < selector && selector < table, "{html}");
 }
 
 #[pagetop::test]

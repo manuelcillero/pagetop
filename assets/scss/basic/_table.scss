@@ -1,4 +1,8 @@
+// Positioned so that it also holds the absolutely positioned elements of its cells, such as the
+// hidden labels of the row buttons (.visually-hidden): otherwise they are placed past the right
+// edge of the page, which becomes wider than the screen, and a mobile browser zooms out to fit it.
 .table-responsive {
+    position: relative;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
 }

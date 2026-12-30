@@ -1,7 +1,5 @@
 use crate::prelude::*;
 
-use crate::web::cookie::{cookie_value, split_owner};
-
 use serde::Deserialize;
 
 use std::sync::LazyLock;
@@ -13,6 +11,25 @@ static DENSITY_COOKIE: LazyLock<String> = LazyLock::new(|| web::cookie_name("tab
 // registra `TableDensityChanged` (ver `extension::all::configure_routes()`).
 pub(crate) const DENSITY_PATH: &str = "/pagetop/table-density";
 
+#[derive(Deserialize)]
+pub(crate) struct DensityForm {
+    density: String,
+}
+
+// Atiende el aviso del selector de densidad: despacha `TableDensityChanged` con la elegida.
+pub(crate) async fn density_changed(
+    request: HttpRequest,
+    web::Form(form): web::Form<DensityForm>,
+) -> web::http::StatusCode {
+    match table::Density::parse(&form.density) {
+        Some(density) => {
+            action::list::TableDensityChanged::dispatch(&request, density);
+            web::http::StatusCode::NO_CONTENT
+        }
+        None => web::http::StatusCode::BAD_REQUEST,
+    }
+}
+
 /// Componente para presentar un **listado**: botones de acción, mensajes, tabla y paginador.
 ///
 /// Reúne las piezas de cualquier pantalla de listado y las pinta siempre en el mismo orden, sea
@@ -20,12 +37,14 @@ pub(crate) const DENSITY_PATH: &str = "/pagetop/table-density";
 ///
 /// ```html
 /// <div class="list-view" id="..." data-summary="...">
-///   <input type="hidden" form="..." ...>      <!-- estado que conserva el filtro, si lo hay -->
-///   <div class="list-view-actions">...</div>  <!-- botones, si los hay -->
-///   ...                                       <!-- mensajes del contexto, si los hay -->
+///   <input type="hidden" form="..." ...>       <!-- estado que conserva el filtro, si lo hay -->
+///   <div class="list-view-actions">            <!-- si hay botones o selector -->
+///     ...                                      <!-- botones, si los hay -->
+///     <div class="list-view-density">...</div> <!-- selector de densidad, si hay filas -->
+///   </div>
+///   ...                                        <!-- mensajes del contexto, si los hay -->
 ///   <table class="table">...</table>
-///   <div class="list-view-density">...</div>  <!-- selector de densidad, si hay filas -->
-///   <nav class="pager">...</nav>              <!-- si hay más de una página -->
+///   <nav class="pager">...</nav>               <!-- si hay más de una página -->
 /// </div>
 /// ```
 ///
@@ -57,13 +76,13 @@ pub(crate) const DENSITY_PATH: &str = "/pagetop/table-density";
 ///
 /// # Densidad de la tabla
 ///
-/// Bajo la tabla, a la derecha, el listado ofrece elegir su densidad ([`table::Density`]): normal,
-/// cómoda o compacta. Al elegir una, el script del componente la aplica sin recargar la página y la
-/// recuerda en una *cookie* de sesión (`<prefijo>_table_density`, ver
-/// [*Cookies*](crate::web#cookies)), la misma para todos los listados de la aplicación. Así, las
-/// páginas siguientes y lo que se actualiza con HTMX ya se pintan con ella. Sin JavaScript no se
-/// muestra, y la tabla conserva la que le dio quien construyó el listado
-/// ([`Table::with_density()`]). Tampoco se muestra si la tabla no tiene filas.
+/// Sobre la tabla, a la derecha de los botones de acción, el listado ofrece elegir su densidad
+/// ([`table::Density`]): normal, cómoda o compacta. Al elegir una, el script del componente la
+/// aplica sin recargar la página y la recuerda en una *cookie* de sesión
+/// (`<prefijo>_table_density`, ver [*Cookies*](crate::web#cookies)), la misma para todos los
+/// listados de la aplicación. Así, las páginas siguientes y lo que se actualiza con HTMX ya se
+/// pintan con ella. Sin JavaScript no se muestra, y la tabla conserva la que le dio quien construyó
+/// el listado ([`Table::with_density()`]). Tampoco se muestra si la tabla no tiene filas.
 ///
 /// La *cookie* lleva el identificador del usuario que la eligió, como el estado de los listados
 /// (ver [`remember_query()`](crate::web::remember_query)): para otro usuario se ignora. Si el
@@ -140,7 +159,7 @@ impl Component for ListView {
     fn setup(&mut self, cx: &mut Context) {
         self.alter_prop(PropsOp::prepend_classes("list-view"));
         if self.density_selector
-            && let Some(density) = chosen_density(cx)
+            && let Some(density) = Self::chosen_density(cx)
             && let Some(table) = self.table.get_mut()
         {
             table.alter_density(density);
@@ -167,6 +186,12 @@ impl Component for ListView {
         for action in self.actions().iter() {
             actions.alter_child(action.clone());
         }
+        // El selector de densidad va en la fila de los botones, tras ellos, y no bajo la tabla: al
+        // cambiar la densidad, la tabla crece o encoge, y el selector quedaría lejos del puntero.
+        let selector = self.render_density_selector(cx);
+        if !selector.is_empty() {
+            actions.alter_child(Html::with(move |_| selector.clone()));
+        }
         let filter_id = self.filter_id().as_deref();
         debug_assert!(
             filter_id.is_some() || self.filter_params().is_empty(),
@@ -184,7 +209,6 @@ impl Component for ListView {
                 (actions.render(cx).await)
                 (Messages::new().render(cx).await)
                 (self.table().render(cx).await)
-                (self.render_density_selector(cx))
                 (self.pager().render(cx).await)
             }
         })
@@ -257,9 +281,24 @@ impl ListView {
         self.filter_params.push((name.into(), value.into()));
         self
     }
-}
 
-impl ListView {
+    // **< ListView PRIVATE >***********************************************************************
+
+    // Densidad que eligió el usuario para las tablas de los listados: la de la *cookie*, si la
+    // eligió él en esta sesión del navegador, o la de su cuenta, si la tiene.
+    fn chosen_density(cx: &Context) -> Option<table::Density> {
+        let user = cx.current_user();
+        cx.request()
+            .and_then(|request| {
+                web::cookie::cookie_value(request.headers(), DENSITY_COOKIE.as_bytes())
+            })
+            .and_then(|value| str::from_utf8(value).ok())
+            .and_then(web::cookie::split_owner)
+            .filter(|(owner, _)| *owner == user.id())
+            .and_then(|(_, name)| table::Density::parse(name))
+            .or_else(|| user.table_density())
+    }
+
     // Selector de densidad de la tabla (ver «Densidad de la tabla»). Se pinta oculto y lo muestra
     // el script del componente, porque sin JavaScript no puede cambiar nada. Lleva lo que el script
     // necesita para recordar la elegida: el nombre de la *cookie*, el usuario para el que se pinta
@@ -309,37 +348,5 @@ impl ListView {
                 }
             }
         }
-    }
-}
-
-// Densidad que eligió el usuario para las tablas de los listados: la de la *cookie*, si la eligió
-// él en esta sesión del navegador, o la de su cuenta, si la tiene.
-fn chosen_density(cx: &Context) -> Option<table::Density> {
-    let user = cx.current_user();
-    cx.request()
-        .and_then(|request| cookie_value(request.headers(), DENSITY_COOKIE.as_bytes()))
-        .and_then(|value| str::from_utf8(value).ok())
-        .and_then(split_owner)
-        .filter(|(owner, _)| *owner == user.id())
-        .and_then(|(_, name)| table::Density::parse(name))
-        .or_else(|| user.table_density())
-}
-
-#[derive(Deserialize)]
-pub(crate) struct DensityForm {
-    density: String,
-}
-
-// Atiende el aviso del selector de densidad: despacha `TableDensityChanged` con la elegida.
-pub(crate) async fn density_changed(
-    request: HttpRequest,
-    web::Form(form): web::Form<DensityForm>,
-) -> web::http::StatusCode {
-    match table::Density::parse(&form.density) {
-        Some(density) => {
-            action::list::TableDensityChanged::dispatch(&request, density);
-            web::http::StatusCode::NO_CONTENT
-        }
-        None => web::http::StatusCode::BAD_REQUEST,
     }
 }

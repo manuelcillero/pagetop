@@ -75,7 +75,7 @@ list_view_summary = { $count ->
 }
 
 list_view_density = Table view
-list_view_density_label = View:
+list_view_density_label = View
 list_view_density_normal = normal
 list_view_density_comfortable = comfortable
 list_view_density_compact = compact

@@ -450,6 +450,14 @@ svg.icon {
   }
 }
 
+// Scroll box of a wide table, positioned so that it also holds the absolutely positioned elements
+// of its cells, such as the hidden labels of the row buttons (.visually-hidden): otherwise they are
+// placed past the right edge of the page, which becomes wider than the screen, and a mobile browser
+// zooms out to fit it.
+.table-responsive {
+  position: relative;
+}
+
 // Sort indicator on sortable table headers (`table::SortLink`), using Bootstrap Icons'
 // sort-up/sort-down glyphs instead of the plain triangle from basic.css.
 .table-sort::after {
@@ -550,7 +558,7 @@ svg.icon {
   @extend .btn-primary;
 }
 
-// List view (ListView): action buttons above the table, and the density selector under it.
+// List view (ListView): a row with the action buttons and the density selector above the table.
 .list-view {
   margin-block: $spacer * 1.5;
 }
@@ -559,21 +567,25 @@ svg.icon {
   margin-bottom: $spacer;
 }
 
-// Density selector in small text on the right, with the options as links and the current one in
-// bold. It moves up into the bottom margin of the table, to stay close to it. Rendered hidden
-// until list-view.js shows it.
+// Density selector at the end of the actions row, pushed to the right and down to the bottom of
+// the row, next to the table it changes, in small text with the options as links and the current
+// one in bold. Rendered hidden until list-view.js shows it, but keeping its place, so that the
+// table does not move down when it appears in a list without buttons (against the
+// `display: none !important` that Bootstrap gives to `[hidden]`).
 .list-view-density {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: baseline;
+  align-self: flex-end;
   gap: .375rem;
-  margin-top: $spacer * -.5;
+  margin-inline-start: auto;
   font-size: .875rem;
   color: var(--bs-secondary-color);
 
   &[hidden] {
-    display: none;
+    display: flex !important;
+    visibility: hidden;
   }
 }
 
