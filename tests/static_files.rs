@@ -136,3 +136,21 @@ async fn embedded_static_files_are_revalidated_with_etag() {
     assert_eq!(resp.status(), web::http::StatusCode::OK);
     assert!(!web::test::read_body_text(resp).await.is_empty());
 }
+
+// The core route of the density selector of `ListView` is only mounted when some extension listens
+// to `TableDensityChanged`, and none does here.
+#[pagetop::test]
+async fn without_a_listener_the_density_route_is_not_mounted() {
+    let app = web::test::init_router(Application::prepare(&MarkingExtension).await.test());
+    let request = web::test::TestRequest::post()
+        .uri("/pagetop/table-density")
+        .form("density=compact")
+        .to_request();
+    let resp = web::test::send_request(&app, request).await;
+    assert_ne!(resp.status(), web::http::StatusCode::NO_CONTENT);
+    assert!(resp.status().is_client_error(), "{}", resp.status());
+    assert!(
+        !middleware_saw("/pagetop/table-density"),
+        "it is a static path"
+    );
+}

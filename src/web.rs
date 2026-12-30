@@ -106,13 +106,14 @@
 //!
 //! # *Cookies*
 //!
-//! PageTop sólo crea dos *cookies*, ambas propias (de la aplicación, no de terceros) y únicamente
+//! PageTop sólo crea tres *cookies*, todas propias (de la aplicación, no de terceros) y únicamente
 //! cuando las provoca una acción del usuario:
 //!
-//! | *Cookie*           | Para qué                                                     | Duración                                                                                   |
-//! |--------------------|--------------------------------------------------------------|--------------------------------------------------------------------------------------------|
-//! | `<prefijo>_flash`  | Mensajes para la página siguiente ([`ResponseExt`])          | Un minuto como máximo; se borra al mostrar los mensajes                                    |
-//! | `<prefijo>_list_*` | Filtros, orden y página de un listado ([`remember_query()`]) | La sesión del navegador; se borra al limpiar los filtros o si otro usuario abre el listado |
+//! | *Cookie*                  | Para qué                                                        | Duración                                                                                   |
+//! |---------------------------|-----------------------------------------------------------------|--------------------------------------------------------------------------------------------|
+//! | `<prefijo>_flash`         | Mensajes para la página siguiente ([`ResponseExt`])             | Un minuto como máximo; se borra al mostrar los mensajes                                    |
+//! | `<prefijo>_list_*`        | Filtros, orden y página de un listado ([`remember_query()`])    | La sesión del navegador; se borra al limpiar los filtros o si otro usuario abre el listado |
+//! | `<prefijo>_table_density` | Densidad elegida para las tablas de los listados ([`ListView`]) | La sesión del navegador                                                                    |
 //!
 //! Las extensiones pueden añadir las suyas; `pagetop-user`, por ejemplo, la de la sesión iniciada
 //! (`<prefijo>_session`).
@@ -120,7 +121,10 @@
 //! Las de PageTop y sus extensiones propias se crean con [`cookie_header()`], que les da los
 //! mismos atributos: `HttpOnly`, `SameSite=Lax` y, si la aplicación se sirve por HTTPS, `Secure`,
 //! con [`secure_cookies`](crate::global::ServerSettings::secure_cookies) de `[server]` activado o
-//! cuando el propio servidor atiende HTTPS ([`TlsSettings`](crate::global::TlsSettings)).
+//! cuando el propio servidor atiende HTTPS ([`TlsSettings`](crate::global::TlsSettings)). La de la
+//! densidad es la excepción: la escribe en el navegador el *script* de los listados al elegir una,
+//! así que no lleva `HttpOnly`, pero sí `SameSite=Lax` y, por HTTPS, `Secure`. Sólo guarda el
+//! identificador del usuario y el nombre de la densidad.
 //!
 //! ## Nombres
 //!
@@ -132,12 +136,12 @@
 //! «PageTop App», `pagetop_app`. Un nombre sin letras latinas ni cifras da `pagetop`, con un aviso
 //! al arrancar.
 //!
-//! Con `Secure`, las que valen para toda la aplicación (la de los mensajes y la de la sesión de
-//! `pagetop-user`) llevan además `__Host-` delante: `__Host-gestion_de_equipos_flash`. El navegador
-//! sólo las acepta si las envía la propia aplicación por HTTPS, así que ningún otro servidor puede
-//! colocarlas en su lugar. Las de los listados no lo llevan: se limitan a la ruta de
-//! cada listado, y `__Host-` exige la ruta `/`. [`cookie_name()`] compone estos nombres para las
-//! *cookies* de las extensiones.
+//! Con `Secure`, las que valen para toda la aplicación (la de los mensajes, la de la densidad y la
+//! de la sesión de `pagetop-user`) llevan además `__Host-` delante:
+//! `__Host-gestion_de_equipos_flash`. El navegador sólo las acepta si las crea la propia aplicación
+//! por HTTPS, así que ningún otro servidor puede colocarlas en su lugar. Las de los listados no lo
+//! llevan: se limitan a la ruta de cada listado, y `__Host-` exige la ruta `/`. [`cookie_name()`]
+//! compone estos nombres para las *cookies* de las extensiones.
 //!
 //! ## Varias aplicaciones en el mismo navegador
 //!
@@ -235,6 +239,7 @@
 //! Es el criterio de las normas y guías citadas, no un asesoramiento jurídico: en un despliegue con
 //! exigencias legales concretas, el responsable del tratamiento debe confirmarlo.
 //!
+//! [`ListView`]: crate::base::component::ListView
 //! [`ResponseExt`]: crate::response::ResponseExt
 
 use crate::{StaticFile, global};

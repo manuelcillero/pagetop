@@ -1,8 +1,44 @@
-// List view (ListView): action buttons above the table, then messages, table and pager.
+// List view (ListView): action buttons above the table, then messages, table, density selector
+// and pager.
 .list-view {
     margin: 1.5rem 0;
 }
 
 .list-view-actions {
     margin-bottom: 1rem;
+}
+
+// Density selector under the table, in small text on the right, with the options as links and
+// the current one in bold. Rendered hidden until list-view.js shows it.
+.list-view-density {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: baseline;
+    gap: 0.375rem;
+    margin-top: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--val-color--text--muted);
+}
+.list-view-density[hidden] {
+    display: none;
+}
+
+.list-view-density-option {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--val-color--primary);
+    text-decoration: underline;
+    cursor: pointer;
+}
+.list-view-density-option:hover {
+    color: color-mix(in srgb, var(--val-color--primary) 85%, black);
+}
+.list-view-density-option[aria-pressed="true"] {
+    font-weight: 600;
+    color: var(--val-color--text);
+    text-decoration: none;
+    cursor: default;
 }

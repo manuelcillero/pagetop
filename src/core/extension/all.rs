@@ -257,11 +257,21 @@ pub fn configure_routes(router: Router) -> Result<Router, StartupError> {
         crate::web::get(|| async { crate::web::http::StatusCode::NOT_FOUND }),
     );
 
+    // La ruta a la que el selector de densidad de los listados avisa de la elegida, sólo si alguna
+    // extensión quiere enterarse.
+    let mut routes = Routes::new(router);
+    if crate::base::action::list::TableDensityChanged::is_registered() {
+        routes = routes.public_route(
+            crate::base::component::list_view::DENSITY_PATH,
+            crate::web::post(crate::base::component::list_view::density_changed),
+        );
+    }
+
     EXTENSIONS
         .get()
         .into_iter()
         .flatten()
-        .fold(Routes::new(router), |r, e| e.configure_router(r))
+        .fold(routes, |r, e| e.configure_router(r))
         .into_router()
         .map_err(StartupError::InvalidAdminRoutes)
 }

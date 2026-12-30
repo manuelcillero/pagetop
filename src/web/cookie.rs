@@ -1,3 +1,4 @@
+use crate::web::http::{HeaderMap, header};
 use crate::{global, trace, util};
 
 use unicode_normalization::UnicodeNormalization;
@@ -197,9 +198,42 @@ fn build(name: &str, value: &str, path: &str, max_age: Option<u64>, secure: bool
     cookie
 }
 
+// Valor de la *cookie* `name`, si la petición la trae, sin validar toda la cabecera. Con HTTP/2 el
+// navegador puede repartir las *cookies* en varias cabeceras `cookie`.
+pub(crate) fn cookie_value<'a>(headers: &'a HeaderMap, name: &[u8]) -> Option<&'a [u8]> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .flat_map(|value| value.as_bytes().split(|&b| b == b';'))
+        .filter_map(|part| part.trim_ascii().strip_prefix(name)?.strip_prefix(b"="))
+        .find(|value| !value.is_empty())
+}
+
+// Separa el valor de una *cookie* ligada al usuario que la guardó en ese usuario (`None` si era
+// anónimo) y lo que guarda: `<id>:<valor>`, o `:<valor>` sin usuario. `None` si no tiene esa forma.
+// Así la guardan el estado de los listados y la densidad elegida en ellos.
+pub(crate) fn split_owner(value: &str) -> Option<(Option<i32>, &str)> {
+    let (owner, rest) = value.split_once(':')?;
+    let owner = match owner {
+        "" => None,
+        id => Some(id.parse().ok()?),
+    };
+    Some((owner, rest))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_owner_of_a_value_is_kept_apart_from_it() {
+        assert_eq!(split_owner("42:q=a:b"), Some((Some(42), "q=a:b")));
+        assert_eq!(split_owner(":q=acer"), Some((None, "q=acer")));
+        // Without an owner (saved before values had one) or with a broken one, there is no value.
+        assert_eq!(split_owner("q=acer"), None);
+        assert_eq!(split_owner("q=a:b"), None);
+        assert_eq!(split_owner("x1:q=acer"), None);
+    }
 
     #[test]
     fn session_cookie_without_secure() {

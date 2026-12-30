@@ -27,6 +27,7 @@
 //! [`action::auth`]: crate::base::action::auth
 
 use crate::base::action::auth::{AnonymousDenied, CheckPermission, DeclarePermissions};
+use crate::base::component::table;
 use crate::core::component::Context;
 use crate::core::theme::{ThemeRef, theme_by_short_name};
 use crate::datetime::{Timezone, Tz};
@@ -48,10 +49,11 @@ use std::sync::OnceLock;
 ///
 /// Se accede usando [`Contextual::current_user()`].
 ///
-/// Los usuarios pueden tener idioma, zona horaria y tema preferidos. Se asignan con su valor en
-/// bruto y se validan al asignarlos: un idioma no soportado, una zona horaria desconocida o un tema
-/// no habilitado en la aplicación se descartan y el dato queda sin valor, como si el usuario no
-/// tuviera ninguno. Así, las preferencias de un `CurrentUser` son siempre válidas.
+/// Los usuarios pueden tener idioma, zona horaria, tema y densidad de las tablas preferidos. Se
+/// asignan con su valor en bruto y se validan al asignarlos: un idioma no soportado, una zona
+/// horaria desconocida, un tema no habilitado en la aplicación o una densidad que no existe se
+/// descartan y el dato queda sin valor, como si el usuario no tuviera ninguno. Así, las
+/// preferencias de un `CurrentUser` son siempre válidas.
 ///
 /// Los datos extendidos del usuario autenticado (roles, permisos, cuenta completa, ...) son
 /// responsabilidad de la extensión de autenticación y se obtienen a través de
@@ -89,16 +91,23 @@ pub struct CurrentUser {
     // Ver `theme()`, que devuelve el tema preferido sólo si se aplica.
     #[getters(skip)]
     theme: Option<ThemeRef>,
+    /// Devuelve la densidad preferida para las tablas de los listados, o `None` si no tiene
+    /// ninguna.
+    ///
+    /// La aplica [`ListView`](crate::base::component::ListView) a su tabla, si ofrece elegirla y el
+    /// usuario no ha elegido otra en la sesión del navegador.
+    #[getters(copy)]
+    table_density: Option<table::Density>,
 }
 
 #[builder_impl]
 impl CurrentUser {
-    /// Crea un usuario anónimo, sin idioma, zona horaria ni tema preferidos.
+    /// Crea un usuario anónimo, sin idioma, zona horaria, tema ni densidad preferidos.
     pub fn anonymous() -> Self {
         Self::default()
     }
 
-    /// Crea un usuario autenticado, sin idioma, zona horaria ni tema preferidos.
+    /// Crea un usuario autenticado, sin idioma, zona horaria, tema ni densidad preferidos.
     pub fn authenticated(id: i32, display_name: impl Into<String>) -> Self {
         CurrentUser {
             id: Some(id),
@@ -135,6 +144,16 @@ impl CurrentUser {
     /// no está habilitado en la aplicación, o es `None`, el usuario queda sin tema preferido.
     pub fn with_theme<'a>(mut self, theme: impl Into<Option<&'a str>>) -> Self {
         self.theme = theme.into().and_then(theme_by_short_name);
+        self
+    }
+
+    /// Asigna la densidad preferida para las tablas de los listados a partir de su nombre (p. ej.
+    /// `"compact"`, ver [`table::Density::parse()`]).
+    ///
+    /// Si el nombre no es el de ninguna densidad, o es `None`, el usuario queda sin densidad
+    /// preferida.
+    pub fn with_table_density<'a>(mut self, density: impl Into<Option<&'a str>>) -> Self {
+        self.table_density = density.into().and_then(table::Density::parse);
         self
     }
 

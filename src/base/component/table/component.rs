@@ -12,6 +12,9 @@ use crate::prelude::*;
 /// - `.table-responsive`: envuelve `<table>` para admitir scroll horizontal sólo de la tabla si no
 ///   cabe en el ancho disponible.
 /// - `.table`: clase base del elemento `<table>`.
+/// - `.table-sm` / `.table-xs`: añadidas junto a `.table` con las densidades
+///   [`Comfortable`](table::Density::Comfortable) y [`Compact`](table::Density::Compact) (ver
+///   [`with_density()`](Self::with_density)).
 /// - `.table-sort`: presente en el enlace de una cabecera ordenable.
 /// - `.table-sort-asc` / `.table-sort-desc`: añadidas junto a `.table-sort` cuando esa columna es
 ///   la que determina el orden vigente. El tema activo puede usarlas para dibujar el indicador
@@ -53,6 +56,9 @@ use crate::prelude::*;
 pub struct Table {
     /// Devuelve identificador, clases CSS, atributos HTML y valores extra del componente.
     props: Props,
+    /// Devuelve la densidad de la tabla.
+    #[getters(copy)]
+    density: table::Density,
     /// Devuelve las columnas de la tabla, en orden de aparición.
     columns: Vec<table::Column>,
     /// Devuelve las filas de datos de la tabla, en orden de aparición.
@@ -73,6 +79,9 @@ impl Component for Table {
     }
 
     fn setup(&mut self, _cx: &mut Context) {
+        if let Some(class) = self.density().class() {
+            self.alter_prop(PropsOp::prepend_classes(class));
+        }
         self.alter_prop(PropsOp::prepend_classes("table"));
     }
 
@@ -131,6 +140,15 @@ impl Table {
     /// Modifica identificador, clases CSS o atributos HTML de la tabla.
     pub fn with_prop(mut self, op: impl Into<PropsOp>) -> Self {
         self.props.alter_prop(op);
+        self
+    }
+
+    /// Establece la densidad de la tabla, [`table::Density::Normal`] por defecto.
+    ///
+    /// Dentro de un [`ListView`](crate::base::component::ListView) con selector de densidad, es la
+    /// de partida: manda la que elija el usuario.
+    pub fn with_density(mut self, density: table::Density) -> Self {
+        self.density = density;
         self
     }
 

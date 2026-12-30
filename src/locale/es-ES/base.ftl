@@ -74,6 +74,12 @@ list_view_summary = { $count ->
    *[other] { $count } resultados
 }
 
+list_view_density = Vista de la tabla
+list_view_density_label = Vista:
+list_view_density_normal = normal
+list_view_density_comfortable = cómoda
+list_view_density_compact = compacta
+
 # Navbar component.
 navbar_toggle = Mostrar/ocultar navegación
 

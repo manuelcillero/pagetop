@@ -476,6 +476,27 @@ svg.icon {
   color: var(--bs-secondary-color);
 }
 
+// Densities (table::Density): comfortable is Bootstrap's .table-sm, and compact (.table-xs) goes
+// further, with less padding and smaller text. The buttons in the cells shrink too, otherwise they
+// would keep the height of the rows.
+.table-sm .btn {
+  --bs-btn-padding-y: .125rem;
+  --bs-btn-font-size: .875rem;
+}
+
+.table-xs {
+  font-size: $small-font-size;
+
+  > :not(caption) > * > * {
+    padding: .125rem .25rem;
+  }
+
+  .btn {
+    --bs-btn-padding-y: .0625rem;
+    --bs-btn-font-size: .8125rem;
+  }
+}
+
 // List filters (ListFilter): fields and button on one row, wrapping when there is no room.
 .list-filter {
   display: flex;
@@ -529,13 +550,52 @@ svg.icon {
   @extend .btn-primary;
 }
 
-// List view (ListView): action buttons above the table.
+// List view (ListView): action buttons above the table, and the density selector under it.
 .list-view {
   margin-block: $spacer * 1.5;
 }
 
 .list-view-actions {
   margin-bottom: $spacer;
+}
+
+// Density selector in small text on the right, with the options as links and the current one in
+// bold. It moves up into the bottom margin of the table, to stay close to it. Rendered hidden
+// until list-view.js shows it.
+.list-view-density {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: .375rem;
+  margin-top: $spacer * -.5;
+  font-size: .875rem;
+  color: var(--bs-secondary-color);
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.list-view-density-option {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--bs-link-color);
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--bs-link-hover-color);
+  }
+
+  &[aria-pressed="true"] {
+    font-weight: $font-weight-semibold;
+    color: var(--bs-body-color);
+    text-decoration: none;
+    cursor: default;
+  }
 }
 
 // Pager component.
@@ -571,7 +631,7 @@ svg.icon {
 // centered- so instead the summary drops to its own line below, centered too.
 .pager-summary {
   color: var(--bs-secondary-color);
-  font-size: $font-size-sm;
+  font-size: .875rem;
   align-self: flex-start;
   margin-inline-end: auto;
 }

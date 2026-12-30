@@ -1,7 +1,7 @@
 //! Definiciones para representar tablas de datos ([`Table`]).
 
 mod props;
-pub use props::SortLink;
+pub use props::{Density, SortLink};
 
 mod component;
 pub use component::Table;

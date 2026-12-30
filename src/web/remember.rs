@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use crate::auth::CurrentUser;
 use crate::util;
-use crate::web::cookie::{self, PREFIX_MAX_LEN};
+use crate::web::cookie::{self, PREFIX_MAX_LEN, cookie_value, split_owner};
 use crate::web::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, header};
 use crate::web::{IntoResponse, MethodRouter, Request, Response, cookie_header};
 
@@ -201,17 +201,6 @@ async fn remember(request: Request, next: Next) -> Response {
     response
 }
 
-// Separa el valor de una *cookie* en el usuario que guardó el estado (`None` si era anónimo) y el
-// estado: `<id>:<estado>`, o `:<estado>` sin usuario. `None` si no tiene esa forma.
-fn split_owner(value: &str) -> Option<(Option<i32>, &str)> {
-    let (owner, state) = value.split_once(':')?;
-    let owner = match owner {
-        "" => None,
-        id => Some(id.parse().ok()?),
-    };
-    Some((owner, state))
-}
-
 // Redirección `303` a `location`, sin pasar por `Redirect`, que copia la cadena. La ruta sale de la
 // URI de la petición y el estado está validado, así que siempre es una cabecera válida; si no lo
 // fuera, mejor un `500`, como haría `Redirect`, que una redirección sin destino.
@@ -349,17 +338,6 @@ fn is_valid_state(state: &str) -> bool {
             .all(|b| b.is_ascii_graphic() && !matches!(b, b'"' | b',' | b';' | b'\\'))
 }
 
-// Valor de la *cookie* `name`, si la petición la trae, sin validar toda la cabecera. Con HTTP/2 el
-// navegador puede repartir las *cookies* en varias cabeceras `cookie`.
-fn cookie_value<'a>(headers: &'a HeaderMap, name: &[u8]) -> Option<&'a [u8]> {
-    headers
-        .get_all(header::COOKIE)
-        .iter()
-        .flat_map(|value| value.as_bytes().split(|&b| b == b';'))
-        .filter_map(|part| part.trim_ascii().strip_prefix(name)?.strip_prefix(b"="))
-        .find(|value| !value.is_empty())
-}
-
 fn set_cookie(response: &mut Response, name: &[u8], value: &str, path: &str, expired: bool) {
     // El nombre es ASCII (el prefijo y cifras hexadecimales), así que siempre es UTF-8 válido.
     let Ok(name) = str::from_utf8(name) else {
@@ -420,16 +398,6 @@ mod tests {
         let name = cookie_name(&prefix, "/items");
         assert_eq!(name.as_bytes().len(), NAME_MAX_LEN);
         assert!(name.as_bytes().ends_with(b"_list_fca267fbaf9eb12a"));
-    }
-
-    #[test]
-    fn the_owner_of_a_state_is_kept_apart_from_it() {
-        assert_eq!(split_owner("42:q=a:b"), Some((Some(42), "q=a:b")));
-        assert_eq!(split_owner(":q=acer"), Some((None, "q=acer")));
-        // Without an owner (saved before states had one) or with a broken one, there is no state.
-        assert_eq!(split_owner("q=acer"), None);
-        assert_eq!(split_owner("q=a:b"), None);
-        assert_eq!(split_owner("x1:q=acer"), None);
     }
 
     #[test]

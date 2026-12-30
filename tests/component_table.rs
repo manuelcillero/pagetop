@@ -138,3 +138,35 @@ async fn row_and_cell_props_flow_through_to_attributes() {
     assert!(html.contains(r##"<tr hx-target="#row-1">"##));
     assert!(html.contains(r##"<td class="is-admin">alice</td>"##));
 }
+
+#[pagetop::test]
+async fn each_density_adds_its_class_after_the_base_one() {
+    for (density, class) in [
+        (table::Density::Normal, r#"<table class="table">"#),
+        (
+            table::Density::Comfortable,
+            r#"<table class="table table-sm">"#,
+        ),
+        (table::Density::Compact, r#"<table class="table table-xs">"#),
+    ] {
+        let mut table = Table::new()
+            .with_column(Lc::n("User"))
+            .with_density(density);
+        let html = table.render(&mut Context::default()).await.into_string();
+        assert!(html.contains(class), "{density:?}: {html}");
+    }
+}
+
+#[pagetop::test]
+async fn densities_are_parsed_from_their_names() {
+    for density in [
+        table::Density::Normal,
+        table::Density::Comfortable,
+        table::Density::Compact,
+    ] {
+        assert_eq!(table::Density::parse(density.as_str()), Some(density));
+    }
+    assert_eq!(table::Density::default(), table::Density::Normal);
+    assert_eq!(table::Density::parse("Compact"), None);
+    assert_eq!(table::Density::parse(""), None);
+}

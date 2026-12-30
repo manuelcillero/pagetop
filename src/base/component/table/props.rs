@@ -1,5 +1,66 @@
 use crate::prelude::*;
 
+// **< Density >************************************************************************************
+
+/// Densidad de una [`Table`]: cuánto espacio dejan sus filas.
+///
+/// Las dos menores reducen el relleno de las celdas, y la compacta también la letra, para ver más
+/// filas sin desplazarse. Los botones de las celdas encogen con ellas, porque son los que marcan la
+/// altura de una fila que los tiene. El usuario puede elegirla en el selector de densidad de
+/// [`ListView`], que muestra las tres en este orden.
+///
+/// [`Table`]: super::Table
+/// [`ListView`]: crate::base::component::ListView
+#[derive(AutoDefault, Clone, Copy, Debug, PartialEq)]
+pub enum Density {
+    /// La del tema, sin clase propia. Es la **densidad por defecto**.
+    #[default]
+    Normal,
+    /// La mitad de relleno en las celdas y botones menores: genera la clase `table-sm`.
+    Comfortable,
+    /// Aún menos relleno, letra menor y botones más pequeños: genera la clase `table-xs`.
+    Compact,
+}
+
+impl Density {
+    /// Interpreta el nombre de una densidad, el que devuelve [`as_str()`](Self::as_str), o
+    /// devuelve `None` si no es ninguno.
+    ///
+    /// ```rust
+    /// # use pagetop::prelude::*;
+    /// assert_eq!(table::Density::parse("compact"), Some(table::Density::Compact));
+    /// assert_eq!(table::Density::parse("Compact"), None);
+    /// ```
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "normal" => Some(Density::Normal),
+            "comfortable" => Some(Density::Comfortable),
+            "compact" => Some(Density::Compact),
+            _ => None,
+        }
+    }
+
+    /// Devuelve el nombre de la densidad: `"normal"`, `"comfortable"` o `"compact"`.
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Density::Normal => "normal",
+            Density::Comfortable => "comfortable",
+            Density::Compact => "compact",
+        }
+    }
+
+    /// Devuelve la clase CSS que la densidad añade a la tabla, o `None` si no añade ninguna.
+    pub const fn class(&self) -> Option<&'static str> {
+        match self {
+            Density::Normal => None,
+            Density::Comfortable => Some("table-sm"),
+            Density::Compact => Some("table-xs"),
+        }
+    }
+}
+
+// **< SortLink >***********************************************************************************
+
 /// Enlace de ordenación para una cabecera de columna ([`Column::with_sort`]).
 ///
 /// Encapsula la URL de destino (`href`) y, si la tabla está actualmente ordenada por esta columna,
