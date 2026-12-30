@@ -3828,6 +3828,15 @@ async fn the_table_density_is_kept_in_the_account(client: &Client) {
             .unwrap();
         row.try_get::<Option<String>>("", "table_density").unwrap()
     };
+    let updated = async || {
+        let sql = format!("SELECT CAST(updated_at AS TEXT) AS at FROM users WHERE id = {admin_id}");
+        let row = dbconn()
+            .query_one(sea_orm::Statement::from_string(DbBackend::Sqlite, sql))
+            .await
+            .unwrap()
+            .unwrap();
+        row.try_get::<String>("", "at").unwrap()
+    };
     let choose = async |density: &str, session: Option<&str>| {
         let request = web::test::TestRequest::post()
             .uri("/pagetop/table-density")
@@ -3883,11 +3892,13 @@ async fn the_table_density_is_kept_in_the_account(client: &Client) {
     );
 
     // Choosing it again writes nothing, and nobody can choose it without a session.
+    let written = updated().await;
     assert_eq!(choose("compact", Some(&again)).await, Status::NO_CONTENT);
     assert_eq!(choose("normal", None).await, Status::NO_CONTENT);
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert_eq!(changes(), Vec::<String>::new());
     assert_eq!(saved().await.as_deref(), Some("compact"));
+    assert_eq!(updated().await, written, "the account was written again");
 
     // The history of the account shows it in the language of the reader.
     let history = client

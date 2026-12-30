@@ -140,16 +140,20 @@ async fn row_and_cell_props_flow_through_to_attributes() {
 }
 
 #[pagetop::test]
-async fn each_density_adds_its_class_after_the_base_one() {
+async fn each_density_adds_its_class_right_after_the_base_one() {
     for (density, class) in [
-        (table::Density::Normal, r#"<table class="table">"#),
+        (table::Density::Normal, r#"<table class="table users">"#),
         (
             table::Density::Comfortable,
-            r#"<table class="table table-sm">"#,
+            r#"<table class="table table-sm users">"#,
         ),
-        (table::Density::Compact, r#"<table class="table table-xs">"#),
+        (
+            table::Density::Compact,
+            r#"<table class="table table-xs users">"#,
+        ),
     ] {
         let mut table = Table::new()
+            .with_prop(PropsOp::add_classes("users"))
             .with_column(Lc::n("User"))
             .with_density(density);
         let html = table.render(&mut Context::default()).await.into_string();
