@@ -698,6 +698,7 @@ async fn account_flows() {
     a_new_password_keeps_the_signing_code(&client).await;
     signing_code_failures_are_told_on_signing_in(&client).await;
     user_search_keeps_the_order_and_history_gets_whole_pages(&client).await;
+    user_search_finds_the_wildcards_as_they_are(&client).await;
     remembered_sessions_are_renewed_alongside_other_cookies(&client).await;
     roles_are_deleted_after_confirming_in_the_shared_dialog(&client).await;
     blocking_and_unrestricted_access_are_confirmed_naming_the_account(&client).await;
@@ -2894,6 +2895,29 @@ async fn user_search_keeps_the_order_and_history_gets_whole_pages(client: &Clien
         "{}",
         restored.body
     );
+}
+
+// The search of the user list looks for the wildcards of `LIKE` as they are: `o_a` finds `jo_ana`,
+// but not `joxana`, which it would find as a pattern.
+async fn user_search_finds_the_wildcards_as_they_are(client: &Client) {
+    let admin = client.login("admin", "admin-password").await.unwrap();
+    for username in ["jo_ana", "joxana"] {
+        let email = format!("{username}@example.com");
+        let fields = form(&[
+            ("username", username),
+            ("email", &email),
+            ("password", "jo-password"),
+            ("confirm_password", "jo-password"),
+        ]);
+        let reply = client
+            .post("/admin/user/users/new", &fields, Some(&admin))
+            .await;
+        assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    }
+    let list = client.get("/admin/user/users?q=o_a", Some(&admin)).await;
+    assert_eq!(list.status, Status::OK);
+    assert!(list.body.contains("> jo_ana</span>"), "{}", list.body);
+    assert!(!list.body.contains("> joxana</span>"), "{}", list.body);
 }
 
 // A "remember me" session renews its cookie even when the response sets another one, such as the

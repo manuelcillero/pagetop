@@ -109,22 +109,6 @@ pub(crate) async fn list_users(
         .await
 }
 
-// Patrón `LIKE` que busca `text` en cualquier posición, con los comodines `%` y `_` escapados para
-// que se busquen tal cual (p. ej. el `_` de `jane_doe`). Se escapan con `!`, no con `\`, que
-// MySQL interpreta también dentro de las cadenas.
-fn contains_pattern(text: &str) -> query::LikeExpr {
-    let mut pattern = String::with_capacity(text.len() + 2);
-    pattern.push('%');
-    for c in text.chars() {
-        if matches!(c, '%' | '_' | '!') {
-            pattern.push('!');
-        }
-        pattern.push(c);
-    }
-    pattern.push('%');
-    query::LikeExpr::new(pattern).escape('!')
-}
-
 async fn user_items(users: Vec<user::Model>) -> Result<Vec<UserListItem>, AuthError> {
     let user_ids: Vec<i32> = users.iter().map(|u| u.id).collect();
     let role_rows = user_role::Entity::find()
