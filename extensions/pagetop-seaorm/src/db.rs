@@ -13,10 +13,10 @@
 //! sin entidad concreta, SQL específico para el motor de base de datos utilizado o sentencias
 //! puntuales.
 //!
-//! Estas funciones integran los valores como literales escapados, no como parámetros de base de
-//! datos. Para consultas con datos del usuario, el sistema de entidades es más robusto. Si aun así
-//! se necesita SQL en crudo con parámetros reales, se puede construir un [`sea_orm::Statement`]
-//! directamente con [`sea_orm::Statement::from_sql_and_values`].
+//! [`fetch_all`] y [`fetch_one`] envían los valores de la sentencia aparte del SQL, como
+//! parámetros, igual que el sistema de entidades, así que admiten datos del usuario. [`execute`]
+//! envía el texto tal cual; para SQL escrito a mano con parámetros, se puede construir un
+//! [`sea_orm::Statement`] con [`sea_orm::Statement::from_sql_and_values`].
 //!
 //! # Tipos esenciales
 //!
@@ -298,8 +298,10 @@ pub async fn execute(stmt: impl Into<String>) -> Result<ExecResult, DbErr> {
 /// que modifican datos (INSERT, UPDATE, DELETE), usa [`execute`]. Para consultas que sí mapean a
 /// una entidad, es preferible `Entity::find().all(dbconn())`.
 ///
-/// Los valores se integran como literales escapados, no como parámetros de base de datos. Para
-/// datos procedentes del usuario, el sistema de entidades es más robusto.
+/// Los valores de la sentencia van aparte del SQL, como parámetros, así que la sentencia puede
+/// llevar datos del usuario. Cada valor llega con su tipo: PostgreSQL no convierte un texto en una
+/// fecha, un número o un JSON, así que una columna de esos tipos se compara con un valor de su tipo
+/// (un `NaiveDate`, no `"2026-12-31"`).
 ///
 /// ```rust,no_run
 /// use pagetop_seaorm::db::*;
@@ -321,16 +323,8 @@ pub async fn fetch_all<Q: query::QueryStatementWriter>(
     stmt: &Q,
 ) -> Result<Vec<QueryResult>, DbErr> {
     let conn = dbconn();
-    let backend = conn.get_database_backend();
-    conn.query_all(sea_orm::Statement::from_string(
-        backend,
-        match backend {
-            sea_orm::DatabaseBackend::MySql => stmt.to_string(query::MysqlQueryBuilder),
-            sea_orm::DatabaseBackend::Postgres => stmt.to_string(query::PostgresQueryBuilder),
-            sea_orm::DatabaseBackend::Sqlite => stmt.to_string(query::SqliteQueryBuilder),
-        },
-    ))
-    .await
+    conn.query_all(statement(conn.get_database_backend(), stmt))
+        .await
 }
 
 /// Ejecuta una consulta y devuelve sólo la primera fila, si existe.
@@ -347,8 +341,10 @@ pub async fn fetch_all<Q: query::QueryStatementWriter>(
 /// proyecciones parciales) o cuando necesitas control total sobre el SQL generado. Para consultas
 /// que sí mapean a una entidad, es preferible `Entity::find().one(dbconn())`.
 ///
-/// Los valores se integran como literales escapados, no como parámetros de base de datos. Para
-/// datos procedentes del usuario, el sistema de entidades es más robusto.
+/// Los valores de la sentencia van aparte del SQL, como parámetros, así que la sentencia puede
+/// llevar datos del usuario. Cada valor llega con su tipo: PostgreSQL no convierte un texto en una
+/// fecha, un número o un JSON, así que una columna de esos tipos se compara con un valor de su tipo
+/// (un `NaiveDate`, no `"2026-12-31"`).
 ///
 /// ```rust,no_run
 /// use pagetop_seaorm::db::*;
@@ -370,16 +366,23 @@ pub async fn fetch_one<Q: query::QueryStatementWriter>(
     stmt: &Q,
 ) -> Result<Option<QueryResult>, DbErr> {
     let conn = dbconn();
-    let backend = conn.get_database_backend();
-    conn.query_one(sea_orm::Statement::from_string(
-        backend,
-        match backend {
-            sea_orm::DatabaseBackend::MySql => stmt.to_string(query::MysqlQueryBuilder),
-            sea_orm::DatabaseBackend::Postgres => stmt.to_string(query::PostgresQueryBuilder),
-            sea_orm::DatabaseBackend::Sqlite => stmt.to_string(query::SqliteQueryBuilder),
-        },
-    ))
-    .await
+    conn.query_one(statement(conn.get_database_backend(), stmt))
+        .await
+}
+
+// La sentencia para el motor de la conexión, con los valores aparte. Integrados como literales,
+// SeaQuery los escaparía para el modo por defecto de cada motor: en MySQL con
+// `NO_BACKSLASH_ESCAPES`, cada `\` de un valor llegaría duplicado.
+fn statement<Q: query::QueryStatementWriter>(
+    backend: sea_orm::DatabaseBackend,
+    stmt: &Q,
+) -> sea_orm::Statement {
+    let (sql, values) = match backend {
+        sea_orm::DatabaseBackend::MySql => stmt.build(query::MysqlQueryBuilder),
+        sea_orm::DatabaseBackend::Postgres => stmt.build(query::PostgresQueryBuilder),
+        sea_orm::DatabaseBackend::Sqlite => stmt.build(query::SqliteQueryBuilder),
+    };
+    sea_orm::Statement::from_sql_and_values(backend, sql, values)
 }
 
 /// Convierte el error de una transacción (`TransactionError<E>`) al propio tipo `E`.
