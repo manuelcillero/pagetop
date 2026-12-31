@@ -24,6 +24,8 @@
 //!
 //! - **Acceso**: [`DatabaseConnection`], [`dbconn`] (para obtener el pool de conexiones).
 //! - **Consultas**: [`EntityTrait`], [`QueryFilter`], [`QueryOrder`], [`QuerySelect`].
+//! - **Búsquedas**: [`contains_pattern`] y [`starts_pattern`] (patrones `LIKE` que buscan el texto
+//!   tal cual, también sus `%` y `_`).
 //! - **Transacciones**: [`TransactionTrait`], [`DatabaseTransaction`], [`flatten_txn_err`]
 //!   (para convertir [`TransactionError<E>`] a `E`), [`begin_write`] y [`transaction_write`]
 //!   (para abrir las que escriben; ver [Transacciones que escriben](#transacciones-que-escriben))
@@ -692,6 +694,62 @@ fn is_sqlite_read_only(err: &DbErr) -> bool {
 #[cfg(not(feature = "sqlite"))]
 fn is_sqlite_read_only(_err: &DbErr) -> bool {
     false
+}
+
+// **< contains_pattern / starts_pattern >**********************************************************
+
+/// Patrón `LIKE` que encuentra el texto en cualquier parte de una columna.
+///
+/// Es `%texto%` con los comodines del texto (`%` y `_`) escapados, para que se busquen tal cual, y
+/// con su carácter de escape declarado en el propio patrón (SQLite no tiene ninguno por defecto),
+/// así que los comodines se buscan igual en los tres motores.
+///
+/// Las mayúsculas no cambian, y `LIKE` las distingue en PostgreSQL: para no distinguirlas en ningún
+/// motor, se pasa el texto en minúsculas y se compara con la columna en minúsculas (`LOWER()`) o
+/// con una que ya las guarde así. Los caracteres de control se quitan: un campo de búsqueda no los
+/// envía, y PostgreSQL no admite el NUL en un texto. Un texto vacío, o que sólo tiene caracteres de
+/// control, encuentra cualquier valor que no sea `NULL`.
+///
+/// ```rust
+/// use pagetop_seaorm::db::*;
+///
+/// let stmt = query::Query::select()
+///     .column("name")
+///     .from("plots")
+///     .and_where(query::Expr::col("name").like(contains_pattern("50%")))
+///     .to_owned();
+/// assert_eq!(
+///     stmt.to_string(query::SqliteQueryBuilder),
+///     r#"SELECT "name" FROM "plots" WHERE "name" LIKE '%50!%%' ESCAPE '!'"#,
+/// );
+/// ```
+pub fn contains_pattern(text: &str) -> query::LikeExpr {
+    like_pattern(true, text)
+}
+
+/// Patrón `LIKE` que encuentra el texto al principio de una columna.
+///
+/// Es `texto%`, con el texto tratado como en [`contains_pattern()`].
+pub fn starts_pattern(text: &str) -> query::LikeExpr {
+    like_pattern(false, text)
+}
+
+// Escapa con `!` y no con `\`: SeaQuery escribe `ESCAPE '\\'` en MySQL, que con
+// `NO_BACKSLASH_ESCAPES` son dos caracteres y la consulta falla («Incorrect arguments to ESCAPE»);
+// `!` se escribe igual en los tres motores, y con él un `\` del texto es un carácter más.
+fn like_pattern(anywhere: bool, text: &str) -> query::LikeExpr {
+    let mut pattern = String::with_capacity(text.len() + 2);
+    if anywhere {
+        pattern.push('%');
+    }
+    for c in text.chars().filter(|c| !c.is_control()) {
+        if matches!(c, '%' | '_' | '!') {
+            pattern.push('!');
+        }
+        pattern.push(c);
+    }
+    pattern.push('%');
+    query::LikeExpr::new(pattern).escape('!')
 }
 
 // **< DbErrExt >***********************************************************************************
