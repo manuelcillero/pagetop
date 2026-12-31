@@ -903,9 +903,23 @@ async fn the_list_searches_filters_and_pages(client: &Client) {
     assert!(!found.body.contains(">RED<"));
     let found = client.get("/admin/tests/colors?q=s*", "manager").await;
     assert!(found.body.contains("SKY") && !found.body.contains("NAVY"));
-    // `%` is a literal character, not a wildcard.
+    // `%`, `_` and `!` are literal characters, not wildcards nor the escape.
+    let reply = client
+        .post(
+            "/admin/tests/colors/new",
+            &[("code", "GRAY"), ("name", "Gray 50%")],
+            "manager",
+        )
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
     let found = client.get("/admin/tests/colors?q=%25", "manager").await;
-    assert!(found.body.contains("There are no records."));
+    assert!(found.body.contains("GRAY") && !found.body.contains("BLUE"));
+    for q in ["_", "!b"] {
+        let found = client
+            .get(&format!("/admin/tests/colors?q={q}"), "manager")
+            .await;
+        assert!(found.body.contains("There are no records."), "found by {q}");
+    }
 }
 
 async fn an_edit_is_recorded_and_stale_edits_are_refused(client: &Client) {

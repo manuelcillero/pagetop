@@ -234,8 +234,9 @@ pub(crate) struct ListPage {
 }
 
 // Patrón `LIKE` de una búsqueda, en minúsculas: `*` es el comodín; sin ninguno, busca el texto en
-// cualquier posición. `%`, `_` y `\` del texto se escapan con `\`.
-pub(crate) fn search_pattern(query: &str) -> Option<String> {
+// cualquier posición. `%`, `_` y `!` del texto se escapan con `!`, como en
+// `db::contains_pattern()`: con `\`, la consulta falla en MySQL con `NO_BACKSLASH_ESCAPES`.
+pub(crate) fn search_pattern(query: &str) -> Option<query::LikeExpr> {
     let query = query.trim();
     if query.is_empty() {
         return None;
@@ -250,8 +251,8 @@ pub(crate) fn search_pattern(query: &str) -> Option<String> {
             // Ningún texto guardado los tiene, y algunos motores no los admiten en una consulta.
             c if c.is_control() => {}
             '*' => pattern.push('%'),
-            '%' | '_' | '\\' => {
-                pattern.push('\\');
+            '%' | '_' | '!' => {
+                pattern.push('!');
                 pattern.push(c);
             }
             c => pattern.push(c),
@@ -260,7 +261,7 @@ pub(crate) fn search_pattern(query: &str) -> Option<String> {
     if !wildcard {
         pattern.push('%');
     }
-    Some(pattern)
+    Some(query::LikeExpr::new(pattern).escape('!'))
 }
 
 // Filtro del listado: estado y búsqueda por código o nombre, sin distinguir mayúsculas.
@@ -277,8 +278,7 @@ fn filtered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectStat
     }
     if let Some(pattern) = search_pattern(&params.query) {
         let like = |c: &'static str| {
-            query::Expr::expr(query::Func::lower(query::Expr::col(c)))
-                .like(query::LikeExpr::new(pattern.clone()).escape('\\'))
+            query::Expr::expr(query::Func::lower(query::Expr::col(c))).like(pattern.clone())
         };
         if catalog.has_code() {
             stmt.cond_where(like(CODE).or(like(NAME)));
