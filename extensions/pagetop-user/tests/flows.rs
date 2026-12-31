@@ -2898,7 +2898,8 @@ async fn user_search_keeps_the_order_and_history_gets_whole_pages(client: &Clien
 }
 
 // The search of the user list looks for the wildcards of `LIKE` as they are: `o_a` finds `jo_ana`,
-// but not `joxana`, which it would find as a pattern.
+// but not `joxana`, which it would find as a pattern. A NUL is left out of the search: SQLite would
+// cut the pattern there, and PostgreSQL would refuse the query.
 async fn user_search_finds_the_wildcards_as_they_are(client: &Client) {
     let admin = client.login("admin", "admin-password").await.unwrap();
     for username in ["jo_ana", "joxana"] {
@@ -2918,6 +2919,9 @@ async fn user_search_finds_the_wildcards_as_they_are(client: &Client) {
     assert_eq!(list.status, Status::OK);
     assert!(list.body.contains("> jo_ana</span>"), "{}", list.body);
     assert!(!list.body.contains("> joxana</span>"), "{}", list.body);
+    let list = client.get("/admin/user/users?q=o_%00a", Some(&admin)).await;
+    assert_eq!(list.status, Status::OK);
+    assert!(list.body.contains("> jo_ana</span>"), "{}", list.body);
 }
 
 // A "remember me" session renews its cookie even when the response sets another one, such as the
