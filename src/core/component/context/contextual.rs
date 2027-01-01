@@ -554,6 +554,25 @@ pub trait Contextual {
             .push(StatusMessage::new(level, text));
     }
 
+    /// Retira y devuelve los mensajes de usuario acumulados, para mostrarlos.
+    ///
+    /// Lo llama el componente que los muestra, [`Messages`](crate::base::component::Messages), y
+    /// también un tema que lo sobrescriba, para que no los muestre otro después. Para consultarlos
+    /// sin retirarlos, [`messages()`](Self::messages).
+    ///
+    /// # Ejemplo
+    ///
+    /// ```rust
+    /// # use pagetop::prelude::*;
+    /// let mut cx = Context::default();
+    /// cx.push_message(MessageLevel::Info, Lc::n("Saved"));
+    /// assert_eq!(cx.take_messages().len(), 1);
+    /// assert!(!cx.has_messages()); // ya se han retirado
+    /// ```
+    fn take_messages(&mut self) -> Vec<StatusMessage> {
+        std::mem::take(&mut self.context_mut().messages)
+    }
+
     /// Elimina un parámetro del contexto. Devuelve `true` si la clave existía y se eliminó.
     ///
     /// # Ejemplo

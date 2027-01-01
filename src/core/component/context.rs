@@ -321,11 +321,6 @@ impl Context {
         }
         PreEscaped(body)
     }
-
-    // Retira los mensajes acumulados, para que el componente `Messages` los muestre una sola vez.
-    pub(crate) fn take_messages(&mut self) -> Vec<StatusMessage> {
-        std::mem::take(&mut self.messages)
-    }
 }
 
 impl Contextual for Context {
