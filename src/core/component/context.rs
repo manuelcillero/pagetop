@@ -98,27 +98,28 @@ pub use contextual::Contextual;
 /// [`render_region()`]: Self::render_region
 #[rustfmt::skip]
 pub struct Context {
-    request     : Option<HttpRequest>,            // Petición HTTP de origen.
-    locale      : RequestLocale,                  // Idioma asociado a la petición.
-    current_user: CurrentUser,                    // Identidad del usuario actual.
-    timezone    : Tz,                             // Zona horaria efectiva del documento.
-    theme       : ThemeRef,                       // Referencia al tema usado para renderizar.
-    template    : TemplateRef,                    // Plantilla usada para renderizar.
-    favicon     : Option<Favicon>,                // Favicon, si se ha definido.
-    preloads    : Assets<Preload>,                // Recursos para precarga.
-    stylesheets : Assets<StyleSheet>,             // Hojas de estilo CSS.
-    javascripts : Assets<JavaScript>,             // Scripts JavaScript.
-    responsives : ResponsiveStyles,               // Estilos *responsive*.
-    title       : Lc,                             // Título del documento.
-    description : Lc,                             // Descripción del documento.
-    metadata    : Vec<(&'static str, CowStr)>,    // Entradas <meta name=...>.
-    properties  : Vec<(&'static str, CowStr)>,    // Entradas <meta property=...>.
-    body_props  : Props,                          // Id, clases CSS y atributos del <body>.
-    regions     : ChildrenInRegions,              // Regiones de componentes para renderizar.
-    deferred    : Option<Deferred>,               // Componentes de renderizado aplazado.
-    params      : HashMap<&'static str, (Box<dyn Any + Send + Sync>, &'static str)>, // Parámetros.
-    id_counters : Mutex<HashMap<TypeId, usize>>,  // Mutex permite mutar desde build_id(&self).
-    messages    : Vec<StatusMessage>,             // Mensajes de usuario acumulados.
+    request       : Option<HttpRequest>,            // Petición HTTP de origen.
+    locale        : RequestLocale,                  // Idioma asociado a la petición.
+    current_user  : CurrentUser,                    // Identidad del usuario actual.
+    timezone      : Tz,                             // Zona horaria efectiva del documento.
+    theme         : ThemeRef,                       // Referencia al tema usado para renderizar.
+    template      : TemplateRef,                    // Plantilla usada para renderizar.
+    favicon       : Option<Favicon>,                // Favicon, si se ha definido.
+    preloads      : Assets<Preload>,                // Recursos para precarga.
+    stylesheets   : Assets<StyleSheet>,             // Hojas de estilo CSS.
+    javascripts   : Assets<JavaScript>,             // Scripts JavaScript.
+    responsives   : ResponsiveStyles,               // Estilos *responsive*.
+    title         : Lc,                             // Título del documento.
+    description   : Lc,                             // Descripción del documento.
+    metadata      : Vec<(&'static str, CowStr)>,    // Entradas <meta name=...>.
+    properties    : Vec<(&'static str, CowStr)>,    // Entradas <meta property=...>.
+    body_props    : Props,                          // Id, clases CSS y atributos del <body>.
+    regions       : ChildrenInRegions,              // Regiones de componentes para renderizar.
+    deferred      : Option<Deferred>,               // Componentes de renderizado aplazado.
+    params        : HashMap<&'static str, (Box<dyn Any + Send + Sync>, &'static str)>, // Params.
+    id_counters   : Mutex<HashMap<TypeId, usize>>,  // Mutex permite mutar desde build_id(&self).
+    messages      : Vec<StatusMessage>,             // Mensajes de usuario acumulados.
+    form_autofocus: bool,                           // Foco que pide el formulario en curso.
 }
 
 // Componentes aplazados mientras se renderiza el `<body>` de una página, cada uno con la marca que
@@ -157,21 +158,22 @@ impl Context {
             timezone,
             theme,
             template,
-            favicon    : None,
-            preloads   : Assets::<Preload>::new(),
-            stylesheets: Assets::<StyleSheet>::new(),
-            javascripts: Assets::<JavaScript>::new(),
-            responsives: ResponsiveStyles::new(),
-            title      : Lc::none(),
-            description: Lc::none(),
-            metadata   : Vec::new(),
-            properties : Vec::new(),
-            body_props : Props::default(),
-            regions    : ChildrenInRegions::default(),
-            deferred   : None,
-            params     : HashMap::default(),
-            id_counters: Mutex::new(HashMap::new()),
+            favicon       : None,
+            preloads      : Assets::<Preload>::new(),
+            stylesheets   : Assets::<StyleSheet>::new(),
+            javascripts   : Assets::<JavaScript>::new(),
+            responsives   : ResponsiveStyles::new(),
+            title         : Lc::none(),
+            description   : Lc::none(),
+            metadata      : Vec::new(),
+            properties    : Vec::new(),
+            body_props    : Props::default(),
+            regions       : ChildrenInRegions::default(),
+            deferred      : None,
+            params        : HashMap::default(),
+            id_counters   : Mutex::new(HashMap::new()),
             messages,
+            form_autofocus: false,
         }
     }
 

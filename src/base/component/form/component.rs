@@ -15,6 +15,8 @@ use crate::base::component::form;
 /// - `accept-charset`: juego de caracteres aceptado (por defecto es `"UTF-8"`).
 /// - `novalidate`: el formulario se envía sin que el navegador compruebe sus campos (ver
 ///   [`Form::with_novalidate()`]).
+/// - Foco: el primer campo que se escribe con el teclado lo recibe al cargar la página (ver
+///   [`Form::with_autofocus()`]).
 /// - `children`: contenido del formulario.
 ///
 /// Con el método `POST`, el formulario empieza con un campo oculto, `pagetop_expected_user`, con el
@@ -23,7 +25,8 @@ use crate::base::component::form;
 /// la página de otro usuario (ver [Páginas de otro
 /// usuario](crate::web#páginas-de-otro-usuario) en el módulo `web`). Por eso los formularios que
 /// envían con `POST` se crean siempre con `Form`, y un tema que pinte su propio formulario debe
-/// conservar ese campo en primer lugar.
+/// conservar ese campo en primer lugar y, si el formulario pide el foco, ofrecerlo a sus campos con
+/// [`set_form_autofocus()`](Contextual::set_form_autofocus).
 ///
 /// # Ejemplo
 ///
@@ -69,6 +72,8 @@ pub struct Form {
     charset: AttrValue,
     /// Devuelve si el formulario se envía sin que el navegador compruebe sus campos.
     novalidate: bool,
+    /// Devuelve si el primer campo del formulario recibe el foco al cargar la página.
+    autofocus: bool,
     /// Devuelve la lista de componentes del formulario.
     children: Children,
 }
@@ -103,6 +108,11 @@ impl Component for Form {
             (Some(_), None) => Some(""),
             (Some(_), Some(id)) => Some(buffer.format(id)),
         };
+        // El primer campo que se escribe lo toma en su `setup()` (ver `with_autofocus()`); se quita
+        // después aunque no haya ninguno, para que no llegue a un campo de fuera.
+        cx.set_form_autofocus(*self.autofocus());
+        let children = self.children().render(cx).await;
+        cx.set_form_autofocus(false);
         Ok(html! {
             form
                 (self.props().unpack(cx))
@@ -115,7 +125,7 @@ impl Component for Form {
                 @if let Some(expected_user) = expected_user {
                     input type="hidden" name=(web::expected_user::FIELD) value=(expected_user);
                 }
-                (self.children().render(cx).await)
+                (children)
             }
         })
     }
@@ -186,6 +196,56 @@ impl Form {
     /// está [`Button::with_novalidate()`].
     pub fn with_novalidate(mut self, novalidate: bool) -> Self {
         self.novalidate = novalidate;
+        self
+    }
+
+    /// Establece si el primer campo del formulario recibe el foco al cargar la página.
+    ///
+    /// Con `true`, el primer campo que se escribe con el teclado y se puede usar (ni desactivado ni
+    /// de sólo lectura), esté donde esté dentro del formulario (en un [`Grid`], en un
+    /// [`form::Fieldset`]...), se pinta con el atributo `autofocus`, sin JavaScript. Son de este
+    /// tipo [`form::input::Field`], [`form::Textarea`], [`form::date::Field`], [`form::Number`] y
+    /// [`form::select::Autocomplete`], que con
+    /// [`with_open_on_focus()`](form::select::Autocomplete::with_open_on_focus) despliega además
+    /// sus opciones al cargar la página. Un campo propio lo toma igual, con
+    /// [`take_form_autofocus()`](Contextual::take_form_autofocus), y un formulario propio lo
+    /// ofrece a sus campos con [`set_form_autofocus()`](Contextual::set_form_autofocus).
+    ///
+    /// Los demás (una lista, una casilla, un archivo...) nunca lo reciben: no se escriben, y en una
+    /// lista o una casilla una tecla pulsada sin mirar cambiaría su valor. El foco pasa al
+    /// siguiente campo que se escribe. Si el formulario empieza por uno de ellos, quizá no convenga
+    /// pedirlo: el foco dejaría atrás los primeros campos, y el navegador desplazaría la página si
+    /// el que lo recibe queda lejos.
+    ///
+    /// Es para los formularios que se rellenan desde el principio, como un alta, y lo decide quien
+    /// lo construye: no conviene al editar, donde se suele cambiar un solo campo y el foco en el
+    /// primero desplazaría la página o podría abrir el teclado de un móvil, ni al volver a
+    /// mostrarlo con errores, cuando hay que leer antes los mensajes. Por defecto es `false`.
+    ///
+    /// Cada formulario resuelve su foco por separado, y un campo con su propio
+    /// `with_autofocus(true)` lo recibe igualmente. Si en la página quedan varios campos con
+    /// `autofocus` (dos formularios que lo piden, o uno y un campo con el suyo), el navegador da el
+    /// foco al primero que se puede enfocar.
+    ///
+    /// Un campo dentro de un [`form::Fieldset`] desactivado no está desactivado por sí mismo: si es
+    /// el primero, toma el foco y el navegador lo salta. Ningún otro campo del formulario lo
+    /// recibe, aunque sí otro `autofocus` que haya después en la página.
+    ///
+    /// # Ejemplo
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// # let errors: Vec<Lc> = Vec::new();
+    /// let form = Form::new()
+    ///     .with_action("/notes/new")
+    ///     // El alta de una nota empieza en el título, salvo si vuelve con errores.
+    ///     .with_autofocus(errors.is_empty())
+    ///     .with_child(form::input::Field::text().with_name("title").with_label(Lc::n("Title")))
+    ///     .with_child(form::Textarea::new().with_name("body").with_label(Lc::n("Text")))
+    ///     .with_child(Button::submit(Lc::n("Save")));
+    /// ```
+    pub fn with_autofocus(mut self, autofocus: bool) -> Self {
+        self.autofocus = autofocus;
         self
     }
 

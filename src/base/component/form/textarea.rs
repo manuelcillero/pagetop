@@ -76,7 +76,12 @@ impl Component for Textarea {
         self.props.get_id()
     }
 
-    fn setup(&mut self, _cx: &mut Context) {
+    fn setup(&mut self, cx: &mut Context) {
+        // Toma el foco del formulario si es su primer campo usable (ver `Form::with_autofocus()`).
+        if !self.disabled && !self.readonly && cx.take_form_autofocus() {
+            self.autofocus = true;
+        }
+
         if let Some(container_id) = self
             .id()
             .or_else(|| self.name().as_deref().map(|n| util::join!("edit-", n)))
@@ -210,6 +215,9 @@ impl Textarea {
     }
 
     /// Establece si el campo recibe el foco automáticamente al cargar la página.
+    ///
+    /// Para dar el foco al primer campo de un formulario, ver
+    /// [`Form::with_autofocus()`](Form::with_autofocus).
     pub fn with_autofocus(mut self, autofocus: bool) -> Self {
         self.autofocus = autofocus;
         self

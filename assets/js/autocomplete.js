@@ -693,6 +693,12 @@
                 });
             });
         }
+
+        // Un campo con `autofocus` puede tener ya el foco al llegar el script, y entonces su evento
+        // `focus` no se ha visto: se despliega igual, para que no dependa de quién llegó antes.
+        if (openOnFocus && input.autofocus && document.activeElement === input && !hidden.value) {
+            suggest(input.value);
+        }
     }
 
     function setupAll(root) {

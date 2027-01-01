@@ -568,6 +568,80 @@ pub trait Contextual {
         self.context_mut().params.remove(key).is_some()
     }
 
+    /// Ofrece o retira el foco del formulario en curso a los campos que se renderizan después.
+    ///
+    /// Así lo hace [`Form`](crate::base::component::Form) cuando lo pide con
+    /// [`with_autofocus()`](crate::base::component::Form::with_autofocus): lo ofrece antes de
+    /// renderizar sus campos, que lo toman con
+    /// [`take_form_autofocus()`](Self::take_form_autofocus), y lo retira (con `false`) después,
+    /// aunque ninguno lo haya tomado. Sin retirarlo, lo tomaría el primer campo que se renderizara
+    /// después, aunque esté fuera del formulario. Sólo hace falta para pintar un formulario propio,
+    /// como un tema que sobrescriba `Form`.
+    ///
+    /// # Ejemplo
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// async fn render_fields(form: &Form, cx: &mut Context) -> Markup {
+    ///     cx.set_form_autofocus(*form.autofocus());
+    ///     let fields = form.children().render(cx).await;
+    ///     cx.set_form_autofocus(false);
+    ///     fields
+    /// }
+    /// ```
+    fn set_form_autofocus(&mut self, offered: bool) {
+        self.context_mut().form_autofocus = offered;
+    }
+
+    /// Toma el foco que ofrece el formulario en curso, si ningún campo lo ha tomado antes.
+    ///
+    /// Un [`Form`](crate::base::component::Form) con
+    /// [`with_autofocus()`](crate::base::component::Form::with_autofocus) lo ofrece mientras
+    /// renderiza sus campos ([`set_form_autofocus()`](Self::set_form_autofocus)): devuelve `true`
+    /// una sola vez por formulario, al primero que lo pide, y `false` en otro caso (también fuera
+    /// de un formulario). Lo piden en su `setup()` los campos que se escriben con el teclado, sólo
+    /// si se pueden usar (ni desactivados ni de sólo lectura), y se pintan con el atributo
+    /// `autofocus` si lo reciben. Los demás no lo piden, y el foco pasa al siguiente campo que lo
+    /// hace.
+    ///
+    /// # Ejemplo
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// // Campo para el código de un color, que se escribe con el teclado.
+    /// #[derive(AutoDefault, Clone, Getters)]
+    /// struct ColorField {
+    ///     disabled: bool,
+    ///     autofocus: bool,
+    /// }
+    ///
+    /// #[async_trait]
+    /// impl Component for ColorField {
+    ///     fn new() -> Self {
+    ///         Self::default()
+    ///     }
+    ///
+    ///     fn setup(&mut self, cx: &mut Context) {
+    ///         if !self.disabled && cx.take_form_autofocus() {
+    ///             self.autofocus = true;
+    ///         }
+    ///     }
+    ///
+    ///     async fn prepare(&self, _cx: &mut Context) -> Result<Markup, ComponentError> {
+    ///         Ok(html! {
+    ///             input
+    ///                 type="text"
+    ///                 name="color"
+    ///                 disabled[*self.disabled()]
+    ///                 autofocus[*self.autofocus()];
+    ///         })
+    ///     }
+    /// }
+    /// ```
+    fn take_form_autofocus(&mut self) -> bool {
+        std::mem::take(&mut self.context_mut().form_autofocus)
+    }
+
     /// Formatea una fecha y hora completas en la zona horaria efectiva del documento
     /// ([`timezone()`](Self::timezone)), combinando un [`DateFormat`] y un [`TimeFormat`]
     /// independientes (posiblemente distintos entre sí, como una fecha larga con la hora corta),

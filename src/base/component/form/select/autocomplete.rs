@@ -230,7 +230,12 @@ impl Component for Autocomplete {
         self.props.get_id()
     }
 
-    fn setup(&mut self, _cx: &mut Context) {
+    fn setup(&mut self, cx: &mut Context) {
+        // Toma el foco del formulario si es su primer campo usable (ver `Form::with_autofocus()`).
+        if !self.disabled && !self.readonly && cx.take_form_autofocus() {
+            self.autofocus = true;
+        }
+
         if let Some(container_id) = self.container_id() {
             self.alter_prop(PropsOp::ensure_id(container_id));
         }
@@ -457,6 +462,9 @@ impl Autocomplete {
     }
 
     /// Establece si el campo recibe el foco automáticamente al cargar la página.
+    ///
+    /// Para dar el foco al primer campo de un formulario, ver
+    /// [`Form::with_autofocus()`](Form::with_autofocus).
     pub fn with_autofocus(mut self, autofocus: bool) -> Self {
         self.autofocus = autofocus;
         self
@@ -537,7 +545,9 @@ impl Autocomplete {
     ///
     /// Sólo si el campo no tiene una opción elegida, y con lo escrito, si llega a
     /// [`with_min_chars()`](Self::with_min_chars): con el campo vacío, sólo con 0. No al volver de
-    /// otra ventana.
+    /// otra ventana. Si el campo recibe el foco al cargar la página (con
+    /// [`with_autofocus()`](Self::with_autofocus) o
+    /// [`Form::with_autofocus()`](Form::with_autofocus)), también entonces.
     pub fn with_open_on_focus(mut self, open_on_focus: bool) -> Self {
         self.open_on_focus = open_on_focus;
         self
