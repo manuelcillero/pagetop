@@ -687,7 +687,7 @@ async fn catalog_administration() {
     a_record_without_code_is_found_by_its_name(&client).await;
     names_move_to_the_default_language_on_start(&client).await;
     a_form_painted_with_another_default_language_is_refused(&client).await;
-    forms_open_with_the_focus_on_the_first_field(&client).await;
+    only_a_new_record_opens_with_the_focus_on_its_first_field(&client).await;
     references_are_offered_in_alphabetical_order(&client).await;
 }
 
@@ -2787,9 +2787,10 @@ fn focused(body: &str) -> Vec<String> {
         .collect()
 }
 
-// A form opens with the focus on the first field that can be written: the code of a new record or,
-// if the catalog has no code or it cannot change, the name; none if nothing can change.
-async fn forms_open_with_the_focus_on_the_first_field(client: &Client) {
+// The form of a new record opens with the focus on its first field: the code or, if the catalog has
+// no code, the name. Not when editing, where usually only one field changes, nor when it comes back
+// with an error, whose messages are read first.
+async fn only_a_new_record_opens_with_the_focus_on_its_first_field(client: &Client) {
     let families = "/admin/tests/families";
     let new = client.get(&format!("{families}/new"), "manager").await;
     assert_eq!(focused(&new.body), ["code"], "{}", new.body);
@@ -2803,11 +2804,11 @@ async fn forms_open_with_the_focus_on_the_first_field(client: &Client) {
     assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
     let edit = format!("{families}/{}/edit", id_of(client, families, "FOCUS").await);
     let reply = client.get(&edit, "manager").await;
-    assert_eq!(focused(&reply.body), ["name"], "{}", reply.body);
+    assert!(reply.body.contains(r#"name="name""#), "{}", reply.body);
+    assert!(focused(&reply.body).is_empty(), "{}", reply.body);
     let reply = client.get(&edit, "viewer").await;
     assert!(focused(&reply.body).is_empty(), "{}", reply.body);
 
-    // Also when the form comes back with an error.
     let reply = client
         .post(&format!("{families}/new"), &fields, "manager")
         .await;
@@ -2818,7 +2819,7 @@ async fn forms_open_with_the_focus_on_the_first_field(client: &Client) {
         "{}",
         reply.body
     );
-    assert_eq!(focused(&reply.body), ["code"], "{}", reply.body);
+    assert!(focused(&reply.body).is_empty(), "{}", reply.body);
 }
 
 // The records of a reference are offered by weight and then by the name shown, without telling

@@ -533,9 +533,8 @@ async fn a_creation_is_confirmed(client: &Client) {
         .unwrap_or_else(|| panic!("no code in {}", page.body));
     assert!(code.contains(" autofocus"), "{}", page.body);
 
-    // Without a reason, the form comes back with what was written and the problem. The focus is
-    // left to the control, which is what has to be filled in: the browser only attends the first
-    // `autofocus` of the page.
+    // Without a reason, the form comes back with what was written and the problem, and no field
+    // takes the focus: the message is read first.
     let reply = client.post(&new, &fields).await;
     reply.assert_control("create", "no-reason");
     assert!(reply.body.contains(r#"value="COLD""#), "{}", reply.body);

@@ -913,10 +913,6 @@ async fn form_page(
         }),
         _ => catalog.form_help().clone(),
     };
-    // El foco va al primer campo que se puede escribir: el código en un alta o, si no lo hay o es
-    // de sólo lectura, el nombre. Sin confirmar el cambio, el control de la confirmación pone el
-    // foco en lo que falta; el navegador sólo atiende el primer `autofocus` de la página.
-    let focus = !readonly && !matches!(err, Some(CatalogError::NotConfirmed(_)));
     let mut fields = form::Fieldset::new()
         .with_help(help)
         .with_disabled(readonly);
@@ -933,8 +929,7 @@ async fn form_page(
                 })
                 .with_maxlength(u16::try_from(catalog.code_max_len()).ok())
                 .with_readonly(editing)
-                .with_required(!editing)
-                .with_autofocus(focus && !editing),
+                .with_required(!editing),
         );
     }
     // Sin nombre en el idioma predeterminado (tras cambiarlo), «Nombre» puede quedar vacío, pero
@@ -955,8 +950,7 @@ async fn form_page(
             .with_label(t!("field-name"))
             .with_help(name_help)
             .with_maxlength(NAME_MAX_LEN as u16)
-            .with_required(stored.is_none())
-            .with_autofocus(focus && (editing || !catalog.has_code())),
+            .with_required(stored.is_none()),
     );
     for (index, (field, value)) in catalog.fields().iter().zip(&input.values).enumerate() {
         match catalog.group_of(index) {
@@ -1010,7 +1004,13 @@ async fn form_page(
     }
 
     let list = path(catalog, "");
-    let mut form = Form::new().with_action(action).with_child(fields);
+    // El foco va al primer campo sólo en un alta que no vuelve con errores (el código o, sin él, el
+    // nombre); al editar se suele cambiar un solo campo.
+    let focus = matches!(mode, FormMode::Create) && err.is_none();
+    let mut form = Form::new()
+        .with_action(action)
+        .with_autofocus(focus)
+        .with_child(fields);
     if let FormMode::Edit { row_version, .. } | FormMode::Confirm { row_version, .. } = mode {
         form = form.with_child(form::Hidden::field("row_version", row_version.to_string()));
     }
