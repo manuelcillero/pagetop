@@ -126,3 +126,72 @@ async fn pattern_attribute_is_rendered_in_every_kind() {
         assert!(html.contains(r#"pattern="[a-z]+""#), "{html}");
     }
 }
+
+// The `<input>` tag of a rendered field, without the container around it.
+fn input_tag(html: &str) -> &str {
+    let start = html.find("<input").expect("input tag");
+    &html[start..start + html[start..].find('>').expect("end of the input tag")]
+}
+
+#[pagetop::test]
+async fn text_case_is_absent_by_default() {
+    let mut field = form::input::Field::text().with_label(Lc::n("Code"));
+    let html = field.render(&mut Context::default()).await.into_string();
+
+    assert!(!html.contains("text-transform"), "{html}");
+    assert!(!html.contains("autocapitalize="), "{html}");
+}
+
+// The style goes in the control itself: Chrome does not pass `text-transform` from the container
+// to a form control, and in the container it would also reach the label.
+#[pagetop::test]
+async fn text_case_is_rendered_in_the_control() {
+    for (case, style, keyboard) in [
+        (form::input::TextCase::Upper, "uppercase", "characters"),
+        (form::input::TextCase::Lower, "lowercase", "none"),
+    ] {
+        let mut field = form::input::Field::text()
+            .with_name("code")
+            .with_label(Lc::n("Code"))
+            .with_text_case(case);
+        let html = field.render(&mut Context::default()).await.into_string();
+        let input = input_tag(&html);
+
+        assert!(
+            input.contains(&format!(r#"style="text-transform: {style};""#)),
+            "{html}"
+        );
+        assert!(
+            input.contains(&format!(r#"autocapitalize="{keyboard}""#)),
+            "{html}"
+        );
+        assert_eq!(html.matches("text-transform").count(), 1, "{html}");
+    }
+}
+
+#[pagetop::test]
+async fn text_case_can_be_cleared_with_none() {
+    let mut field = form::input::Field::text()
+        .with_text_case(form::input::TextCase::Upper)
+        .with_text_case(None);
+    let html = field.render(&mut Context::default()).await.into_string();
+
+    assert!(!html.contains("style="), "{html}");
+    assert!(!html.contains("autocapitalize="), "{html}");
+}
+
+// A strict password keeps the style that masks its characters and takes no text case: it could not
+// be seen, and the virtual keyboard would change what is typed without showing it.
+#[pagetop::test]
+async fn a_strict_password_keeps_its_mask_with_a_text_case() {
+    let mut field =
+        form::input::Field::strict_password().with_text_case(form::input::TextCase::Upper);
+    let html = field.render(&mut Context::default()).await.into_string();
+
+    assert!(
+        input_tag(&html).contains(r#"style="-webkit-text-security: disc; text-security: disc;""#),
+        "{html}"
+    );
+    assert!(!html.contains("text-transform"), "{html}");
+    assert!(!html.contains("autocapitalize="), "{html}");
+}

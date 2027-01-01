@@ -2,7 +2,7 @@
 
 use pagetop::prelude::*;
 
-pub use pagetop::base::component::form::input::{Field, Kind, Mode};
+pub use pagetop::base::component::form::input::{Field, Kind, Mode, TextCase};
 
 const EXTRA_FLOATING_LABEL: &str = "bootsier.form.input.floating_label";
 
@@ -70,7 +70,6 @@ pub(crate) async fn render(field: &Field, cx: &mut Context) -> Result<Markup, Co
         "form-control"
     };
     let strict = field.kind().is_strict();
-    let masked = *field.kind() == Kind::StrictPassword;
     let autocomplete = if strict {
         &form::Autocomplete::Off
     } else {
@@ -106,7 +105,8 @@ pub(crate) async fn render(field: &Field, cx: &mut Context) -> Result<Markup, Co
                 autocomplete=(autocomplete)
                 spellcheck=[strict.then_some("false")]
                 autocorrect=[strict.then_some("off")]
-                style=[masked.then_some("-webkit-text-security: disc; text-security: disc;")]
+                autocapitalize=[field.input_autocapitalize()]
+                style=[field.input_style()]
                 autofocus[*field.autofocus()]
                 readonly[*field.readonly() || *field.plaintext() || strict]
                 onfocus=[strict.then_some("this.removeAttribute('readonly')")]

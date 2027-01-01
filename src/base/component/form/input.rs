@@ -113,6 +113,40 @@ impl fmt::Display for Mode {
     }
 }
 
+// **< TextCase >***********************************************************************************
+
+/// Mayúsculas o minúsculas con que se muestra el texto de un [`form::input::Field`].
+///
+/// Sólo cambia cómo se ve: el navegador envía el valor tal como se escribió. Además, indica al
+/// teclado virtual de los móviles si debe poner mayúsculas por su cuenta.
+///
+/// Se establece con [`form::input::Field::with_text_case()`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TextCase {
+    /// Todo en mayúsculas, y el teclado virtual escribe en mayúsculas.
+    Upper,
+    /// Todo en minúsculas, y el teclado virtual no pone ninguna mayúscula por su cuenta.
+    Lower,
+}
+
+impl TextCase {
+    /// Devuelve la declaración CSS que lo muestra (`text-transform`).
+    pub const fn style(self) -> &'static str {
+        match self {
+            TextCase::Upper => "text-transform: uppercase;",
+            TextCase::Lower => "text-transform: lowercase;",
+        }
+    }
+
+    /// Devuelve el valor del atributo `autocapitalize` para el teclado virtual.
+    pub const fn autocapitalize(self) -> &'static str {
+        match self {
+            TextCase::Upper => "characters",
+            TextCase::Lower => "none",
+        }
+    }
+}
+
 // **< Field >**************************************************************************************
 
 /// Componente para crear un **campo de texto de una línea**.
@@ -191,6 +225,9 @@ pub struct Field {
     /// Devuelve la sugerencia de teclado virtual para el campo.
     #[getters(copy)]
     inputmode: Option<Mode>,
+    /// Devuelve si el texto del campo se muestra en mayúsculas o en minúsculas.
+    #[getters(copy)]
+    text_case: Option<TextCase>,
 }
 
 #[async_trait]
@@ -249,7 +286,6 @@ impl Component for Field {
             "form-control"
         };
         let strict = self.kind().is_strict();
-        let masked = *self.kind() == Kind::StrictPassword;
         let autocomplete = if strict {
             &form::Autocomplete::Off
         } else {
@@ -274,7 +310,8 @@ impl Component for Field {
                     autocomplete=(autocomplete)
                     spellcheck=[strict.then_some("false")]
                     autocorrect=[strict.then_some("off")]
-                    style=[masked.then_some("-webkit-text-security: disc; text-security: disc;")]
+                    autocapitalize=[self.input_autocapitalize()]
+                    style=[self.input_style()]
                     autofocus[*self.autofocus()]
                     readonly[*self.readonly() || *self.plaintext() || strict]
                     onfocus=[strict.then_some("this.removeAttribute('readonly')")]
@@ -651,5 +688,65 @@ impl Field {
     pub fn with_inputmode(mut self, inputmode: impl Into<Option<Mode>>) -> Self {
         self.inputmode = inputmode.into();
         self
+    }
+
+    /// Muestra el texto del campo en mayúsculas o en minúsculas, se escriba como se escriba.
+    ///
+    /// Sólo cambia cómo se ve: el navegador envía el valor tal como se escribió, y así lo comprueba
+    /// también [`with_pattern()`](Self::with_pattern), que debe admitir las dos formas. Quien lo
+    /// recibe debe convertirlo si lo necesita (por ejemplo, con `to_uppercase()` antes de
+    /// guardarlo). Se aplica al control, también a su texto de ejemplo
+    /// ([`with_placeholder()`](Self::with_placeholder)), pero no a la etiqueta ni a la ayuda.
+    /// Además, en los móviles, [`TextCase::Upper`] hace que el teclado virtual escriba en
+    /// mayúsculas, y [`TextCase::Lower`], que no ponga ninguna por su cuenta, salvo en los campos
+    /// de correo, URL y contraseña, en los que el navegador no lo admite. En una
+    /// [`strict_password()`](Self::strict_password) no se aplica nada: la máscara lo ocultaría.
+    /// Con `None` el texto se muestra como se escribe.
+    ///
+    /// # Ejemplo
+    ///
+    /// ```rust,no_run
+    /// # use pagetop::prelude::*;
+    /// let mac = form::input::Field::text()
+    ///     .with_name("mac")
+    ///     .with_label(Lc::n("MAC address"))
+    ///     .with_placeholder(Lc::n("9C-C7-D3-22-51-EC"))
+    ///     .with_text_case(form::input::TextCase::Upper);
+    /// ```
+    pub fn with_text_case(mut self, text_case: impl Into<Option<TextCase>>) -> Self {
+        self.text_case = text_case.into();
+        self
+    }
+
+    // **< Field GETTERS >**************************************************************************
+
+    /// Devuelve el estilo en línea del control `<input>`: el que oculta los caracteres de una
+    /// [`strict_password()`](Self::strict_password) o, en los demás campos, el de
+    /// [`with_text_case()`](Self::with_text_case).
+    ///
+    /// Sirve, por ejemplo, a los temas que pintan su propio campo.
+    pub fn input_style(&self) -> Option<&'static str> {
+        // En el control y no en el contenedor: Chrome devuelve `text-transform` a `none` en los
+        // campos de un formulario, y en el contenedor alcanzaría también a la etiqueta.
+        if *self.kind() == Kind::StrictPassword {
+            Some("-webkit-text-security: disc; text-security: disc;")
+        } else {
+            self.text_case().map(TextCase::style)
+        }
+    }
+
+    /// Devuelve el valor del atributo `autocapitalize` del control `<input>`: el de
+    /// [`with_text_case()`](Self::with_text_case), salvo en una
+    /// [`strict_password()`](Self::strict_password).
+    ///
+    /// Sirve, por ejemplo, a los temas que pintan su propio campo.
+    pub fn input_autocapitalize(&self) -> Option<&'static str> {
+        // En una contraseña blindada, el teclado cambiaría lo tecleado sin que la máscara lo deje
+        // ver.
+        if *self.kind() == Kind::StrictPassword {
+            None
+        } else {
+            self.text_case().map(TextCase::autocapitalize)
+        }
     }
 }
