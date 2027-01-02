@@ -28,17 +28,17 @@ $lime: #65a30d;
 $magenta: #c026d3;
 
 // Filled form fields: text fields, dropdowns and checks take a gray background, one for each color
-// mode (--bootsier-input-bg, declared in _bootsier-custom.scss), and the same color as their
-// border, which only shows when it changes color (validation). Checked checks already take the
-// same color for both.
+// mode (--bootsier-input-bg, declared in _bootsier-custom.scss, white inside a fieldset in light
+// mode), and the same color as their border, which only shows when it changes color (validation).
+// Checked checks already take the same color for both.
 $input-bg: var(--bootsier-input-bg);
 $input-border-color: $input-bg;
 // Unchecked checks, radios and switches take a somewhat darker gray (--bootsier-check-bg), since
 // they are small and would barely stand out with the background of text fields.
 $form-check-input-bg: var(--bootsier-check-bg);
 $form-check-input-border: var(--bs-border-width) solid $form-check-input-bg;
-// Disabled fields take a lighter background (--bootsier-input-disabled-bg), with the border in the
-// same color, and also fade (see _bootsier-custom.scss).
+// Disabled fields take a background of their own (--bootsier-input-disabled-bg), with the border in
+// the same color, and also fade (see _bootsier-custom.scss).
 $input-disabled-bg: var(--bootsier-input-disabled-bg);
 $input-disabled-border-color: $input-disabled-bg;
 // Focused text fields and dropdowns keep their border hidden and stand out with a shadow in the
@@ -69,8 +69,8 @@ $input-placeholder-color: rgba(var(--bs-body-color-rgb), .35);
 // cells keep Bootstrap's bottom alignment.
 $table-cell-vertical-align: middle;
 
-// Dropdown menus: a gray background between those of fieldsets and text fields, one for each color
-// mode (--bootsier-dropdown-bg, declared in _bootsier-custom.scss), with no outer border nor
+// Dropdown menus: a gray background lighter than that of text fields, one for each color mode
+// (--bootsier-dropdown-bg, declared in _bootsier-custom.scss), with no outer border nor
 // rounded corners; dividers keep the border color. The hovered item takes the gray of text fields,
 // since Bootstrap's (--bs-tertiary-bg) would match the menu background.
 $dropdown-bg: var(--bootsier-dropdown-bg);

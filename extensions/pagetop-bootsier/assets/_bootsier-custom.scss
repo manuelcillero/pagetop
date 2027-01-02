@@ -20,22 +20,25 @@
 }
 
 // Background of the form fields ($input-bg in _bootsier-variables.scss), of disabled fields
-// ($input-disabled-bg), of unchecked checks ($form-check-input-bg), of fieldsets, of dropdown menus
-// ($dropdown-bg) and of breadcrumbs ($breadcrumb-bg), color of the group titles of dropdown menus
-// ($dropdown-header-color, a lighter gray than their items in light mode, nearly white in dark
-// mode), color of the legends of fieldsets (darker than Bootstrap's secondary color in light mode,
-// since their thin weight makes them lighter), shadow of focused fields ($input-focus-box-shadow)
-// and of focused invalid ones (`:user-invalid`), and border and focus shadow of a field with a
-// warning (`.form-field-warning`), each shadow in the color of its border, for each color mode.
-// On a dark background the primary color barely shows, so the dark mode uses a lighter tint of it
-// with more opacity, as Bootstrap does with the invalid color; the warning color is too light for a
-// border on a light background (below a 3:1 contrast), so the light mode darkens it.
+// ($input-disabled-bg), of both inside a fieldset (see `fieldset .form-field`), of unchecked checks
+// ($form-check-input-bg), of fieldsets, of dropdown menus ($dropdown-bg) and of breadcrumbs
+// ($breadcrumb-bg), color of the group titles of dropdown menus ($dropdown-header-color, a lighter
+// gray than their items in light mode, nearly white in dark mode), color of the legends of
+// fieldsets (darker than Bootstrap's secondary color in light mode, since their thin weight makes
+// them lighter), shadow of focused fields ($input-focus-box-shadow) and of focused invalid ones
+// (`:user-invalid`), and border and focus shadow of a field with a warning (`.form-field-warning`),
+// each shadow in the color of its border, for each color mode. On a dark background the primary
+// color barely shows, so the dark mode uses a lighter tint of it with more opacity, as Bootstrap
+// does with the invalid color; the warning color is too light for a border on a light background
+// (below a 3:1 contrast), so the light mode darkens it.
 :root,
 [data-bs-theme="light"] {
-  --bootsier-input-bg: #f1f3f4;
+  --bootsier-input-bg: #{$gray-200};
   --bootsier-input-disabled-bg: #f7f8f9;
   --bootsier-check-bg: #e2e5e8;
-  --bootsier-fieldset-bg: #fefefe;
+  --bootsier-fieldset-bg: #f8f9fa;
+  --bootsier-fieldset-input-bg: #fff;
+  --bootsier-fieldset-input-disabled-bg: var(--bootsier-input-bg);
   --bootsier-dropdown-bg: #fdfdfd;
   --bootsier-breadcrumb-bg: #f8f9fa;
   --bootsier-dropdown-header-color: rgba(var(--bs-body-color-rgb), .65);
@@ -54,6 +57,8 @@
   --bootsier-input-disabled-bg: #31363b;
   --bootsier-check-bg: #{$gray-700};
   --bootsier-fieldset-bg: #292e33;
+  --bootsier-fieldset-input-bg: var(--bootsier-input-bg);
+  --bootsier-fieldset-input-disabled-bg: var(--bootsier-input-disabled-bg);
   --bootsier-dropdown-bg: #3e444a;
   --bootsier-breadcrumb-bg: #292e33;
   --bootsier-dropdown-header-color: rgba(var(--bs-emphasis-color-rgb), .85);
@@ -163,6 +168,15 @@ fieldset {
   &:has(> legend) {
     padding-top: 2rem;
   }
+}
+
+// The fields of a fieldset stand out from its gray in light mode with a white background, or with
+// the gray of the fields outside it when disabled; in dark mode they keep their own. Set on each
+// field and not on the fieldset, so that it reaches their controls and floating labels but not the
+// hovered item of a dropdown menu inside the fieldset, which takes the gray of the fields too.
+fieldset .form-field {
+  --bootsier-input-bg: var(--bootsier-fieldset-input-bg);
+  --bootsier-input-disabled-bg: var(--bootsier-fieldset-input-disabled-bg);
 }
 
 fieldset > legend {
