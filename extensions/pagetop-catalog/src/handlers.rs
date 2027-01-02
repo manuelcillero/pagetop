@@ -127,7 +127,7 @@ impl ListQuery {
                     (!value.is_empty()).then(|| (f.column(), value.to_owned()))
                 })
                 .collect(),
-            sort: SortField::from_query(self.sort.as_deref()),
+            sort: SortField::from_query(catalog, self.sort.as_deref()),
             dir: SortDir::from_query(self.dir.as_deref()),
             page: self
                 .page
@@ -451,7 +451,13 @@ async fn list_view(
         t!("field-name"),
     ));
     for field in &listed {
-        table = table.with_column(field.label().clone());
+        let label = field.label().clone();
+        table = if field.sort() {
+            let sort = SortField::Field(field.column());
+            table.with_column(sort_column(catalog, cx, params, sort, label))
+        } else {
+            table.with_column(label)
+        };
     }
     table = table
         .with_column(sort_column(

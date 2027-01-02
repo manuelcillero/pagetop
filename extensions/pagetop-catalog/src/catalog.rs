@@ -557,6 +557,10 @@ pub struct Field {
     /// Devuelve si el listado se puede filtrar por este campo (referencias, opciones y sí o no).
     #[getters(copy)]
     filter: bool,
+    /// Devuelve si el listado se puede ordenar por este campo (ver
+    /// [`with_sort()`](Self::with_sort)).
+    #[getters(copy)]
+    sort: bool,
     /// Devuelve si el campo ofrece los valores que ya tiene su columna (ver
     /// [`with_suggestions()`](Self::with_suggestions)).
     #[getters(copy)]
@@ -576,6 +580,7 @@ impl Field {
             in_list: false,
             max_len: None,
             filter: false,
+            sort: false,
             suggestions: false,
             records: None,
         }
@@ -696,6 +701,28 @@ impl Field {
         self
     }
 
+    /// Indica si el listado se puede ordenar por este campo, con un enlace en la cabecera de su
+    /// columna. Por eso sólo tiene efecto en los campos que se muestran en él
+    /// ([`with_in_list()`](Self::with_in_list)).
+    ///
+    /// Se suma al orden por código (si el catálogo lo tiene), nombre y peso. Los registros con el
+    /// mismo valor siguen el orden predeterminado del listado (peso y nombre), y los que no tienen
+    /// ninguno van siempre al final, también en orden descendente.
+    ///
+    /// Sólo en los textos de una línea, los números, las fechas y los campos de sí o no, que se
+    /// ordenan por el valor guardado. Un texto se ordena como el nombre, con las reglas de la base
+    /// de datos: «Planta 10» va antes que «Planta 2». No vale en las opciones ni en las
+    /// referencias, tampoco en las de [`with_records()`](Self::with_records), porque su valor no es
+    /// lo que se ve en el listado.
+    pub fn with_sort(mut self, sort: bool) -> Self {
+        debug_assert!(
+            self.has_own_order(),
+            "with_sort() only applies to single-line texts, numbers, dates and booleans"
+        );
+        self.sort = sort && self.has_own_order();
+        self
+    }
+
     /// Indica si un texto ofrece, mientras se escribe, los valores que ya tiene su columna.
     ///
     /// Sólo en un texto de una línea ([`text()`](Self::text)). Ofrece los valores de todos los
@@ -790,8 +817,10 @@ impl Field {
             matches!(self.kind, FieldKind::Integer { .. }),
             "with_records() only applies to integer fields"
         );
+        debug_assert!(!self.sort, "a field with_records() cannot be sorted");
         if let FieldKind::Integer { .. } = self.kind {
             self.records = Some(Arc::new(records));
+            self.sort = false;
         }
         self
     }
@@ -801,6 +830,20 @@ impl Field {
     // Los registros a los que se refiere, si no son de un catálogo.
     pub(crate) fn records(&self) -> Option<&dyn FieldRecords> {
         self.records.as_deref()
+    }
+
+    // Si el valor guardado se ordena como el que se muestra: no el de una opción ni el `id` de otro
+    // registro, que se muestran con su etiqueta o con su nombre.
+    fn has_own_order(&self) -> bool {
+        self.records.is_none()
+            && matches!(
+                self.kind,
+                FieldKind::Text
+                    | FieldKind::Boolean
+                    | FieldKind::Integer { .. }
+                    | FieldKind::Decimal { .. }
+                    | FieldKind::Date
+            )
     }
 
     // Si guarda el `id` de otro registro, de un catálogo o de otra tabla.

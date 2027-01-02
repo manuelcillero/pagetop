@@ -366,7 +366,8 @@ fn declare_catalogs(bag: &mut CatalogBag) {
                 Field::text("edge", Lc::n("Edge"))
                     .with_max_len(16)
                     .with_suggestions(true)
-                    .with_in_list(true),
+                    .with_in_list(true)
+                    .with_sort(true),
             ),
     );
     bag.add(
@@ -412,7 +413,12 @@ fn declare_catalogs(bag: &mut CatalogBag) {
                     .with_in_list(true),
             )
             .with_field(Field::boolean("is_dark", Lc::n("Dark")))
-            .with_field(Field::integer("shade", Lc::n("Shade")).with_range(0, 100))
+            // Not in the list, so it cannot be sorted by it either.
+            .with_field(
+                Field::integer("shade", Lc::n("Shade"))
+                    .with_range(0, 100)
+                    .with_sort(true),
+            )
             .with_field(Field::choice(
                 "finish",
                 Lc::n("Finish"),
@@ -739,6 +745,7 @@ async fn catalog_administration() {
     only_a_new_record_opens_with_the_focus_on_its_first_field(&client).await;
     references_are_offered_in_alphabetical_order(&client).await;
     a_text_with_suggestions_offers_the_values_of_its_column(&client).await;
+    the_list_is_sorted_by_the_fields_that_ask_for_it(&client).await;
 }
 
 async fn permissions_are_derived_from_the_catalog(client: &Client) {
@@ -3040,4 +3047,70 @@ async fn a_text_with_suggestions_offers_the_values_of_its_column(client: &Client
         offered(&form.body).last().map(String::as_str),
         Some("STRAIGHT")
     );
+}
+
+// With the shapes of the previous scenario, one of them without edge, and one more: three share the
+// edge, each one placed by its weight or by its name, not by the order in which they were created.
+async fn the_list_is_sorted_by_the_fields_that_ask_for_it(client: &Client) {
+    // The export follows the order of the list, without its pages.
+    let names = |query: &'static str| async move {
+        let url = format!("/admin/tests/shapes/export.csv?{query}");
+        let csv = client.get(&url, "viewer").await;
+        assert_eq!(csv.status, Status::OK, "{}", csv.body);
+        csv.body
+            .lines()
+            .skip(1)
+            .map(|line| line.split(',').next().unwrap_or_default().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let id = id_of(client, "/admin/tests/shapes", "Oval").await;
+    let edit = format!("/admin/tests/shapes/{id}/edit");
+    let reply = post_painted(client, &edit, &[("weight", "-1")]).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    let fields = [("name", "Crescent"), ("edge_text", "Curved")];
+    let reply = client
+        .post("/admin/tests/shapes/new", &fields, "manager")
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+
+    // The same edge, by weight and name in both directions; without edge, always the last one.
+    assert_eq!(
+        names("sort=edge").await,
+        [
+            "Basement", "Ground", "Tag", "Oval", "Crescent", "Ellipse", "Square", "Circle", "Dot"
+        ]
+    );
+    assert_eq!(
+        names("sort=edge&dir=desc").await,
+        [
+            "Circle", "Square", "Oval", "Crescent", "Ellipse", "Tag", "Ground", "Basement", "Dot"
+        ]
+    );
+    // What is not an order of the catalog (it has no code) leaves the default one.
+    let default = names("").await;
+    assert_eq!(default[..2], ["Oval", "Basement"]);
+    assert_eq!(default.last().map(String::as_str), Some("Tag"));
+    for query in ["sort=code", "sort=notes", "sort=edge%3B--"] {
+        assert_eq!(names(query).await, default, "{query}");
+    }
+
+    // The heading of the column sorts the list, and the pages keep the order.
+    let list = client.get("/admin/tests/shapes", "viewer").await;
+    assert!(list.body.contains("sort=edge"), "{}", list.body);
+    assert!(list.body.contains("sort=name"), "{}", list.body);
+    let last = client
+        .get("/admin/tests/shapes?sort=edge&dir=desc&page=3", "viewer")
+        .await;
+    assert!(last.body.contains("Basement") && last.body.contains("Dot"));
+    assert!(!last.body.contains("Circle"), "{}", last.body);
+    // A field that does not ask for it (`hex`), or that is not in the list (`shade`), has no link,
+    // and its name does not sort.
+    let colors = client.get("/admin/tests/colors", "viewer").await;
+    assert!(colors.body.contains("sort=code"), "{}", colors.body);
+    let plain = client.get("/admin/tests/colors/export.csv", "viewer").await;
+    for field in ["hex", "shade"] {
+        assert!(!colors.body.contains(&format!("sort={field}")), "{field}");
+        let url = format!("/admin/tests/colors/export.csv?sort={field}");
+        assert_eq!(client.get(&url, "viewer").await.body, plain.body, "{field}");
+    }
 }

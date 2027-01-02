@@ -195,14 +195,22 @@ pub(crate) enum SortField {
     Weight,
     Code,
     Name,
+    // Un campo propio (`with_sort()`), por su columna.
+    Field(&'static str),
 }
 
 impl SortField {
-    pub(crate) fn from_query(value: Option<&str>) -> Self {
+    // Lo que no es un orden del catálogo da el predeterminado. Sin código, `code` puede ser un
+    // campo propio.
+    pub(crate) fn from_query(catalog: &Catalog, value: Option<&str>) -> Self {
         match value {
-            Some("code") => Self::Code,
+            Some("code") if catalog.has_code() => Self::Code,
             Some("name") => Self::Name,
-            _ => Self::Weight,
+            Some(column) => catalog
+                .field(column)
+                .filter(|f| f.in_list() && f.sort())
+                .map_or(Self::Weight, |f| Self::Field(f.column())),
+            None => Self::Weight,
         }
     }
 
@@ -211,6 +219,7 @@ impl SortField {
             Self::Weight => "weight",
             Self::Code => "code",
             Self::Name => "name",
+            Self::Field(column) => column,
         }
     }
 }
@@ -323,7 +332,7 @@ pub(crate) async fn list(catalog: &Catalog, params: &ListParams) -> Result<ListP
 
     let mut select = select_record(catalog);
     filtered(catalog, params, &mut select);
-    ordered(catalog, params, &mut select);
+    ordered(params, &mut select);
     select.limit(per_page).offset((page - 1) * per_page);
     let items = read_records(catalog, &select).await?;
     Ok(ListPage {
@@ -336,7 +345,7 @@ pub(crate) async fn list(catalog: &Catalog, params: &ListParams) -> Result<ListP
 
 // Orden del listado elegido. El `id` desempata los registros con el mismo peso y nombre (posibles
 // sin código), para que la paginación no repita ni salte ninguno.
-fn ordered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectStatement) {
+fn ordered(params: &ListParams, stmt: &mut query::SelectStatement) {
     let order = match params.dir {
         SortDir::Asc => query::Order::Asc,
         SortDir::Desc => query::Order::Desc,
@@ -347,11 +356,18 @@ fn ordered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectState
                 .order_by(NAME, query::Order::Asc)
                 .order_by(ID, query::Order::Asc);
         }
-        SortField::Code if catalog.has_code() => {
+        SortField::Code => {
             stmt.order_by(CODE, order);
         }
-        SortField::Code | SortField::Name => {
+        SortField::Name => {
             stmt.order_by(NAME, order).order_by(ID, query::Order::Asc);
+        }
+        // Cada motor coloca los `NULL` en un extremo: aquí, siempre al final.
+        SortField::Field(column) => {
+            stmt.order_by_with_nulls(column, order, query::NullOrdering::Last)
+                .order_by(WEIGHT, query::Order::Asc)
+                .order_by(NAME, query::Order::Asc)
+                .order_by(ID, query::Order::Asc);
         }
     }
 }
@@ -1955,7 +1971,7 @@ pub(crate) async fn export(
 ) -> Result<Vec<Vec<String>>, DbErr> {
     let mut select = select_record(catalog);
     filtered(catalog, params, &mut select);
-    ordered(catalog, params, &mut select);
+    ordered(params, &mut select);
     let records = read_records(catalog, &select).await?;
     // La clave de los registros a los que se refieren los campos, por columna e `id`.
     let mut keys: HashMap<&str, HashMap<i32, String>> = HashMap::new();

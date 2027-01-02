@@ -25,6 +25,29 @@ async fn only_some_fields_can_filter() {
 }
 
 #[pagetop::test]
+#[should_panic(expected = "with_sort() only applies")]
+async fn a_field_shown_by_its_label_cannot_sort() {
+    let _ =
+        Field::choice("finish", Lc::n("Finish"), vec![("matte", Lc::n("Matte"))]).with_sort(true);
+}
+
+#[pagetop::test]
+#[should_panic(expected = "with_sort() only applies")]
+async fn a_field_with_records_cannot_sort() {
+    let _ = Field::integer("keeper_id", Lc::n("Keeper"))
+        .with_records(Nobody)
+        .with_sort(true);
+}
+
+#[pagetop::test]
+#[should_panic(expected = "a field with_records() cannot be sorted")]
+async fn a_field_that_sorts_cannot_have_records() {
+    let _ = Field::integer("keeper_id", Lc::n("Keeper"))
+        .with_sort(true)
+        .with_records(Nobody);
+}
+
+#[pagetop::test]
 #[should_panic(expected = "with_range() only applies to integer fields")]
 async fn a_range_needs_an_integer() {
     let _ = Field::decimal("inches", Lc::n("Inches")).with_range(1, 10);

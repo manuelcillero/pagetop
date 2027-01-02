@@ -34,7 +34,8 @@ resto:
 
 - **Listado** paginado en el panel de administración, con búsqueda por código o nombre (`*` como
   comodín), filtro por estado (activos, inactivos o todos) y por los campos que se indiquen, y
-  orden por código, nombre o peso; se actualiza con HTMX sin recargar la página.
+  orden por código, nombre o peso y también por los campos que se indiquen; se actualiza con HTMX
+  sin recargar la página.
 - **Alta y edición** con un formulario generado a partir de las columnas, con su ayuda y su
   validación. El código no cambia una vez creado. Dos usuarios que editan a la vez no se pisan: la
   versión del registro (`row_version`) rechaza el cambio que llega en segundo lugar.
@@ -74,6 +75,11 @@ calificar el nombre con el de otro registro donde no basta ([`Catalog::with_qual
 no, enteros, decimales, fechas, una o varias opciones fijas o referencias a otro catálogo
 ([`FieldKind`]), y un texto puede ofrecer, mientras se escribe, los valores que ya tiene su columna
 ([`Field::with_suggestions()`]).
+
+El listado se puede ordenar también por las columnas propias que lo pidan ([`Field::with_sort()`]):
+los textos de una línea, los números, las fechas y los campos de sí o no. Las opciones y las que
+guardan el `id` de otro registro no lo admiten, porque se ordenarían por el valor guardado y no por
+lo que se ve.
 
 Un catálogo puede ser **jerárquico** ([`Catalog::with_parent()`]): cada registro puede depender de
 otro del mismo catálogo, sin ciclos, opcionalmente del mismo ámbito
