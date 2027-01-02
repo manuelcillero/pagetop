@@ -91,6 +91,11 @@ const TEXT_SUFFIX: &str = "_text";
 /// una opción si tiene también sus signos (ver [`util::fold_key()`]): con «Planta 1» como única
 /// opción, `Planta -1` vale tal cual, sin valor; sin texto libre, sólo puede ser ella, y se elige.
 ///
+/// Con texto libre se puede corregir cómo está escrito el texto que ya tenía el campo, si el valor
+/// de la opción es su propio texto: con «sotano» elegida, `Sótano` vale tal cual, sin valor. Si el
+/// campo no la tenía, `Sótano` elige «sotano», y basta escribirlo otra vez para corregirla. Con
+/// otro valor (un código), se elige siempre la opción, para no perderlo.
+///
 /// Si lo escrito es el texto de varias opciones, también con sus signos, el campo vuelve a lo que
 /// tenía, también con texto libre: hay que elegir una de ellas. Si es el de una deshabilitada, no
 /// se elige: vale como texto libre o, si no, el campo vuelve a lo que tenía. Igual con sólo signos

@@ -1,10 +1,11 @@
 // Despliega bajo cada campo de texto con sugerencias (`form::select::Autocomplete`) las opciones
 // que empiezan por lo escrito (o que lo tienen donde diga el campo), para elegirlas como en un
 // desplegable, y guarda el valor de la elegida en su campo oculto. Al salir del campo sin elegir,
-// toma la opción cuyo texto se ha escrito (con texto libre, sólo si tiene también sus signos); si
-// no, según el campo, admite el texto libre, toma la única que queda en la lista o vuelve a lo que
-// tenía. Con alta, la lista termina con una opción más, que pulsa su botón. Mientras espera la
-// respuesta de una búsqueda para resolverlo, detiene el envío del formulario, y lo repite después.
+// toma la opción cuyo texto se ha escrito (con texto libre, sólo si tiene también sus signos y no
+// se corrige cómo está escrito el que tenía); si no, según el campo, admite el texto libre, toma la
+// única que queda en la lista o vuelve a lo que tenía. Con alta, la lista termina con una opción
+// más, que pulsa su botón. Mientras espera la respuesta de una búsqueda para resolverlo, detiene el
+// envío del formulario, y lo repite después.
 //
 // Sin dependencias. Las opciones de un campo que las busca fuera las pone quien atienda su evento
 // `autocomplete:search` (HTMX con `pagetop-htmx`, u otro), sustituyendo su `<datalist>`; y el valor
@@ -413,6 +414,16 @@
             var alike = same.filter(function (option) {
                 return foldKey(option.label) === foldedKey;
             });
+            // Con texto libre, lo que ya tenía el campo escrito de otra forma ("Sótano" donde ponía
+            // "sotano") es una corrección y vale tal cual, si la opción no es más que su texto: con
+            // otro valor, se perdería.
+            var corrected = freeText && foldKey(last.text) === foldedKey
+                && alike.every(function (option) {
+                    return option.value === option.label;
+                });
+            if (corrected) {
+                return keep();
+            }
             if (alike.length > 0 || freeText) {
                 same = alike;
             }
