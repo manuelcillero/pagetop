@@ -17,8 +17,9 @@
 //! | `row_version`   | `INTEGER`           | Versión del registro: dos ediciones simultáneas no se pisan.                                 |
 //!
 //! [`catalog_table()`] las crea en la migración del catálogo, y las columnas propias se añaden a
-//! continuación. Las fechas son `DATETIME` (sin zona horaria) en UTC, y no `TIMESTAMP`, que en
-//! MySQL termina en 2038.
+//! continuación. `display_order` está también en un catálogo que no ordena sus registros a mano
+//! (ver [`Catalog::with_display_order()`](crate::Catalog::with_display_order)). Las fechas son
+//! `DATETIME` (sin zona horaria) en UTC, y no `TIMESTAMP`, que en MySQL termina en 2038.
 //!
 //! # Ejemplo
 //!

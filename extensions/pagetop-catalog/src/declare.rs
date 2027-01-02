@@ -235,7 +235,8 @@ fn check(catalogs: &[Catalog], guards: &[Guard]) -> Vec<String> {
         }
         // Una columna única que no existe se compararía con `NULL` y nunca daría un duplicado.
         for column in catalog.unique().iter().flat_map(|columns| columns.iter()) {
-            let common = [NAME, DISPLAY_ORDER, IS_ACTIVE].contains(column)
+            let common = [NAME, IS_ACTIVE].contains(column)
+                || (catalog.has_display_order() && *column == DISPLAY_ORDER)
                 || (catalog.has_code() && *column == CODE);
             if !common && catalog.field(column).is_none() {
                 errors.push(format!(
@@ -378,6 +379,9 @@ mod tests {
         assert!(typo[0].contains("\"nmae\""), "{typo:?}");
         // Without code, `code` is not a column either.
         assert_eq!(errors(catalog().with_unique(&["code"])).len(), 1);
+        // Nor is `display_order` without manual order, as nobody can see nor change it.
+        let unordered = catalog().with_display_order(false);
+        assert_eq!(errors(unordered.with_unique(&["display_order"])).len(), 1);
     }
 
     #[pagetop::test]

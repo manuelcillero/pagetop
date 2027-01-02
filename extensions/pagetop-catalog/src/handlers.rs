@@ -196,17 +196,15 @@ fn record_label(
 }
 
 // Nombre de cada registro del catálogo, por `id`, con si está activo, en el orden de presentación:
-// el puesto a mano y el nombre que se muestra, sin distinguir mayúsculas ni acentos en el idioma de
-// `cx`; con los bytes del nombre, `DELL` iría antes que `acer`.
+// el puesto a mano, si el catálogo lo usa, y el nombre que se muestra, sin distinguir mayúsculas ni
+// acentos en el idioma de `cx`; con los bytes del nombre, `DELL` iría antes que `acer`.
 async fn labels(catalog: &Catalog, cx: &Context) -> Result<Vec<(i32, String, bool)>, CatalogError> {
     let qualifiers = qualifier_names(catalog, cx).await?;
     let mut records = service::all(catalog).await?;
+    let by_hand = catalog.has_display_order();
     records.sort_by_cached_key(|r| {
-        (
-            r.display_order(),
-            cx.collation_key(r.localized_name(cx)),
-            r.id(),
-        )
+        let order = by_hand.then(|| r.display_order());
+        (order, cx.collation_key(r.localized_name(cx)), r.id())
     });
     Ok(records
         .iter()
@@ -222,18 +220,23 @@ async fn labels(catalog: &Catalog, cx: &Context) -> Result<Vec<(i32, String, boo
 
 // Ruta del listado con su estado (búsqueda, estado, orden y página), para volver a él.
 fn list_route(catalog: &Catalog, cx: &Context, params: &ListParams, page: bool) -> RoutePath {
-    with_state(cx.route(path(catalog, "")), params, page)
+    with_state(catalog, cx.route(path(catalog, "")), params, page)
 }
 
 // Añade a `route` el estado del listado.
-fn with_state(mut route: RoutePath, params: &ListParams, page: bool) -> RoutePath {
+fn with_state(
+    catalog: &Catalog,
+    mut route: RoutePath,
+    params: &ListParams,
+    page: bool,
+) -> RoutePath {
     if !params.query.is_empty() {
         route.alter_param("q", &params.query);
     }
     if params.status != StatusFilter::default() {
         route.alter_param("status", params.status.as_str());
     }
-    if params.sort != SortField::default() {
+    if params.sort != SortField::default_of(catalog) {
         route.alter_param("sort", params.sort.as_str());
     }
     if params.dir != SortDir::default() {
@@ -476,14 +479,16 @@ async fn list_view(
             table.with_column(label)
         };
     }
-    table = table
-        .with_column(sort_column(
+    if catalog.has_display_order() {
+        table = table.with_column(sort_column(
             catalog,
             cx,
             params,
             SortField::DisplayOrder,
             t!("field-display-order"),
-        ))
+        ));
+    }
+    table = table
         .with_column(t!("col-actions"))
         .with_empty(t!("empty-list"));
 
@@ -508,7 +513,9 @@ async fn list_view(
                 .unwrap_or_else(|| FieldValue::empty(field.kind()));
             row = row.with_cell(display_value(field, &value, &names, cx));
         }
-        row = row.with_cell(record.display_order().to_string());
+        if catalog.has_display_order() {
+            row = row.with_cell(record.display_order().to_string());
+        }
         let label = record_label(catalog, record, &qualifiers, cx);
         let actions = row_actions(catalog, cx, record, label, &state, can_manage).await;
         table = table.with_row(row.with_cell(table::Cell::new(actions)));
@@ -542,7 +549,7 @@ async fn list_view(
     }
     // La exportación lleva los registros que cumplen el filtro vigente.
     let mut export = cx.route(path(catalog, "export.csv"));
-    export = with_state(export, params, false);
+    export = with_state(catalog, export, params, false);
     list = list.with_action(
         Button::anchor(t!("btn-export"), export.to_string())
             .with_style(button::Style::Outline(Intent::Neutral)),
@@ -600,7 +607,7 @@ async fn row_actions(
             .with_child(status.with_href(route(status_action)))
             .with_child(delete.with_href(route(RowAction::Delete)));
     }
-    let post = |action| with_state(route(action), state, true).to_string();
+    let post = |action| with_state(catalog, route(action), state, true).to_string();
     buttons = buttons.with_child(
         status
             .with_prop(PropsOp::set(hx::POST, post(status_action)))
@@ -1041,14 +1048,16 @@ async fn form_page(
             }
         }
     }
-    fields = fields.with_child(
-        form::input::Field::text()
-            .with_name(DISPLAY_ORDER)
-            .with_value(input.display_order.to_string())
-            .with_label(t!("field-display-order"))
-            .with_help(t!("help-display-order"))
-            .with_inputmode(form::input::Mode::Numeric),
-    );
+    if catalog.has_display_order() {
+        fields = fields.with_child(
+            form::input::Field::text()
+                .with_name(DISPLAY_ORDER)
+                .with_value(input.display_order.to_string())
+                .with_label(t!("field-display-order"))
+                .with_help(t!("help-display-order"))
+                .with_inputmode(form::input::Mode::Numeric),
+        );
+    }
     if catalog.translations() {
         let mut translations = form::Fieldset::new()
             .with_legend(t!("field-translations"))

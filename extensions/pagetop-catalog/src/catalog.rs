@@ -73,6 +73,10 @@ pub struct Catalog {
     /// [`without_code()`](Self::without_code)).
     #[getters(copy)]
     code_max_len: usize,
+    /// Devuelve si los registros se pueden ordenar a mano (ver
+    /// [`with_display_order()`](Self::with_display_order)).
+    #[getters(copy)]
+    has_display_order: bool,
     /// Devuelve los conjuntos de columnas cuyos valores no se pueden repetir.
     unique: Vec<&'static [&'static str]>,
     /// Devuelve el icono de su página en el panel, si tiene.
@@ -140,6 +144,7 @@ impl Catalog {
             weight: 0,
             fields: Vec::new(),
             code_max_len: 16,
+            has_display_order: true,
             unique: Vec::new(),
             icon: None,
             form_help: Lc::none(),
@@ -254,6 +259,25 @@ impl Catalog {
     /// importar un CSV. La tabla se crea sin la columna `code`.
     pub fn without_code(mut self) -> Self {
         self.code_max_len = 0;
+        self
+    }
+
+    /// Indica si los registros se pueden ordenar a mano. Por defecto, sí.
+    ///
+    /// Con `false`, el campo del orden (`field-display-order`) desaparece del formulario, del
+    /// listado y del CSV. El listado va por el nombre mientras no se pida otro orden, y también la
+    /// lista en la que se elige uno de sus registros desde otro catálogo.
+    ///
+    /// Conviene quitarlo en los catálogos que se buscan por su nombre, como los de marcas o
+    /// modelos. El orden a mano sirve cuando el alfabético no vale, como en las prioridades «Alta»,
+    /// «Media» y «Baja».
+    ///
+    /// La tabla conserva siempre la columna `display_order`. Con `false` no se muestra ni se tiene
+    /// en cuenta: un registro nuevo la guarda con 0, y uno que ya tuviera otro valor no lo pierde
+    /// al modificarlo. Un CSV exportado antes, que todavía la lleve, se rechaza hasta que se borre
+    /// de él.
+    pub fn with_display_order(mut self, display_order: bool) -> Self {
+        self.has_display_order = display_order;
         self
     }
 
@@ -705,10 +729,10 @@ impl Field {
     /// columna. Por eso sólo tiene efecto en los campos que se muestran en él
     /// ([`with_in_list()`](Self::with_in_list)).
     ///
-    /// Se suma al orden por código (si el catálogo lo tiene), al orden por nombre y al puesto a
+    /// Se suma al orden por nombre y, si el catálogo los tiene, al orden por código y al puesto a
     /// mano. Los registros con el mismo valor siguen el orden predeterminado del listado (el puesto
-    /// a mano y el nombre), y los que no tienen ninguno van siempre al final, también en orden
-    /// descendente.
+    /// a mano, si lo hay, y el nombre), y los que no tienen ninguno van siempre al final, también
+    /// en orden descendente.
     ///
     /// Sólo en los textos de una línea, los números, las fechas y los campos de sí o no, que se
     /// ordenan por el valor guardado. Un texto se ordena como el nombre, con las reglas de la base

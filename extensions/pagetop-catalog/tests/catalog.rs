@@ -370,6 +370,25 @@ fn declare_catalogs(bag: &mut CatalogBag) {
                     .with_sort(true),
             ),
     );
+    // The shapes again, without manual order, and a catalog that refers to them (only its form).
+    bag.add(
+        Catalog::new("outlines", "tests", Lc::n("Outlines"))
+            .with_table("shapes")
+            .without_code()
+            .with_display_order(false)
+            .with_unique(&["name"])
+            .with_field(
+                Field::text("edge", Lc::n("Edge"))
+                    .with_max_len(16)
+                    .with_in_list(true)
+                    .with_sort(true),
+            ),
+    );
+    bag.add(
+        Catalog::new("plates", "tests", Lc::n("Plates"))
+            .with_table("units")
+            .with_field(Field::reference("size_id", Lc::n("Outline"), "outlines")),
+    );
     bag.add(
         Catalog::new("units", "tests", Lc::n("Units"))
             .with_code_max_len(8)
@@ -747,6 +766,7 @@ async fn catalog_administration() {
     a_text_with_suggestions_offers_the_values_of_its_column(&client).await;
     the_list_is_sorted_by_the_fields_that_ask_for_it(&client).await;
     the_order_heading_returns_to_the_default_order(&client).await;
+    without_display_order_the_records_go_by_name(&client).await;
 }
 
 async fn permissions_are_derived_from_the_catalog(client: &Client) {
@@ -3173,4 +3193,92 @@ async fn the_order_heading_returns_to_the_default_order(client: &Client) {
     assert!(!reversed.body.contains("dir=desc"), "{}", reversed.body);
     let first = reversed.body.find("Oval");
     assert!(first.is_some() && first < reversed.body.find("Basement"));
+}
+
+// With the shapes of the previous scenarios: "Oval" has a display order, which puts it before the
+// others in the catalog that has it.
+async fn without_display_order_the_records_go_by_name(client: &Client) {
+    let export = |query: &'static str| async move {
+        let url = format!("/admin/tests/outlines/export.csv?{query}");
+        client.get(&url, "viewer").await.body
+    };
+    let names = |csv: &str| -> Vec<String> {
+        csv.lines()
+            .skip(1)
+            .map(|line| line.split(',').next().unwrap_or_default().to_owned())
+            .collect()
+    };
+    let csv = export("").await;
+    assert!(
+        csv.trim_start_matches('\u{FEFF}')
+            .starts_with("name,is_active,edge"),
+        "{csv}"
+    );
+    // Each value goes under its column.
+    assert!(csv.contains("\nOval,true,Curved"), "{csv}");
+    let by_name = [
+        "Basement", "Circle", "Crescent", "Dot", "Ellipse", "Ground", "Oval", "Square", "Tag",
+    ];
+    assert_eq!(names(&csv), by_name);
+    assert_eq!(names(&export("sort=display_order").await), by_name);
+    let mut reversed = names(&export("dir=desc").await);
+    reversed.reverse();
+    assert_eq!(reversed, by_name);
+    // The display order does not decide between those with the same edge either.
+    assert_eq!(
+        names(&export("sort=edge").await)[3..6],
+        ["Crescent", "Ellipse", "Oval"]
+    );
+
+    // The list says that it goes by name, and nothing asks for the order.
+    let list = client.get("/admin/tests/outlines", "viewer").await;
+    assert_eq!(list.body.matches("ascending").count(), 1, "{}", list.body);
+    assert!(!list.body.contains("Order") && !list.body.contains("display_order"));
+    let form = client.get("/admin/tests/outlines/new", "manager").await;
+    assert!(
+        !form.body.contains(r#"name="display_order""#),
+        "{}",
+        form.body
+    );
+    // Other catalogs offer them by name too.
+    let form = client.get("/admin/tests/plates/new", "manager").await;
+    let found: Vec<usize> = by_name
+        .iter()
+        .map(|name| form.body.find(&format!(">{name}</option>")).unwrap())
+        .collect();
+    assert!(found.is_sorted(), "{found:?}");
+
+    // A new record has no order to speak of, and the one of an old record is kept, even if the form
+    // sends another one.
+    let fields = [("name", "Wave"), ("edge", "Curved"), ("display_order", "9")];
+    let reply = client
+        .post("/admin/tests/outlines/new", &fields, "manager")
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(changes().last().unwrap(), "shapes create Wave name,edge");
+    let display_order = |name: &str| {
+        let sql = format!("SELECT display_order FROM shapes WHERE name = '{name}'");
+        async move { scalar(&sql).await }
+    };
+    assert_eq!(display_order("Wave").await, 0);
+    let id = id_of(client, "/admin/tests/outlines", "Oval").await;
+    let edit = format!("/admin/tests/outlines/{id}/edit");
+    let reply = post_painted(client, &edit, &[("edge", "Round"), ("display_order", "9")]).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(changes().last().unwrap(), "shapes update Oval edge");
+    assert_eq!(display_order("Oval").await, -1);
+
+    // Nor does a CSV change it: its column is not one of the catalog.
+    let csv = "name,edge\nOval,Curved\n";
+    let preview = client.upload("/admin/tests/outlines/import", csv).await;
+    assert!(preview.body.contains("1 to change"), "{}", preview.body);
+    let reply = client
+        .confirm("/admin/tests/outlines/import/confirm", csv)
+        .await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(display_order("Oval").await, -1);
+    let csv = "name,display_order\nOval,9\n";
+    let preview = client.upload("/admin/tests/outlines/import", csv).await;
+    assert!(!preview.body.contains("1 to change"), "{}", preview.body);
+    assert!(preview.body.contains("display_order"), "{}", preview.body);
 }

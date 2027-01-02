@@ -189,9 +189,8 @@ impl StatusFilter {
     }
 }
 
-#[derive(AutoDefault, Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SortField {
-    #[default]
     DisplayOrder,
     Code,
     Name,
@@ -200,6 +199,15 @@ pub(crate) enum SortField {
 }
 
 impl SortField {
+    // El orden predeterminado del catálogo.
+    pub(crate) fn default_of(catalog: &Catalog) -> Self {
+        if catalog.has_display_order() {
+            Self::DisplayOrder
+        } else {
+            Self::Name
+        }
+    }
+
     // Lo que no es un orden del catálogo da el predeterminado. Sin código, `code` puede ser un
     // campo propio.
     pub(crate) fn from_query(catalog: &Catalog, value: Option<&str>) -> Self {
@@ -209,8 +217,8 @@ impl SortField {
             Some(column) => catalog
                 .field(column)
                 .filter(|f| f.in_list() && f.sort())
-                .map_or(Self::DisplayOrder, |f| Self::Field(f.column())),
-            None => Self::DisplayOrder,
+                .map_or(Self::default_of(catalog), |f| Self::Field(f.column())),
+            None => Self::default_of(catalog),
         }
     }
 
@@ -224,7 +232,7 @@ impl SortField {
     }
 }
 
-#[derive(AutoDefault, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct ListParams {
     pub query: String,
     pub status: StatusFilter,
@@ -332,7 +340,7 @@ pub(crate) async fn list(catalog: &Catalog, params: &ListParams) -> Result<ListP
 
     let mut select = select_record(catalog);
     filtered(catalog, params, &mut select);
-    ordered(params, &mut select);
+    ordered(catalog, params, &mut select);
     select.limit(per_page).offset((page - 1) * per_page);
     let items = read_records(catalog, &select).await?;
     Ok(ListPage {
@@ -345,7 +353,7 @@ pub(crate) async fn list(catalog: &Catalog, params: &ListParams) -> Result<ListP
 
 // Orden del listado elegido. El `id` desempata los registros con el mismo orden y nombre (posibles
 // sin código), para que la paginación no repita ni salte ninguno.
-fn ordered(params: &ListParams, stmt: &mut query::SelectStatement) {
+fn ordered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectStatement) {
     let order = match params.dir {
         SortDir::Asc => query::Order::Asc,
         SortDir::Desc => query::Order::Desc,
@@ -364,9 +372,11 @@ fn ordered(params: &ListParams, stmt: &mut query::SelectStatement) {
         }
         // Cada motor coloca los `NULL` en un extremo: aquí, siempre al final.
         SortField::Field(column) => {
-            stmt.order_by_with_nulls(column, order, query::NullOrdering::Last)
-                .order_by(DISPLAY_ORDER, query::Order::Asc)
-                .order_by(NAME, query::Order::Asc)
+            stmt.order_by_with_nulls(column, order, query::NullOrdering::Last);
+            if catalog.has_display_order() {
+                stmt.order_by(DISPLAY_ORDER, query::Order::Asc);
+            }
+            stmt.order_by(NAME, query::Order::Asc)
                 .order_by(ID, query::Order::Asc);
         }
     }
@@ -764,6 +774,8 @@ impl Input {
         }
 
         let display_order = match get(DISPLAY_ORDER) {
+            // Sin orden a mano, no llega en el formulario: se conserva el que tuviera.
+            _ if !catalog.has_display_order() => current.as_ref().map_or(0, |c| c.display_order),
             "" => 0,
             value => value.parse().unwrap_or_else(|_| {
                 errors.push(invalid("error-not-a-number", &t!("field-display-order")));
@@ -1476,11 +1488,13 @@ fn diff(catalog: &Catalog, old: Option<&Input>, new: &Input) -> Vec<audit::Field
             Json::String(new.name.clone()),
         );
     }
-    push(
-        DISPLAY_ORDER,
-        old.map_or(Json::Null, |o| Json::from(o.display_order)),
-        Json::from(new.display_order),
-    );
+    if catalog.has_display_order() {
+        push(
+            DISPLAY_ORDER,
+            old.map_or(Json::Null, |o| Json::from(o.display_order)),
+            Json::from(new.display_order),
+        );
+    }
     for (index, field) in catalog.fields().iter().enumerate() {
         push(
             field.column(),
@@ -1944,11 +1958,11 @@ pub(crate) fn csv_header(catalog: &Catalog) -> Vec<String> {
     if catalog.has_code() {
         header.push(CODE.to_owned());
     }
-    header.extend(
-        [NAME, DISPLAY_ORDER, IS_ACTIVE]
-            .iter()
-            .map(|c| (*c).to_owned()),
-    );
+    header.push(NAME.to_owned());
+    if catalog.has_display_order() {
+        header.push(DISPLAY_ORDER.to_owned());
+    }
+    header.push(IS_ACTIVE.to_owned());
     header.extend(catalog.fields().iter().map(|f| f.column().to_owned()));
     if catalog.translations() {
         for (langid, _) in translation_languages() {
@@ -1982,7 +1996,7 @@ pub(crate) async fn export(
 ) -> Result<Vec<Vec<String>>, DbErr> {
     let mut select = select_record(catalog);
     filtered(catalog, params, &mut select);
-    ordered(params, &mut select);
+    ordered(catalog, params, &mut select);
     let records = read_records(catalog, &select).await?;
     // La clave de los registros a los que se refieren los campos, por columna e `id`.
     let mut keys: HashMap<&str, HashMap<i32, String>> = HashMap::new();
@@ -2013,14 +2027,16 @@ pub(crate) async fn export(
         if catalog.has_code() {
             row.push(record.code().to_owned());
         }
-        row.extend([
+        row.push(
             record
                 .name_in(&default, &default)
                 .unwrap_or_default()
                 .to_owned(),
-            record.display_order().to_string(),
-            record.is_active().to_string(),
-        ]);
+        );
+        if catalog.has_display_order() {
+            row.push(record.display_order().to_string());
+        }
+        row.push(record.is_active().to_string());
         for (field, value) in catalog.fields().iter().zip(record.values()) {
             row.push(
                 value
