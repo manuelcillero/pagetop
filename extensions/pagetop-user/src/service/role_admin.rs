@@ -31,11 +31,11 @@ pub(crate) struct RoleListItem {
     pub has_permissions: bool,
 }
 
-/// Devuelve todos los roles por su peso, sin paginar. Usado donde hace falta el catálogo completo
+/// Devuelve todos los roles por su orden, sin paginar. Usado donde hace falta el catálogo completo
 /// (p. ej. la lista de roles asignables en la administración de usuarios).
 pub(crate) async fn list_roles() -> Result<Vec<RoleListItem>, AuthError> {
     let roles = role::Entity::find()
-        .order_by(role::Column::Weight, query::Order::Asc)
+        .order_by(role::Column::DisplayOrder, query::Order::Asc)
         .all(dbconn())
         .await?;
     role_items(roles).await
@@ -48,7 +48,7 @@ pub(crate) async fn list_roles_page(
     let order = order(params.dir);
     let select = role::Entity::find();
     let select = match params.sort {
-        SortField::Weight => select.order_by(role::Column::Weight, order),
+        SortField::DisplayOrder => select.order_by(role::Column::DisplayOrder, order),
         SortField::MachineName => select.order_by(role::Column::MachineName, order),
         SortField::Label => select.order_by(role::Column::Label, order),
     };
@@ -123,12 +123,12 @@ pub(crate) struct RoleBundle {
     pub permission_keys: Vec<String>,
 }
 
-/// Bloques de permisos del rol, por su peso y su etiqueta, con sus permisos.
+/// Bloques de permisos del rol, por su orden y su etiqueta, con sus permisos.
 pub(crate) async fn role_bundles(role_id: i32) -> Result<Vec<RoleBundle>, AuthError> {
     let bundles = permission_bundle::Entity::find()
         .inner_join(role_bundle::Entity)
         .filter(role_bundle::Column::RoleId.eq(role_id))
-        .order_by(permission_bundle::Column::Weight, query::Order::Asc)
+        .order_by(permission_bundle::Column::DisplayOrder, query::Order::Asc)
         .order_by(permission_bundle::Column::Label, query::Order::Asc)
         .all(dbconn())
         .await?;
@@ -158,7 +158,7 @@ pub(crate) struct NewRoleData<'a> {
     pub machine_name: &'a str,
     pub label: &'a str,
     pub description: Option<&'a str>,
-    pub weight: i32,
+    pub display_order: i32,
 }
 
 /// Crea un rol con los campos de otras extensiones de `fields` (ya comprobados), y entrega el alta
@@ -188,7 +188,7 @@ pub(crate) async fn create_role(
         machine_name: Set(data.machine_name.to_owned()),
         label: Set(label.to_owned()),
         description: Set(data.description.map(str::to_owned)),
-        weight: Set(data.weight),
+        display_order: Set(data.display_order),
         locked: Set(false),
         created_at: Set(now),
         updated_at: Set(now),
@@ -221,7 +221,7 @@ pub(crate) async fn create_role(
 pub(crate) struct RoleUpdateData<'a> {
     pub label: &'a str,
     pub description: Option<&'a str>,
-    pub weight: i32,
+    pub display_order: i32,
 }
 
 /// Modifica un rol que no sea de sistema y los campos de otras extensiones de `fields` (ya
@@ -235,7 +235,7 @@ pub(crate) async fn update_role(
 ) -> Result<(), AuthError> {
     let label = validate_label(data.label, AuthError::InvalidRoleLabel)?.to_owned();
     let description = data.description.map(str::to_owned);
-    let weight = data.weight;
+    let display_order = data.display_order;
     let fields = fields.clone();
 
     let now = Utc::now();
@@ -249,7 +249,7 @@ pub(crate) async fn update_role(
                 id: Set(role_id),
                 label: Set(label),
                 description: Set(description),
-                weight: Set(weight),
+                display_order: Set(display_order),
                 updated_at: Set(now),
                 ..Default::default()
             }

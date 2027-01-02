@@ -444,7 +444,7 @@ impl RoleState {
             ("machine_name", Json::String(model.machine_name.clone())),
             ("label", Json::String(model.label.clone())),
             ("description", optional(&model.description)),
-            ("weight", Json::from(model.weight)),
+            ("display_order", Json::from(model.display_order)),
             ("permissions", names(&self.permissions)),
             ("bundles", names(&self.bundles)),
         ]
@@ -535,7 +535,7 @@ impl BundleState {
             ("machine_name", Json::String(model.machine_name.clone())),
             ("label", Json::String(model.label.clone())),
             ("description", optional(&model.description)),
-            ("weight", Json::from(model.weight)),
+            ("display_order", Json::from(model.display_order)),
             ("permissions", names(&self.permissions)),
         ]
         .into()

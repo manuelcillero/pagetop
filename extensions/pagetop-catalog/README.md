@@ -31,9 +31,9 @@ sus tipos, restricciones y claves foráneas, y se declara con un `Catalog`: el n
 panel en la que aparece, el título y sus columnas propias (`Field`). La extensión genera el resto:
 
 - **Listado** paginado en el panel de administración, con búsqueda por código o nombre (`*` como
-  comodín), filtro por estado (activos, inactivos o todos) y por los campos que se indiquen, y
-  orden por código, nombre o peso y también por los campos que se indiquen; se actualiza con HTMX
-  sin recargar la página.
+  comodín), filtro por estado (activos, inactivos o todos) y por los campos que se indiquen, y orden
+  por código, por nombre, por los campos que se indiquen o puesto a mano; se actualiza con HTMX sin
+  recargar la página.
 - **Alta y edición** con un formulario generado a partir de las columnas, con su ayuda y su
   validación. El código no cambia una vez creado. Dos usuarios que editan a la vez no se pisan: la
   versión del registro (`row_version`) rechaza el cambio que llega en segundo lugar.

@@ -95,14 +95,14 @@ pub(crate) struct BundleFormData {
     #[serde(default)]
     description: String,
     #[serde(default)]
-    weight: String,
+    display_order: String,
     #[serde(default)]
     permission_keys: Vec<String>,
 }
 
 impl BundleFormData {
-    fn weight(&self) -> i32 {
-        self.weight.trim().parse().unwrap_or(0)
+    fn display_order(&self) -> i32 {
+        self.display_order.trim().parse().unwrap_or(0)
     }
 }
 
@@ -143,7 +143,7 @@ pub(crate) async fn new_post(
             machine_name: form.machine_name.trim(),
             label: &form.label,
             description: util::non_blank(&form.description),
-            weight: form.weight(),
+            display_order: form.display_order(),
             permission_keys: &form.permission_keys,
         },
         acting,
@@ -159,13 +159,13 @@ pub(crate) async fn new_post(
         Err(err) => {
             let page = Page::admin(request);
             let groups = permission_groups(&form.permission_keys, &[], page.context());
-            let weight = form.weight();
+            let display_order = form.display_order();
             let form_component = BundleForm::new()
                 .with_mode(BundleFormMode::New)
                 .with_machine_name(form.machine_name)
                 .with_label(form.label)
                 .with_description(form.description)
-                .with_weight(weight)
+                .with_display_order(display_order)
                 .with_groups(groups)
                 .with_error(map_auth_error(&err));
             let title = t!("title-admin-bundle-new");
@@ -198,7 +198,7 @@ pub(crate) async fn edit_get(
         .with_machine_name(bundle.machine_name)
         .with_label(bundle.label)
         .with_description(bundle.description.unwrap_or_default())
-        .with_weight(bundle.weight);
+        .with_display_order(bundle.display_order);
     render_edit_page(request, id, form, &granted).await
 }
 
@@ -219,7 +219,7 @@ pub(crate) async fn edit_post(
         bundle_admin::BundleUpdateData {
             label: &form.label,
             description: util::non_blank(&form.description),
-            weight: form.weight(),
+            display_order: form.display_order(),
             permission_keys: &form.permission_keys,
         },
         acting,
@@ -238,14 +238,14 @@ pub(crate) async fn edit_post(
                 .await
                 .map(|bundle| bundle.machine_name)
                 .unwrap_or_default();
-            let weight = form.weight();
+            let display_order = form.display_order();
             let form_component = BundleForm::new()
                 .with_mode(BundleFormMode::Edit)
                 .with_bundle_id(id)
                 .with_machine_name(machine_name)
                 .with_label(form.label)
                 .with_description(form.description)
-                .with_weight(weight)
+                .with_display_order(display_order)
                 .with_error(map_auth_error(&err));
             render_edit_page(request, id, form_component, &form.permission_keys).await
         }
@@ -362,8 +362,8 @@ fn bundle_view_details(bundle: &permission_bundle::Model, reach: &BundleReach) -
         )
         .with_row(
             table::Row::new()
-                .with_cell(t!("field-weight"))
-                .with_cell(bundle.weight.to_string()),
+                .with_cell(t!("field-display-order"))
+                .with_cell(bundle.display_order.to_string()),
         )
         .with_row(
             table::Row::new()
@@ -418,7 +418,7 @@ fn history_column_label(column: &str) -> Lc {
         "machine_name" => "field-machine-name",
         "label" => "field-label",
         "description" => "field-description",
-        "weight" => "field-weight",
+        "display_order" => "field-display-order",
         "permissions" => "field-permissions",
         _ => return Lc::n(column.to_owned()),
     };

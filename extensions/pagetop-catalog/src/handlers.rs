@@ -17,7 +17,7 @@ use crate::config;
 use crate::declare::catalog as find_catalog;
 use crate::import;
 use crate::record::{FieldValue, Record};
-use crate::schema::{CODE, NAME, NAME_LANG, NAME_MAX_LEN, WEIGHT};
+use crate::schema::{CODE, DISPLAY_ORDER, NAME, NAME_LANG, NAME_MAX_LEN};
 use crate::service::{
     self, Author, CatalogError, Input, ListParams, RowAction, SortField, StatusFilter,
     column_label, default_lang, translation_input, translation_languages,
@@ -131,7 +131,7 @@ impl ListQuery {
             sort,
             // El orden puesto a mano no tiene sentido del revés.
             dir: match sort {
-                SortField::Weight => SortDir::Asc,
+                SortField::DisplayOrder => SortDir::Asc,
                 _ => SortDir::from_query(self.dir.as_deref()),
             },
             page: self
@@ -196,12 +196,18 @@ fn record_label(
 }
 
 // Nombre de cada registro del catálogo, por `id`, con si está activo, en el orden de presentación:
-// por peso y por el nombre que se muestra, sin distinguir mayúsculas ni acentos en el idioma de
+// el puesto a mano y el nombre que se muestra, sin distinguir mayúsculas ni acentos en el idioma de
 // `cx`; con los bytes del nombre, `DELL` iría antes que `acer`.
 async fn labels(catalog: &Catalog, cx: &Context) -> Result<Vec<(i32, String, bool)>, CatalogError> {
     let qualifiers = qualifier_names(catalog, cx).await?;
     let mut records = service::all(catalog).await?;
-    records.sort_by_cached_key(|r| (r.weight(), cx.collation_key(r.localized_name(cx)), r.id()));
+    records.sort_by_cached_key(|r| {
+        (
+            r.display_order(),
+            cx.collation_key(r.localized_name(cx)),
+            r.id(),
+        )
+    });
     Ok(records
         .iter()
         .map(|r| {
@@ -313,8 +319,8 @@ async fn filter(
 }
 
 // Columna con el enlace que ordena el listado por `field`, o que invierte el orden si ya lo está.
-// En el orden predeterminado, el del peso, no hay nada que invertir: su columna sólo sirve para
-// volver a él, sin enlace cuando es el vigente.
+// En el orden puesto a mano, el predeterminado, no hay nada que invertir: su columna sólo sirve
+// para volver a él, sin enlace cuando es el vigente.
 fn sort_column(
     catalog: &Catalog,
     cx: &Context,
@@ -323,7 +329,7 @@ fn sort_column(
     label: Lc,
 ) -> table::Column {
     let active = (params.sort == field).then_some(params.dir);
-    if active.is_some() && field == SortField::Weight {
+    if active.is_some() && field == SortField::DisplayOrder {
         return table::Column::new(label).with_sort(table::SortLink::default().with_dir(active));
     }
     let mut sorted = params.clone();
@@ -475,8 +481,8 @@ async fn list_view(
             catalog,
             cx,
             params,
-            SortField::Weight,
-            t!("field-weight"),
+            SortField::DisplayOrder,
+            t!("field-display-order"),
         ))
         .with_column(t!("col-actions"))
         .with_empty(t!("empty-list"));
@@ -502,7 +508,7 @@ async fn list_view(
                 .unwrap_or_else(|| FieldValue::empty(field.kind()));
             row = row.with_cell(display_value(field, &value, &names, cx));
         }
-        row = row.with_cell(record.weight().to_string());
+        row = row.with_cell(record.display_order().to_string());
         let label = record_label(catalog, record, &qualifiers, cx);
         let actions = row_actions(catalog, cx, record, label, &state, can_manage).await;
         table = table.with_row(row.with_cell(table::Cell::new(actions)));
@@ -1037,10 +1043,10 @@ async fn form_page(
     }
     fields = fields.with_child(
         form::input::Field::text()
-            .with_name(WEIGHT)
-            .with_value(input.weight.to_string())
-            .with_label(t!("field-weight"))
-            .with_help(t!("help-weight"))
+            .with_name(DISPLAY_ORDER)
+            .with_value(input.display_order.to_string())
+            .with_label(t!("field-display-order"))
+            .with_help(t!("help-display-order"))
             .with_inputmode(form::input::Mode::Numeric),
     );
     if catalog.translations() {

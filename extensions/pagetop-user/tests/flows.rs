@@ -3285,7 +3285,7 @@ async fn account_changes_are_audited(client: &Client) {
     let fields = form(&[
         ("machine_name", "scribes"),
         ("label", "Scribes"),
-        ("weight", "3"),
+        ("display_order", "3"),
     ]);
     let reply = client
         .post("/admin/user/roles/new", &fields, Some(&admin))
@@ -3308,7 +3308,7 @@ async fn account_changes_are_audited(client: &Client) {
         [
             format!(
                 "{by} roles {role} scribes create machine_name=null->\"scribes\" \
-                 label=null->\"Scribes\" weight=null->3"
+                 label=null->\"Scribes\" display_order=null->3"
             ),
             format!(
                 "{by} roles {role} scribes update \
@@ -3469,12 +3469,13 @@ async fn account_changes_are_audited(client: &Client) {
         [
             format!(
                 "{by} roles {temps} temps create machine_name=null->\"temps\" \
-                 label=null->\"Temps\" weight=null->0"
+                 label=null->\"Temps\" display_order=null->0"
             ),
             format!("{by} roles {temps} temps update permissions=null->[\"user:view_profiles\"]"),
             format!(
                 "{by} roles {temps} temps delete machine_name=\"temps\"->null \
-                 label=\"Temps\"->null weight=0->null permissions=[\"user:view_profiles\"]->null"
+                 label=\"Temps\"->null display_order=0->null \
+                 permissions=[\"user:view_profiles\"]->null"
             ),
         ]
     );

@@ -705,9 +705,10 @@ impl Field {
     /// columna. Por eso sólo tiene efecto en los campos que se muestran en él
     /// ([`with_in_list()`](Self::with_in_list)).
     ///
-    /// Se suma al orden por código (si el catálogo lo tiene), nombre y peso. Los registros con el
-    /// mismo valor siguen el orden predeterminado del listado (peso y nombre), y los que no tienen
-    /// ninguno van siempre al final, también en orden descendente.
+    /// Se suma al orden por código (si el catálogo lo tiene), al orden por nombre y al puesto a
+    /// mano. Los registros con el mismo valor siguen el orden predeterminado del listado (el puesto
+    /// a mano y el nombre), y los que no tienen ninguno van siempre al final, también en orden
+    /// descendente.
     ///
     /// Sólo en los textos de una línea, los números, las fechas y los campos de sí o no, que se
     /// ordenan por el valor guardado. Un texto se ordena como el nombre, con las reglas de la base

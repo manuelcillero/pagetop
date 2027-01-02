@@ -9,7 +9,7 @@ pub struct Model {
     pub machine_name: String,
     pub label: String,
     pub description: Option<String>,
-    pub weight: i32,
+    pub display_order: i32,
     pub created_at: DateTimeUtc,
     pub updated_at: DateTimeUtc,
 }

@@ -37,7 +37,7 @@ pub(crate) async fn list_bundles_page(
     let order = order(params.dir);
     let select = permission_bundle::Entity::find();
     let select = match params.sort {
-        SortField::Weight => select.order_by(permission_bundle::Column::Weight, order),
+        SortField::DisplayOrder => select.order_by(permission_bundle::Column::DisplayOrder, order),
         SortField::MachineName => select.order_by(permission_bundle::Column::MachineName, order),
         SortField::Label => select.order_by(permission_bundle::Column::Label, order),
     };
@@ -92,10 +92,10 @@ async fn count_by_bundle<E: EntityTrait>(select: Select<E>) -> Result<HashMap<i3
         .collect())
 }
 
-/// Todos los bloques, por su peso y su etiqueta. Usado para elegir los de un rol.
+/// Todos los bloques, por su orden y su etiqueta. Usado para elegir los de un rol.
 pub(crate) async fn all_bundles() -> Result<Vec<permission_bundle::Model>, AuthError> {
     Ok(permission_bundle::Entity::find()
-        .order_by(permission_bundle::Column::Weight, query::Order::Asc)
+        .order_by(permission_bundle::Column::DisplayOrder, query::Order::Asc)
         .order_by(permission_bundle::Column::Label, query::Order::Asc)
         .all(dbconn())
         .await?)
@@ -122,7 +122,7 @@ pub(crate) async fn bundle_permission_keys(bundle_id: i32) -> Result<Vec<String>
 
 /// A quién llegan los permisos de un bloque.
 pub(crate) struct BundleReach {
-    /// Roles que incluyen el bloque, por su peso.
+    /// Roles que incluyen el bloque, por su orden.
     pub roles: Vec<role::Model>,
     /// Cuentas con alguno de esos roles asignado.
     pub users: u64,
@@ -146,7 +146,7 @@ pub(crate) async fn bundle_reach(bundle_id: i32) -> Result<BundleReach, AuthErro
     let roles = role::Entity::find()
         .inner_join(role_bundle::Entity)
         .filter(role_bundle::Column::BundleId.eq(bundle_id))
-        .order_by(role::Column::Weight, query::Order::Asc)
+        .order_by(role::Column::DisplayOrder, query::Order::Asc)
         .all(dbconn())
         .await?;
     let ids: Vec<i32> = roles.iter().map(|role| role.id).collect();
@@ -166,7 +166,7 @@ pub(crate) struct NewBundleData<'a> {
     pub machine_name: &'a str,
     pub label: &'a str,
     pub description: Option<&'a str>,
-    pub weight: i32,
+    pub display_order: i32,
     pub permission_keys: &'a [String],
 }
 
@@ -198,7 +198,7 @@ pub(crate) async fn create_bundle(
         machine_name: Set(data.machine_name.to_owned()),
         label: Set(label.to_owned()),
         description: Set(data.description.map(str::to_owned)),
-        weight: Set(data.weight),
+        display_order: Set(data.display_order),
         created_at: Set(now),
         updated_at: Set(now),
     };
@@ -251,7 +251,7 @@ async fn insert_permissions(
 pub(crate) struct BundleUpdateData<'a> {
     pub label: &'a str,
     pub description: Option<&'a str>,
-    pub weight: i32,
+    pub display_order: i32,
     pub permission_keys: &'a [String],
 }
 
@@ -268,7 +268,7 @@ pub(crate) async fn update_bundle(
 ) -> Result<(), AuthError> {
     let label = validate_label(data.label, AuthError::InvalidBundleLabel)?.to_owned();
     let description = data.description.map(str::to_owned);
-    let weight = data.weight;
+    let display_order = data.display_order;
     let keys = known_permission_keys(data.permission_keys)?;
 
     let now = Utc::now();
@@ -280,7 +280,7 @@ pub(crate) async fn update_bundle(
                 id: Set(bundle_id),
                 label: Set(label),
                 description: Set(description),
-                weight: Set(weight),
+                display_order: Set(display_order),
                 updated_at: Set(now),
                 ..Default::default()
             }

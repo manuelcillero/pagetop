@@ -163,13 +163,13 @@ pub(crate) fn suggest_machine_name(cx: &mut Context, form_id: &'static str) {
 }
 
 // Datos de un rol o de un bloque: etiqueta, nombre técnico (editable sólo en el alta), descripción
-// y peso.
+// y orden.
 pub(crate) fn name_fieldset(
     is_new: bool,
     machine_name: &str,
     label: &str,
     description: &str,
-    weight: i32,
+    display_order: i32,
 ) -> form::Fieldset {
     let machine_name_field = form::input::Field::text()
         .with_name("machine_name")
@@ -203,9 +203,9 @@ pub(crate) fn name_fieldset(
         )
         .with_child(
             form::input::Field::text()
-                .with_name("weight")
-                .with_value(weight.to_string())
-                .with_label(t!("field-weight"))
+                .with_name("display_order")
+                .with_value(display_order.to_string())
+                .with_label(t!("field-display-order"))
                 .with_inputmode(Some(form::input::Mode::Numeric)),
         )
 }

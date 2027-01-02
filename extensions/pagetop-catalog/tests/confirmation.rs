@@ -550,7 +550,7 @@ async fn a_creation_is_confirmed(client: &Client) {
     reply.assert_back_to_list("The record has been created.");
     assert_eq!(
         changes(),
-        ["rules create COLD code,name,weight,max_temp,color by Some(1): First"]
+        ["rules create COLD code,name,display_order,max_temp,color by Some(1): First"]
     );
     assert_eq!(count("code = 'COLD' AND updated_by = 1").await, 1);
 }
@@ -977,7 +977,7 @@ async fn an_import_is_confirmed_once(client: &Client) {
         changes()[before..],
         [
             "rules import COLD name,max_temp by Some(2): Yearly review",
-            "rules import ICE code,name,weight,max_temp by Some(2): Yearly review",
+            "rules import ICE code,name,display_order,max_temp by Some(2): Yearly review",
         ]
     );
 }
@@ -997,9 +997,11 @@ async fn the_import_confirmed_is_the_one_previewed(client: &Client) {
             .body
             .contains("The data have changed since the preview.")
     );
-    execute("UPDATE rules SET weight = 7, row_version = row_version + 1 WHERE code = 'COLD'")
-        .await
-        .unwrap();
+    execute(
+        "UPDATE rules SET display_order = 7, row_version = row_version + 1 WHERE code = 'COLD'",
+    )
+    .await
+    .unwrap();
     let reply = client
         .confirm_import(csv, &[("import_plan", &plan), reason])
         .await;

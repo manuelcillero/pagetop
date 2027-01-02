@@ -786,7 +786,7 @@ async fn families_are_created(client: &Client) {
         assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
         assert!(reply.location().ends_with("/admin/tests/families"));
     }
-    assert!(changes().contains(&"families create WARM code,name,weight".to_owned()));
+    assert!(changes().contains(&"families create WARM code,name,display_order".to_owned()));
 }
 
 async fn a_record_is_created_with_its_fields(client: &Client) {
@@ -804,7 +804,7 @@ async fn a_record_is_created_with_its_fields(client: &Client) {
                 ("shade", "50"),
                 ("finish", "gloss"),
                 ("family_id", &warm),
-                ("weight", "5"),
+                ("display_order", "5"),
                 ("i18n-es-es", "Rojo"),
                 ("save_and_new", "1"),
             ],
@@ -816,7 +816,7 @@ async fn a_record_is_created_with_its_fields(client: &Client) {
     assert!(reply.location().ends_with("/admin/tests/colors/new"));
     assert!(
         changes().contains(
-            &"colors create RED code,name:en-US,name:es-ES,weight,\
+            &"colors create RED code,name:en-US,name:es-ES,display_order,\
               hex,is_dark,shade,finish,family_id"
                 .to_owned()
         )
@@ -1096,7 +1096,9 @@ async fn deletion_is_protected(client: &Client) {
         .htmx_post(&format!("/admin/tests/families/{cold}/delete"), "manager")
         .await;
     assert!(reply.body.contains("The record has been deleted."));
-    assert!(changes().contains(&"families delete COLD code,name,weight,is_active".to_owned()));
+    assert!(
+        changes().contains(&"families delete COLD code,name,display_order,is_active".to_owned())
+    );
     // The deletion keeps what the record had, also that it was active: each value, and `null` as
     // the new one.
     let history = HISTORY.lock().unwrap();
@@ -1221,7 +1223,7 @@ async fn a_csv_is_exported_and_imported(client: &Client) {
     let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
     assert_eq!(
         lines[0],
-        "code,name,weight,is_active,hex,is_dark,shade,finish,family_id,spare_id,\
+        "code,name,display_order,is_active,hex,is_dark,shade,finish,family_id,spare_id,\
          name_i18n:en-GB,name_i18n:es-ES"
     );
     // The reference goes by the code of the family.
@@ -1481,7 +1483,8 @@ async fn a_catalog_without_code_works_by_its_unique_columns(client: &Client) {
     let reply = post("Small", "10,5").await;
     assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
     assert!(
-        changes().contains(&"sizes create Small name:en-US,weight,family_id,inches".to_owned())
+        changes()
+            .contains(&"sizes create Small name:en-US,display_order,family_id,inches".to_owned())
     );
 
     // The combination of family and name cannot repeat.
@@ -1518,7 +1521,7 @@ async fn a_catalog_without_code_works_by_its_unique_columns(client: &Client) {
     let export = client.get("/admin/tests/sizes/export.csv", "manager").await;
     let text = export.body.trim_start_matches('\u{FEFF}');
     assert!(
-        text.starts_with("name,weight,is_active,family_id,inches"),
+        text.starts_with("name,display_order,is_active,family_id,inches"),
         "{text}"
     );
     assert!(text.contains("Small,0,true,WARM,10.5"), "{text}");
@@ -2530,9 +2533,12 @@ async fn a_name_in_another_language_is_kept(client: &Client) {
 
     // A real change moves the texts to the default language without recording it, and keeps the
     // language that the form does not show.
-    let reply = post_painted(client, &teal, &[("weight", "7")]).await;
+    let reply = post_painted(client, &teal, &[("display_order", "7")]).await;
     assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
-    assert_eq!(changes().last().unwrap(), "colors update TEAL weight");
+    assert_eq!(
+        changes().last().unwrap(),
+        "colors update TEAL display_order"
+    );
     assert_eq!(
         stored_name("TEAL").await,
         r#"Teal | en-US | {"es-ES":"Verde azulado","fr-FR":"Sarcelle"}"#
@@ -2563,9 +2569,12 @@ async fn a_name_in_another_language_is_kept(client: &Client) {
     );
 
     // Without an English name, it is still kept in Spanish.
-    let reply = post_painted(client, &ochre, &[("weight", "8")]).await;
+    let reply = post_painted(client, &ochre, &[("display_order", "8")]).await;
     assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
-    assert_eq!(changes().last().unwrap(), "colors update OCHRE weight");
+    assert_eq!(
+        changes().last().unwrap(),
+        "colors update OCHRE display_order"
+    );
     assert_eq!(stored_name("OCHRE").await, "Ocre | es-ES | -");
 
     // The CSV has the shape of the form, and importing it again changes nothing.
@@ -2880,9 +2889,9 @@ async fn only_a_new_record_opens_with_the_focus_on_its_first_field(client: &Clie
     assert!(focused(&reply.body).is_empty(), "{}", reply.body);
 }
 
-// The records of a reference are offered by weight and then by the name shown, without telling
-// upper from lower case or accents, in the form and in the filter of the list: with the bytes of
-// the names, "Abeto" and "Bison" would come before "aardvark" and "Ábaco".
+// The records of a reference are offered by display order and then by the name shown, without
+// telling upper from lower case or accents, in the form and in the filter of the list: with the
+// bytes of the names, "Abeto" and "Bison" would come before "aardvark" and "Ábaco".
 async fn references_are_offered_in_alphabetical_order(client: &Client) {
     let families = [
         ("ORD1", "Bison"),
@@ -3051,7 +3060,8 @@ async fn a_text_with_suggestions_offers_the_values_of_its_column(client: &Client
 }
 
 // With the shapes of the previous scenario, one of them without edge, and one more: three share the
-// edge, each one placed by its weight or by its name, not by the order in which they were created.
+// edge, each one placed by its display order or by its name, not by the order in which they were
+// created.
 async fn the_list_is_sorted_by_the_fields_that_ask_for_it(client: &Client) {
     // The export follows the order of the list, without its pages.
     let names = |query: &'static str| async move {
@@ -3066,7 +3076,7 @@ async fn the_list_is_sorted_by_the_fields_that_ask_for_it(client: &Client) {
     };
     let id = id_of(client, "/admin/tests/shapes", "Oval").await;
     let edit = format!("/admin/tests/shapes/{id}/edit");
-    let reply = post_painted(client, &edit, &[("weight", "-1")]).await;
+    let reply = post_painted(client, &edit, &[("display_order", "-1")]).await;
     assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
     let fields = [("name", "Crescent"), ("edge_text", "Curved")];
     let reply = client
@@ -3074,7 +3084,8 @@ async fn the_list_is_sorted_by_the_fields_that_ask_for_it(client: &Client) {
         .await;
     assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
 
-    // The same edge, by weight and name in both directions; without edge, always the last one.
+    // The same edge, by display order and name in both directions; without edge, always the last
+    // one.
     assert_eq!(
         names("sort=edge").await,
         [
@@ -3158,7 +3169,7 @@ async fn the_order_heading_returns_to_the_default_order(client: &Client) {
     assert!(default.body.contains(heading), "{}", default.body);
     assert_eq!(link(&default.body, "Order"), None);
     assert!(link(&default.body, "Edge").is_some());
-    let reversed = get(&format!("{list}?sort=weight&dir=desc"), "").await;
+    let reversed = get(&format!("{list}?sort=display_order&dir=desc"), "").await;
     assert!(!reversed.body.contains("dir=desc"), "{}", reversed.body);
     let first = reversed.body.find("Oval");
     assert!(first.is_some() && first < reversed.body.find("Basement"));

@@ -17,8 +17,8 @@ use crate::csv::{self, DecodeError};
 use crate::declare::{catalog as find_catalog, guard_reasons};
 use crate::record::{FieldValue, Record};
 use crate::schema::{
-    CODE, CREATED_AT, ID, IS_ACTIVE, NAME, NAME_I18N, NAME_LANG, NAME_MAX_LEN, ROW_VERSION,
-    UPDATED_AT, UPDATED_BY, WEIGHT,
+    CODE, CREATED_AT, DISPLAY_ORDER, ID, IS_ACTIVE, NAME, NAME_I18N, NAME_LANG, NAME_MAX_LEN,
+    ROW_VERSION, UPDATED_AT, UPDATED_BY,
 };
 
 // **< CatalogError >*******************************************************************************
@@ -192,7 +192,7 @@ impl StatusFilter {
 #[derive(AutoDefault, Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum SortField {
     #[default]
-    Weight,
+    DisplayOrder,
     Code,
     Name,
     // Un campo propio (`with_sort()`), por su columna.
@@ -209,14 +209,14 @@ impl SortField {
             Some(column) => catalog
                 .field(column)
                 .filter(|f| f.in_list() && f.sort())
-                .map_or(Self::Weight, |f| Self::Field(f.column())),
-            None => Self::Weight,
+                .map_or(Self::DisplayOrder, |f| Self::Field(f.column())),
+            None => Self::DisplayOrder,
         }
     }
 
     pub(crate) const fn as_str(&self) -> &'static str {
         match self {
-            Self::Weight => "weight",
+            Self::DisplayOrder => "display_order",
             Self::Code => "code",
             Self::Name => "name",
             Self::Field(column) => column,
@@ -343,7 +343,7 @@ pub(crate) async fn list(catalog: &Catalog, params: &ListParams) -> Result<ListP
     })
 }
 
-// Orden del listado elegido. El `id` desempata los registros con el mismo peso y nombre (posibles
+// Orden del listado elegido. El `id` desempata los registros con el mismo orden y nombre (posibles
 // sin código), para que la paginación no repita ni salte ninguno.
 fn ordered(params: &ListParams, stmt: &mut query::SelectStatement) {
     let order = match params.dir {
@@ -351,8 +351,8 @@ fn ordered(params: &ListParams, stmt: &mut query::SelectStatement) {
         SortDir::Desc => query::Order::Desc,
     };
     match params.sort {
-        SortField::Weight => {
-            stmt.order_by(WEIGHT, order.clone())
+        SortField::DisplayOrder => {
+            stmt.order_by(DISPLAY_ORDER, order.clone())
                 .order_by(NAME, query::Order::Asc)
                 .order_by(ID, query::Order::Asc);
         }
@@ -365,7 +365,7 @@ fn ordered(params: &ListParams, stmt: &mut query::SelectStatement) {
         // Cada motor coloca los `NULL` en un extremo: aquí, siempre al final.
         SortField::Field(column) => {
             stmt.order_by_with_nulls(column, order, query::NullOrdering::Last)
-                .order_by(WEIGHT, query::Order::Asc)
+                .order_by(DISPLAY_ORDER, query::Order::Asc)
                 .order_by(NAME, query::Order::Asc)
                 .order_by(ID, query::Order::Asc);
         }
@@ -442,7 +442,7 @@ pub(crate) async fn by_id(catalog: &Catalog, ids: &[i32]) -> Result<Vec<Record>,
 
 fn select_record(catalog: &Catalog) -> query::SelectStatement {
     let mut stmt = query::Query::select();
-    stmt.columns([ID, NAME, WEIGHT, IS_ACTIVE, ROW_VERSION]);
+    stmt.columns([ID, NAME, DISPLAY_ORDER, IS_ACTIVE, ROW_VERSION]);
     if catalog.has_code() {
         stmt.column(CODE);
     }
@@ -520,7 +520,7 @@ fn read_record(catalog: &Catalog, row: &QueryResult) -> Result<Record, DbErr> {
         row.try_get("", NAME)?,
         name_lang,
         translations,
-        row.try_get("", WEIGHT)?,
+        row.try_get("", DISPLAY_ORDER)?,
         row.try_get("", IS_ACTIVE)?,
         row.try_get("", ROW_VERSION)?,
         values,
@@ -624,7 +624,7 @@ pub(crate) struct Input {
     pub code: String,
     // Vacío si el registro aún no tiene nombre en el idioma predeterminado (tras cambiarlo).
     pub name: String,
-    pub weight: i32,
+    pub display_order: i32,
     pub translations: Map<String, Json>,
     // Sólo sin nombre en el idioma predeterminado: el idioma en que está guardado, cuyo texto no
     // puede quedar vacío.
@@ -652,7 +652,7 @@ impl Input {
         Input {
             code: record.code().to_owned(),
             name,
-            weight: record.weight(),
+            display_order: record.display_order(),
             translations,
             name_lang,
             values: record.values().to_vec(),
@@ -763,10 +763,10 @@ impl Input {
             );
         }
 
-        let weight = match get(WEIGHT) {
+        let display_order = match get(DISPLAY_ORDER) {
             "" => 0,
             value => value.parse().unwrap_or_else(|_| {
-                errors.push(invalid("error-not-a-number", &t!("field-weight")));
+                errors.push(invalid("error-not-a-number", &t!("field-display-order")));
                 0
             }),
         };
@@ -919,7 +919,7 @@ impl Input {
             Input {
                 code,
                 name,
-                weight,
+                display_order,
                 translations,
                 name_lang,
                 values,
@@ -936,7 +936,7 @@ impl Input {
             name,
             catalog.translations().then_some(name_lang),
             translations,
-            self.weight,
+            self.display_order,
             is_active,
             row_version,
             self.values.clone(),
@@ -1261,7 +1261,7 @@ fn input_value(catalog: &Catalog, input: &Input, column: &str) -> query::SimpleE
     match column {
         CODE => input.code.clone().into(),
         NAME => input.stored_name().to_owned().into(),
-        WEIGHT => input.weight.into(),
+        DISPLAY_ORDER => input.display_order.into(),
         column => catalog
             .fields()
             .iter()
@@ -1290,7 +1290,7 @@ pub(crate) fn column_label(catalog: &Catalog, column: &str) -> Lc {
     match column {
         CODE => t!("field-code"),
         NAME => t!("field-name"),
-        WEIGHT => t!("field-weight"),
+        DISPLAY_ORDER => t!("field-display-order"),
         IS_ACTIVE => t!("field-active"),
         NAME_I18N => t!("field-translations"),
         column => catalog
@@ -1477,9 +1477,9 @@ fn diff(catalog: &Catalog, old: Option<&Input>, new: &Input) -> Vec<audit::Field
         );
     }
     push(
-        WEIGHT,
-        old.map_or(Json::Null, |o| Json::from(o.weight)),
-        Json::from(new.weight),
+        DISPLAY_ORDER,
+        old.map_or(Json::Null, |o| Json::from(o.display_order)),
+        Json::from(new.display_order),
     );
     for (index, field) in catalog.fields().iter().enumerate() {
         push(
@@ -1535,10 +1535,17 @@ async fn insert_in(
 ) -> Result<(i32, audit::Change), CatalogError> {
     let now = now();
     let (name, name_lang, translations) = input.name_columns();
-    let mut columns = vec![NAME, WEIGHT, IS_ACTIVE, CREATED_AT, UPDATED_AT, UPDATED_BY];
+    let mut columns = vec![
+        NAME,
+        DISPLAY_ORDER,
+        IS_ACTIVE,
+        CREATED_AT,
+        UPDATED_AT,
+        UPDATED_BY,
+    ];
     let mut values: Vec<query::SimpleExpr> = vec![
         name.clone().into(),
-        input.weight.into(),
+        input.display_order.into(),
         active.into(),
         now.into(),
         now.into(),
@@ -1604,7 +1611,7 @@ async fn update_in(
     let mut stmt = query::Query::update();
     stmt.table(catalog.table())
         .value(NAME, name)
-        .value(WEIGHT, input.weight)
+        .value(DISPLAY_ORDER, input.display_order)
         .value(UPDATED_AT, now())
         .value(UPDATED_BY, user_id)
         .value(ROW_VERSION, query::Expr::col(ROW_VERSION).add(1));
@@ -1937,7 +1944,11 @@ pub(crate) fn csv_header(catalog: &Catalog) -> Vec<String> {
     if catalog.has_code() {
         header.push(CODE.to_owned());
     }
-    header.extend([NAME, WEIGHT, IS_ACTIVE].iter().map(|c| (*c).to_owned()));
+    header.extend(
+        [NAME, DISPLAY_ORDER, IS_ACTIVE]
+            .iter()
+            .map(|c| (*c).to_owned()),
+    );
     header.extend(catalog.fields().iter().map(|f| f.column().to_owned()));
     if catalog.translations() {
         for (langid, _) in translation_languages() {
@@ -2007,7 +2018,7 @@ pub(crate) async fn export(
                 .name_in(&default, &default)
                 .unwrap_or_default()
                 .to_owned(),
-            record.weight().to_string(),
+            record.display_order().to_string(),
             record.is_active().to_string(),
         ]);
         for (field, value) in catalog.fields().iter().zip(record.values()) {
@@ -2279,7 +2290,7 @@ pub(crate) async fn plan_import(
         if let Some(record) = current {
             let input = Input::from_record(record);
             form.insert(NAME.to_owned(), input.name.clone());
-            form.insert(WEIGHT.to_owned(), input.weight.to_string());
+            form.insert(DISPLAY_ORDER.to_owned(), input.display_order.to_string());
             for (field, value) in catalog.fields().iter().zip(&input.values) {
                 form.insert(field.column().to_owned(), value.to_form());
             }

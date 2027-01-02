@@ -6,7 +6,7 @@ use std::pin::Pin;
 use std::sync::{Arc, LazyLock};
 
 use crate::catalog::{Catalog, FieldKind};
-use crate::schema::{CODE, IS_ACTIVE, NAME, WEIGHT};
+use crate::schema::{CODE, DISPLAY_ORDER, IS_ACTIVE, NAME};
 
 // **< DeclareCatalogs >****************************************************************************
 
@@ -235,7 +235,7 @@ fn check(catalogs: &[Catalog], guards: &[Guard]) -> Vec<String> {
         }
         // Una columna única que no existe se compararía con `NULL` y nunca daría un duplicado.
         for column in catalog.unique().iter().flat_map(|columns| columns.iter()) {
-            let common = [NAME, WEIGHT, IS_ACTIVE].contains(column)
+            let common = [NAME, DISPLAY_ORDER, IS_ACTIVE].contains(column)
                 || (catalog.has_code() && *column == CODE);
             if !common && catalog.field(column).is_none() {
                 errors.push(format!(
@@ -372,7 +372,7 @@ mod tests {
     #[pagetop::test]
     async fn unique_columns_must_exist() {
         let catalog = || Catalog::new("sizes", "tests", Lc::n("Sizes")).without_code();
-        assert!(errors(catalog().with_unique(&["name", "weight"])).is_empty());
+        assert!(errors(catalog().with_unique(&["name", "display_order"])).is_empty());
         let typo = errors(catalog().with_unique(&["nmae"]));
         assert_eq!(typo.len(), 1, "{typo:?}");
         assert!(typo[0].contains("\"nmae\""), "{typo:?}");

@@ -9,7 +9,7 @@ permission-manage = Gestionar { $catalog }
 # **< Campos >**************************************************************************************
 field-code = Código
 field-name = Nombre
-field-weight = Orden
+field-display-order = Orden
 field-active = Activo
 field-translations = Traducciones del nombre
 field-translation = Traducción: { $language }
@@ -19,7 +19,7 @@ help-code-fixed = El código no se puede cambiar una vez creado.
 help-name = Obligatorio. El nombre que ven los usuarios.
 # Tras cambiar el idioma predeterminado, en un registro que aún no tiene nombre en él.
 help-name-missing = Todavía no tiene nombre en el idioma predeterminado; mientras tanto se muestra «{ $name }».
-help-weight = Opcional. Posición en las listas: primero los números menores. Vacío equivale a 0.
+help-display-order = Opcional. Posición en las listas de selección: primero los números menores, también negativos. Vacío equivale a 0.
 help-translations = Opcional. El nombre en otros idiomas; donde esté vacío, se usa el nombre de arriba.
 help-translations-missing = El nombre en otros idiomas; donde esté vacío, se usa «{ $name }».
 

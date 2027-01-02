@@ -25,7 +25,7 @@ pub(crate) struct RoleForm {
     machine_name: String,
     label: String,
     description: String,
-    weight: i32,
+    display_order: i32,
     // Controles de los campos de otras extensiones (ver `crate::fields`), tras los propios.
     fields: Vec<Child>,
 }
@@ -52,7 +52,7 @@ impl Component for RoleForm {
             self.machine_name(),
             self.label(),
             self.description(),
-            self.weight(),
+            self.display_order(),
         );
 
         let mut form = Form::new()
@@ -105,8 +105,8 @@ impl RoleForm {
         self
     }
 
-    pub(crate) fn with_weight(mut self, weight: i32) -> Self {
-        self.weight = weight;
+    pub(crate) fn with_display_order(mut self, display_order: i32) -> Self {
+        self.display_order = display_order;
         self
     }
 

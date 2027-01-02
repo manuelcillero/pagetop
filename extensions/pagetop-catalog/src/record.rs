@@ -138,7 +138,7 @@ pub struct Record {
     translations: Option<Json>,
     /// Devuelve el orden de presentación (menor = antes).
     #[getters(copy)]
-    weight: i32,
+    display_order: i32,
     /// Devuelve si está activo: uno inactivo no se ofrece para registros nuevos.
     #[getters(copy)]
     is_active: bool,
@@ -157,7 +157,7 @@ impl Record {
         name: String,
         name_lang: Option<String>,
         translations: Option<Json>,
-        weight: i32,
+        display_order: i32,
         is_active: bool,
         row_version: i32,
         values: Vec<FieldValue>,
@@ -168,7 +168,7 @@ impl Record {
             name,
             name_lang,
             translations,
-            weight,
+            display_order,
             is_active,
             row_version,
             values,

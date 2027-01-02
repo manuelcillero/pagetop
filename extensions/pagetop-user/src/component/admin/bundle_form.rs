@@ -27,7 +27,7 @@ pub(crate) struct BundleForm {
     machine_name: String,
     label: String,
     description: String,
-    weight: i32,
+    display_order: i32,
     groups: PermissionGroups,
 }
 
@@ -61,7 +61,7 @@ impl Component for BundleForm {
                 self.machine_name(),
                 self.label(),
                 self.description(),
-                self.weight(),
+                self.display_order(),
             ));
         for fieldset in permission_fieldsets(self.groups(), cx) {
             form = form.with_child(fieldset);
@@ -109,8 +109,8 @@ impl BundleForm {
         self
     }
 
-    pub(crate) fn with_weight(mut self, weight: i32) -> Self {
-        self.weight = weight;
+    pub(crate) fn with_display_order(mut self, display_order: i32) -> Self {
+        self.display_order = display_order;
         self
     }
 

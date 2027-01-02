@@ -92,7 +92,7 @@ pub(crate) struct NewRoleFormData {
     #[serde(default)]
     description: String,
     #[serde(default)]
-    weight: String,
+    display_order: String,
 }
 
 /// POST /admin/user/roles/new - Crea un rol, con los campos de otras extensiones.
@@ -107,7 +107,7 @@ pub(crate) async fn new_post(
     let Some((form, values)) = parse_form::<NewRoleFormData>(&raw) else {
         return Err(ErrorPage::BadRequest(request));
     };
-    let weight: i32 = form.weight.trim().parse().unwrap_or(0);
+    let display_order: i32 = form.display_order.trim().parse().unwrap_or(0);
 
     let mut fields = FormFields::<RoleRecord>::editable(&request).with_values(values);
     let errors = check_fields(&mut fields, None).await;
@@ -117,7 +117,7 @@ pub(crate) async fn new_post(
                 machine_name: form.machine_name.trim(),
                 label: &form.label,
                 description: util::non_blank(&form.description),
-                weight,
+                display_order,
             },
             &fields,
             acting,
@@ -140,7 +140,7 @@ pub(crate) async fn new_post(
                 .with_machine_name(form.machine_name)
                 .with_label(form.label)
                 .with_description(form.description)
-                .with_weight(weight)
+                .with_display_order(display_order)
                 .with_fields(fields.controls())
                 .with_errors(errors);
             Ok(render_new_page(request, form_component).await)
@@ -187,7 +187,7 @@ pub(crate) async fn edit_get(
         .with_machine_name(role.machine_name)
         .with_label(role.label)
         .with_description(role.description.unwrap_or_default())
-        .with_weight(role.weight)
+        .with_display_order(role.display_order)
         .with_fields(fields.controls());
     Ok(render_edit_page(request, id, form).await)
 }
@@ -198,7 +198,7 @@ pub(crate) struct EditRoleFormData {
     #[serde(default)]
     description: String,
     #[serde(default)]
-    weight: String,
+    display_order: String,
 }
 
 /// POST /admin/user/roles/{id}/edit - Actualiza un rol (rechazado si está bloqueado), con los
@@ -214,7 +214,7 @@ pub(crate) async fn edit_post(
     let Some((form, values)) = parse_form::<EditRoleFormData>(&raw) else {
         return Err(ErrorPage::BadRequest(request));
     };
-    let weight: i32 = form.weight.trim().parse().unwrap_or(0);
+    let display_order: i32 = form.display_order.trim().parse().unwrap_or(0);
 
     let record = RoleRecord::new(id);
     let mut fields = FormFields::<RoleRecord>::editable(&request).with_values(values);
@@ -225,7 +225,7 @@ pub(crate) async fn edit_post(
             role_admin::RoleUpdateData {
                 label: &form.label,
                 description: util::non_blank(&form.description),
-                weight,
+                display_order,
             },
             &fields,
             acting,
@@ -253,7 +253,7 @@ pub(crate) async fn edit_post(
                 .with_machine_name(machine_name)
                 .with_label(form.label)
                 .with_description(form.description)
-                .with_weight(weight)
+                .with_display_order(display_order)
                 .with_fields(fields.controls())
                 .with_errors(errors);
             Ok(render_edit_page(request, id, form_component).await)
@@ -371,8 +371,8 @@ async fn role_view_details(
         )
         .with_row(
             table::Row::new()
-                .with_cell(t!("field-weight"))
-                .with_cell(role.weight.to_string()),
+                .with_cell(t!("field-display-order"))
+                .with_cell(role.display_order.to_string()),
         );
     if !bundles.is_empty() {
         table.alter_row(
@@ -441,7 +441,7 @@ fn history_column_label(column: &str) -> Lc {
         "machine_name" => "field-machine-name",
         "label" => "field-label",
         "description" => "field-description",
-        "weight" => "field-weight",
+        "display_order" => "field-display-order",
         "permissions" => "field-permissions",
         "bundles" => "field-bundles",
         _ => {

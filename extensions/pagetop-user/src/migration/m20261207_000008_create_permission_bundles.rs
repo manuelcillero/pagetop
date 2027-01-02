@@ -12,7 +12,7 @@ impl MigrationTrait for Migration {
                     .col(string_len_uniq(PermissionBundles::MachineName, 64))
                     .col(string_len(PermissionBundles::Label, 128))
                     .col(text_null(PermissionBundles::Description))
-                    .col(integer(PermissionBundles::Weight).default(0))
+                    .col(integer(PermissionBundles::DisplayOrder).default(0))
                     .to_owned(),
             )
             .await
@@ -32,5 +32,5 @@ pub enum PermissionBundles {
     MachineName,
     Label,
     Description,
-    Weight,
+    DisplayOrder,
 }

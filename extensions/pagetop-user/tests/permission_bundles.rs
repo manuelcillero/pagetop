@@ -337,6 +337,7 @@ async fn permission_bundles() {
     bundles_in_use_are_not_deleted(&client, &admin).await;
     visitors_get_the_bundles_of_anonymous(&client, &admin).await;
     forms_show_what_cannot_be_saved(&client, &admin).await;
+    the_order_is_saved_as_painted(&client, &admin).await;
     bundles_require_the_permission_to_grant_permissions(&client, &admin).await;
 }
 
@@ -356,7 +357,7 @@ async fn bundles_reach_the_roles_that_include_them(client: &Client, admin: &str)
         changes(),
         [format!(
             "{by} permission_bundles {readers} readers create machine_name=null->\"readers\" \
-             label=null->\"READERS\" weight=null->0 permissions=null->[\"test:read\"]"
+             label=null->\"READERS\" display_order=null->0 permissions=null->[\"test:read\"]"
         )]
     );
     let staff = create_role(client, admin, "staff").await;
@@ -510,7 +511,7 @@ async fn bundles_in_use_are_not_deleted(client: &Client, admin: &str) {
         changes(),
         [format!(
             "{by} permission_bundles {readers} readers delete machine_name=\"readers\"->null \
-             label=\"READERS\"->null weight=0->null permissions=[\"test:write\"]->null"
+             label=\"READERS\"->null display_order=0->null permissions=[\"test:write\"]->null"
         )]
     );
 
@@ -660,6 +661,36 @@ async fn forms_show_what_cannot_be_saved(client: &Client, admin: &str) {
     // Nothing was written.
     assert_eq!(query_label(public).await, "PUBLIC");
     assert_eq!(changes(), Vec::<String>::new());
+}
+
+// The order of a role and of a bundle is painted with the name that the server reads: with another
+// one, it would be saved as 0 without any error.
+async fn the_order_is_saved_as_painted(client: &Client, admin: &str) {
+    let by = query_i64("SELECT id FROM users WHERE username_key = 'admin'").await;
+    let role = create_role(client, admin, "ordered").await;
+    let bundle = create_bundle(client, admin, "ordered", &[]).await;
+    changes();
+    for (path, table, id) in [
+        ("roles", "roles", role),
+        ("bundles", "permission_bundles", bundle),
+    ] {
+        let edit = format!("/admin/user/{path}/{id}/edit");
+        let fields = [("label", "ORDERED"), ("display_order", "-4")];
+        let reply = client.post(&edit, &fields, Some(admin)).await;
+        assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+        assert_eq!(
+            changes(),
+            [format!(
+                "{by} {table} {id} ordered update display_order=0->-4"
+            )]
+        );
+        let page = client.get(&edit, Some(admin)).await;
+        assert!(
+            page.body.contains(r#"name="display_order" value="-4""#),
+            "{}",
+            page.body
+        );
+    }
 }
 
 async fn bundles_require_the_permission_to_grant_permissions(client: &Client, admin: &str) {

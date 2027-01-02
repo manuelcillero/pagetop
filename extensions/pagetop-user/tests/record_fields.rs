@@ -603,7 +603,7 @@ async fn fields_are_saved_with_the_role(client: &Client, admin: &str, by: i64) {
         changes(),
         [format!(
             "{by} roles {clerks} clerks create machine_name=null->\"clerks\" \
-             label=null->\"Clerks\" weight=null->0 tier.level=null->3 \
+             label=null->\"Clerks\" display_order=null->0 tier.level=null->3 \
              motto.text=null->\"Ready\""
         )]
     );
@@ -962,7 +962,7 @@ async fn fields_need_their_own_permission(client: &Client, admin: &str) {
         changes(),
         [format!(
             "{rui_id} roles {interns} interns create machine_name=null->\"interns\" \
-             label=null->\"Interns\" weight=null->0 tier.level=null->0"
+             label=null->\"Interns\" display_order=null->0 tier.level=null->0"
         )]
     );
 }
@@ -1054,7 +1054,7 @@ async fn the_history_and_the_deletion_include_the_fields(client: &Client, admin:
         changes(),
         [format!(
             "{by} roles {clerks} clerks delete machine_name=\"clerks\"->null \
-             label=\"Clerks\"->null weight=0->null tier.level=4->null \
+             label=\"Clerks\"->null display_order=0->null tier.level=4->null \
              motto.text=\"Again\"->null"
         )]
     );

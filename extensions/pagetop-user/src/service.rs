@@ -16,7 +16,7 @@ use crate::error::AuthError;
 #[derive(AutoDefault, Clone, Copy, Debug, PartialEq)]
 pub(crate) enum SortField {
     #[default]
-    Weight,
+    DisplayOrder,
     MachineName,
     Label,
 }
@@ -26,13 +26,13 @@ impl SortField {
         match s {
             Some("machine_name") => SortField::MachineName,
             Some("label") => SortField::Label,
-            _ => SortField::Weight,
+            _ => SortField::DisplayOrder,
         }
     }
 
     pub(crate) fn as_str(self) -> &'static str {
         match self {
-            SortField::Weight => "weight",
+            SortField::DisplayOrder => "display_order",
             SortField::MachineName => "machine_name",
             SortField::Label => "label",
         }

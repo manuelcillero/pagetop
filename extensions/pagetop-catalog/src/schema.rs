@@ -2,19 +2,19 @@
 //!
 //! Toda tabla de un catálogo tiene estas columnas, con estos nombres:
 //!
-//! | Columna       | Tipo                | Para qué                                                                                     |
-//! |---------------|---------------------|----------------------------------------------------------------------------------------------|
-//! | `id`          | `INTEGER`           | Clave técnica, autoincremental.                                                              |
-//! | `code`        | `VARCHAR(n)`, único | Código, visible para el usuario; no cambia una vez creado. Sólo si el catálogo tiene código. |
-//! | `name`        | `VARCHAR(255)`      | Nombre; con traducciones, en el idioma de `name_lang`.                                       |
-//! | `name_lang`   | `VARCHAR(35)`       | Idioma del nombre (`"es-ES"`), sólo si el catálogo admite traducciones.                      |
-//! | `name_i18n`   | `JSON`, opcional    | Nombre en los demás idiomas (`{"en-US": "..."}`), sólo si el catálogo admite traducciones.   |
-//! | `is_active`   | `BOOLEAN`           | Uno inactivo no se ofrece para registros nuevos, pero sigue valiendo en los que ya lo usan.  |
-//! | `weight`      | `INTEGER`           | Orden de presentación (menor = antes).                                                       |
-//! | `created_at`  | fecha y hora, UTC   | Alta.                                                                                        |
-//! | `updated_at`  | fecha y hora, UTC   | Último cambio.                                                                               |
-//! | `updated_by`  | `INTEGER`, opcional | Usuario del último cambio.                                                                   |
-//! | `row_version` | `INTEGER`           | Versión del registro: dos ediciones simultáneas no se pisan.                                 |
+//! | Columna         | Tipo                | Para qué                                                                                     |
+//! |-----------------|---------------------|----------------------------------------------------------------------------------------------|
+//! | `id`            | `INTEGER`           | Clave técnica, autoincremental.                                                              |
+//! | `code`          | `VARCHAR(n)`, único | Código, visible para el usuario; no cambia una vez creado. Sólo si el catálogo tiene código. |
+//! | `name`          | `VARCHAR(255)`      | Nombre; con traducciones, en el idioma de `name_lang`.                                       |
+//! | `name_lang`     | `VARCHAR(35)`       | Idioma del nombre (`"es-ES"`), sólo si el catálogo admite traducciones.                      |
+//! | `name_i18n`     | `JSON`, opcional    | Nombre en los demás idiomas (`{"en-US": "..."}`), sólo si el catálogo admite traducciones.   |
+//! | `is_active`     | `BOOLEAN`           | Uno inactivo no se ofrece para registros nuevos, pero sigue valiendo en los que ya lo usan.  |
+//! | `display_order` | `INTEGER`           | Orden de presentación (menor = antes).                                                       |
+//! | `created_at`    | fecha y hora, UTC   | Alta.                                                                                        |
+//! | `updated_at`    | fecha y hora, UTC   | Último cambio.                                                                               |
+//! | `updated_by`    | `INTEGER`, opcional | Usuario del último cambio.                                                                   |
+//! | `row_version`   | `INTEGER`           | Versión del registro: dos ediciones simultáneas no se pisan.                                 |
 //!
 //! [`catalog_table()`] las crea en la migración del catálogo, y las columnas propias se añaden a
 //! continuación. Las fechas son `DATETIME` (sin zona horaria) en UTC, y no `TIMESTAMP`, que en
@@ -99,7 +99,7 @@ pub(crate) const NAME: &str = "name";
 pub(crate) const NAME_LANG: &str = "name_lang";
 pub(crate) const NAME_I18N: &str = "name_i18n";
 pub(crate) const IS_ACTIVE: &str = "is_active";
-pub(crate) const WEIGHT: &str = "weight";
+pub(crate) const DISPLAY_ORDER: &str = "display_order";
 pub(crate) const CREATED_AT: &str = "created_at";
 pub(crate) const UPDATED_AT: &str = "updated_at";
 pub(crate) const UPDATED_BY: &str = "updated_by";
@@ -147,7 +147,7 @@ pub fn catalog_table(
             .col(json_binary_null(NAME_I18N));
     }
     stmt.col(boolean(IS_ACTIVE).default(true))
-        .col(integer(WEIGHT).default(0))
+        .col(integer(DISPLAY_ORDER).default(0))
         .col(date_time(CREATED_AT))
         .col(date_time(UPDATED_AT))
         .col(integer_null(UPDATED_BY))

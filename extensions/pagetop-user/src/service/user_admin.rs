@@ -162,7 +162,7 @@ pub(crate) async fn user_roles(user_id: i32) -> Result<Vec<role::Model>, AuthErr
     let role_ids = user_role_ids(user_id).await?;
     Ok(role::Entity::find()
         .filter(role::Column::Id.is_in(role_ids))
-        .order_by(role::Column::Weight, query::Order::Asc)
+        .order_by(role::Column::DisplayOrder, query::Order::Asc)
         .all(dbconn())
         .await?)
 }

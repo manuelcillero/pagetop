@@ -14,7 +14,7 @@ impl MigrationTrait for Migration {
                     .col(string_len_uniq(Roles::MachineName, 64))
                     .col(string_len(Roles::Label, 128))
                     .col(text_null(Roles::Description))
-                    .col(integer(Roles::Weight).default(0))
+                    .col(integer(Roles::DisplayOrder).default(0))
                     // Los roles del sistema (anonymous, authenticated) no se borran.
                     .col(boolean(Roles::Locked).default(false))
                     .to_owned(),
@@ -28,7 +28,7 @@ impl MigrationTrait for Migration {
                 Roles::Id,
                 Roles::MachineName,
                 Roles::Label,
-                Roles::Weight,
+                Roles::DisplayOrder,
                 Roles::Locked,
             ])
             .values_panic([
@@ -78,6 +78,6 @@ pub enum Roles {
     MachineName,
     Label,
     Description,
-    Weight,
+    DisplayOrder,
     Locked,
 }
