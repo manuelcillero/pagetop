@@ -144,6 +144,14 @@ form > .flex-buttons {
   margin-bottom: $spacer * 2;
 }
 
+// Size of the floating legend of a fieldset, and how far it sticks out above the box: half its
+// height, as it is moved up by half of it.
+$legend-font-size: ($font-size-sm + $font-size-base) / 2;
+$legend-line-height: 1.25;
+$legend-padding-y: 0.125rem;
+$legend-half-height: $legend-font-size * $legend-line-height / 2 + $legend-padding-y;
+$legend-overhang: calc(#{$legend-half-height} + var(--bs-border-width));
+
 // Fieldset outlined only by a soft shadow (Bootstrap's reboot already removes the border), with a
 // floating legend. With a background of its own it also takes the text color of the color mode:
 // inherited, the text would take that of a component with colors of its own, as `Intro`, whose
@@ -189,15 +197,40 @@ fieldset > legend {
   // Soft outline with the gray of the form fields, in both color modes.
   border: var(--bs-border-width) solid var(--bootsier-input-bg);
   border-radius: var(--bs-border-radius);
-  padding: 0.125rem 0.75rem;
-  font-size: ($font-size-sm + $font-size-base) / 2;
+  padding: $legend-padding-y 0.75rem;
+  font-size: $legend-font-size;
   font-weight: $font-weight-light;
-  line-height: 1.25;
+  line-height: $legend-line-height;
   width: fit-content;
   max-width: 75%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+// A fieldset after a field of the form, as far from it as a field from the one before: its legend
+// (or its box, without one) 1rem below. The margin of a field collapses with that of the fieldset,
+// but a grid or a flex row keeps those of its fields inside, so after one the fieldset only adds
+// what the legend sticks out.
+form > .form-field + fieldset {
+  margin-top: 1rem;
+
+  &:has(> legend) {
+    margin-top: calc(1rem + #{$legend-overhang});
+  }
+}
+form > :is(._grid_, ._flex_):has(> .form-field) + fieldset {
+  margin-top: 0;
+
+  &:has(> legend) {
+    margin-top: $legend-overhang;
+  }
+}
+
+// A grid or a flex row of fields keeps the margin of its fields inside: at the end of a fieldset it
+// takes it back, as a field there drops its own.
+fieldset > :is(._grid_, ._flex_):last-child:has(> .form-field) {
+  margin-bottom: -1rem;
 }
 
 // A fieldset inside another one is a subsection of it, not another box: no background, shadow or
@@ -235,6 +268,11 @@ fieldset fieldset {
     font-size: $font-size-base * 1.125;
     font-weight: $font-weight-medium;
   }
+}
+// After a grid or a flex row of fields, which keeps the margin of its fields inside, it is as far
+// from them as from a field: 1.5rem with that margin.
+fieldset > :is(._grid_, ._flex_):has(> .form-field) + fieldset {
+  margin-top: 0.5rem;
 }
 
 // Help text of a fieldset: styled as the help of a field (`.form-text`), but above the controls, so

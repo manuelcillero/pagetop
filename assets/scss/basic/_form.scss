@@ -48,6 +48,11 @@ fieldset {
 fieldset > :last-child {
     margin-bottom: 0;
 }
+// A grid or a flex row of fields keeps the margin of its fields inside: at the end it takes it
+// back, as a field there drops its own.
+fieldset > :is(._grid_, ._flex_):last-child:has(> .form-field) {
+    margin-bottom: -1rem;
+}
 fieldset > legend {
     background-color: var(--val-color--bg);
     border: 2px groove threedface;
