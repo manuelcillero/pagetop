@@ -341,7 +341,7 @@ fn declare_sections(bag: &mut AdminSectionBag) {
 fn declare_catalogs(bag: &mut CatalogBag) {
     bag.add(
         Catalog::new("sizes", "tests", Lc::n("Sizes"))
-            .without_code()
+            .with_code(false)
             .with_translations(true)
             .with_unique(&["family_id", "name"])
             .with_qualifier("family_id", |name, family| format!("{name} ({family})"))
@@ -360,7 +360,7 @@ fn declare_catalogs(bag: &mut CatalogBag) {
     bag.add(Catalog::new("families", "tests", Lc::n("Families")).with_code_max_len(8));
     bag.add(
         Catalog::new("shapes", "tests", Lc::n("Shapes"))
-            .without_code()
+            .with_code(false)
             .with_unique(&["name"])
             .with_field(
                 Field::text("edge", Lc::n("Edge"))
@@ -374,7 +374,7 @@ fn declare_catalogs(bag: &mut CatalogBag) {
     bag.add(
         Catalog::new("outlines", "tests", Lc::n("Outlines"))
             .with_table("shapes")
-            .without_code()
+            .with_code(false)
             .with_display_order(false)
             .with_unique(&["name"])
             .with_field(

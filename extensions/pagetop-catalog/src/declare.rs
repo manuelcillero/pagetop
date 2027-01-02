@@ -372,7 +372,7 @@ mod tests {
 
     #[pagetop::test]
     async fn unique_columns_must_exist() {
-        let catalog = || Catalog::new("sizes", "tests", Lc::n("Sizes")).without_code();
+        let catalog = || Catalog::new("sizes", "tests", Lc::n("Sizes")).with_code(false);
         assert!(errors(catalog().with_unique(&["name", "display_order"])).is_empty());
         let typo = errors(catalog().with_unique(&["nmae"]));
         assert_eq!(typo.len(), 1, "{typo:?}");
@@ -460,7 +460,7 @@ mod tests {
     async fn the_qualifier_must_be_a_reference() {
         let catalog = || {
             Catalog::new("rooms", "tests", Lc::n("Rooms"))
-                .without_code()
+                .with_code(false)
                 .with_field(Field::reference("site_id", Lc::n("Site"), "rooms"))
                 .with_field(Field::text("floor", Lc::n("Floor")))
         };

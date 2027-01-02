@@ -69,8 +69,10 @@ pub struct Catalog {
     weight: Weight,
     /// Devuelve las columnas propias del catálogo.
     fields: Vec<Field>,
-    /// Devuelve la longitud máxima del código, o 0 si el catálogo no tiene código (ver
-    /// [`without_code()`](Self::without_code)).
+    /// Devuelve si los registros tienen un código (ver [`with_code()`](Self::with_code)).
+    #[getters(copy)]
+    has_code: bool,
+    /// Devuelve la longitud máxima del código, en los catálogos que lo tienen.
     #[getters(copy)]
     code_max_len: usize,
     /// Devuelve si los registros se pueden ordenar a mano (ver
@@ -143,6 +145,7 @@ impl Catalog {
             description: Lc::none(),
             weight: 0,
             fields: Vec::new(),
+            has_code: true,
             code_max_len: 16,
             has_display_order: true,
             unique: Vec::new(),
@@ -247,18 +250,20 @@ impl Catalog {
         self
     }
 
-    /// Establece la longitud máxima del código, que debe coincidir con la de la columna.
-    pub fn with_code_max_len(mut self, len: usize) -> Self {
-        debug_assert!(len > 0, "use without_code() for a catalog without code");
-        self.code_max_len = len;
+    /// Indica si los registros tienen un código. Por defecto, sí.
+    ///
+    /// Con `false`, se identifican por el nombre, o por el primer conjunto de columnas únicas si lo
+    /// hay ([`with_unique()`](Self::with_unique)), también al importar un CSV. La tabla se crea
+    /// entonces sin la columna `code` (ver [`CommonColumns`](crate::schema::CommonColumns)).
+    pub fn with_code(mut self, code: bool) -> Self {
+        self.has_code = code;
         self
     }
 
-    /// El catálogo no tiene código: sus registros se identifican por el nombre, o por el primer
-    /// conjunto de columnas únicas si lo hay ([`with_unique()`](Self::with_unique)), también al
-    /// importar un CSV. La tabla se crea sin la columna `code`.
-    pub fn without_code(mut self) -> Self {
-        self.code_max_len = 0;
+    /// Establece la longitud máxima del código, que debe coincidir con la de la columna.
+    pub fn with_code_max_len(mut self, len: usize) -> Self {
+        debug_assert!(len > 0, "use with_code(false) for a catalog without code");
+        self.code_max_len = len;
         self
     }
 
@@ -400,15 +405,10 @@ impl Catalog {
         self.permissions.is_none()
     }
 
-    /// Si el catálogo tiene código.
-    pub fn has_code(&self) -> bool {
-        self.code_max_len > 0
-    }
-
     /// Las columnas que identifican un registro: el código, o el primer conjunto de columnas
     /// únicas, o el nombre.
     pub fn key_columns(&self) -> &[&'static str] {
-        if self.has_code() {
+        if self.has_code {
             &["code"]
         } else {
             self.unique.first().copied().unwrap_or(&["name"])

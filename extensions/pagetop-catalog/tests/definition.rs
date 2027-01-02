@@ -13,9 +13,22 @@ async fn a_catalog_name_must_be_an_identifier() {
 }
 
 #[pagetop::test]
-#[should_panic(expected = "use without_code()")]
-async fn a_zero_code_length_needs_without_code() {
+#[should_panic(expected = "use with_code(false)")]
+async fn a_code_cannot_have_zero_length() {
     let _ = Catalog::new("colors", "shop", Lc::n("Colors")).with_code_max_len(0);
+}
+
+// Setting a length does not bring the code back.
+#[pagetop::test]
+async fn only_with_code_decides_whether_there_is_a_code() {
+    let catalog = Catalog::new("colors", "shop", Lc::n("Colors"));
+    assert!(catalog.has_code());
+    let catalog = catalog.with_code(false).with_code_max_len(8);
+    assert!(!catalog.has_code());
+    assert_eq!(catalog.key_columns(), ["name"]);
+    let catalog = catalog.with_code(true);
+    assert_eq!((catalog.has_code(), catalog.code_max_len()), (true, 8));
+    assert_eq!(catalog.key_columns(), ["code"]);
 }
 
 #[pagetop::test]
