@@ -64,8 +64,8 @@ impl Preload {
     ///
     /// Equivale a `<link rel="preload" as="font" type="font/woff2" href="..." crossorigin>`.
     ///
-    /// El atributo `crossorigin` se activa siempre porque `@font-face` usa CORS internamente; sin
-    /// él el navegador descargaría el recurso dos veces.
+    /// El atributo `crossorigin` viene activado porque `@font-face` usa CORS internamente; sin él
+    /// el navegador descargaría el recurso dos veces.
     pub fn font(path: impl Into<CowStr>) -> Self {
         Self {
             path: path.into(),
@@ -158,12 +158,13 @@ impl Preload {
         self
     }
 
-    /// Activa el atributo `crossorigin`.
+    /// Indica si se añade el atributo `crossorigin`. Por defecto, sólo en las fuentes.
     ///
-    /// Necesario para recursos servidos desde otro origen. Para fuentes (`as="font"`) se activa
-    /// automáticamente.
-    pub fn with_crossorigin(mut self) -> Self {
-        self.crossorigin = true;
+    /// Con él, el recurso se pide con CORS. Debe coincidir con cómo lo pide después la página: una
+    /// imagen cuyo `<img>` lleva `crossorigin` lo necesita también aquí, y una que no lo lleva, no.
+    /// Si no coincide, la precarga no se aprovecha y el navegador vuelve a pedir el recurso.
+    pub fn with_crossorigin(mut self, crossorigin: bool) -> Self {
+        self.crossorigin = crossorigin;
         self
     }
 

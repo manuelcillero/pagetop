@@ -92,7 +92,9 @@ fn declare_jobs(jobs: &mut CronJobs) {
         })
         .with_timeout(Duration::minutes(1)),
     );
-    jobs.add(Job::new("test.due", Schedule::cron(LATER), |_| async { Ok(()) }).with_run_on_start());
+    jobs.add(
+        Job::new("test.due", Schedule::cron(LATER), |_| async { Ok(()) }).with_run_on_start(true),
+    );
 }
 
 async fn prepare() {
@@ -107,6 +109,15 @@ fn reported(key: &str) -> Vec<bool> {
         .filter(|(k, _)| k == key)
         .map(|(_, ok)| *ok)
         .collect()
+}
+
+#[pagetop::test]
+async fn a_job_runs_at_startup_only_when_asked() {
+    let job = || Job::new("test.startup", Schedule::cron(LATER), |_| async { Ok(()) });
+    assert!(!job().run_on_start());
+    let asked = job().with_run_on_start(true);
+    assert!(asked.run_on_start());
+    assert!(!asked.with_run_on_start(false).run_on_start());
 }
 
 #[pagetop::test]

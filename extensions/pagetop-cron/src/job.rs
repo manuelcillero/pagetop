@@ -142,14 +142,15 @@ impl Job {
         self
     }
 
-    /// Ejecuta también el trabajo al arrancar la aplicación, además de según su programación. Útil
-    /// para no esperar a la primera ejecución programada, p. ej. para procesar lo que quedó
-    /// pendiente al detener la aplicación.
+    /// Indica si el trabajo se ejecuta también al arrancar la aplicación. Por defecto, no.
+    ///
+    /// Con `true` hay una ejecución más, al arrancar, además de las programadas. Sirve p. ej. para
+    /// procesar cuanto antes lo que quedó pendiente al detener la aplicación.
     ///
     /// Con `mode = "external"` se ejecuta en la primera llamada a `POST /cron` que recibe cada
     /// proceso de la aplicación, y con `mode = "off"` no se ejecuta.
-    pub fn with_run_on_start(mut self) -> Self {
-        self.run_on_start = true;
+    pub fn with_run_on_start(mut self, run_on_start: bool) -> Self {
+        self.run_on_start = run_on_start;
         self
     }
 

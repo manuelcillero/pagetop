@@ -436,8 +436,8 @@ pub async fn run_now(key: impl AsRef<str>) -> Result<JobRun, CronError> {
 ///
 /// La precisión es la del intervalo: con uno de un minuto, un trabajo de cada diez segundos se
 /// ejecuta una vez por minuto. Los trabajos con
-/// [`with_run_on_start()`](crate::Job::with_run_on_start) se ejecutan además en la primera llamada
-/// que recibe cada proceso.
+/// [`with_run_on_start(true)`](crate::Job::with_run_on_start) se ejecutan además en la primera
+/// llamada que recibe cada proceso.
 ///
 /// Los trabajos se ejecutan a la vez, cada uno en su propia tarea, y la función espera a que
 /// terminen todos. Así una plataforma que sólo da CPU mientras se atiende una petición la mantiene
@@ -784,7 +784,7 @@ mod tests {
                 job("test.overridden", "0 * * * *").with_timeout(Duration::minutes(1)),
                 job("test.disabled", "* * * * *"),
                 job("test.plain", "0 9 * * *"),
-                job("test.startup", "@daily").with_run_on_start(),
+                job("test.startup", "@daily").with_run_on_start(true),
             ],
             now,
         )
@@ -846,7 +846,7 @@ mod tests {
                     Schedule::fixed_rate(Duration::minutes(10)),
                     noop,
                 ),
-                job("test.startup", "@daily").with_run_on_start(),
+                job("test.startup", "@daily").with_run_on_start(true),
             ],
             at("2026-01-15T07:50:00Z"),
         )

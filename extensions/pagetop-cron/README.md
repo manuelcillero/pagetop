@@ -303,7 +303,7 @@ Para mantenerse sencilla, la extensión no guarda nada fuera de la memoria:
 
 - **No recupera las ejecuciones perdidas.** Si la aplicación estaba detenida cuando tocaba una
   ejecución, no se hace al volver a arrancar; la siguiente llega según su programación. Para
-  trabajos que no deben perder ninguna, combina la programación con `with_run_on_start()`, o
+  trabajos que no deben perder ninguna, combina la programación con `with_run_on_start(true)`, o
   guarda en la base de datos qué queda pendiente y procésalo en cada ejecución.
 - **No es una cola de trabajos.** Para tareas puntuales que deben sobrevivir a un reinicio (un
   correo que no se pudo enviar, una importación...), cada extensión guarda las pendientes en su
