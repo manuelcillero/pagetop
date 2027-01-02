@@ -6,7 +6,7 @@ use pagetop_seaorm::db::*;
 
 use serde_json::{Map, Value as Json};
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::{self, Write};
 use std::hash::{DefaultHasher, Hasher};
 use std::iter;
@@ -354,6 +354,56 @@ fn ordered(catalog: &Catalog, params: &ListParams, stmt: &mut query::SelectState
             stmt.order_by(NAME, order).order_by(ID, query::Order::Asc);
         }
     }
+}
+
+// Sufijo del nombre con el que envía lo escrito un campo con sugerencias, si no se elige ninguna.
+pub(crate) const SUGGESTION_TEXT: &str = "_text";
+
+// Los valores de la columna de texto `column`, una vez cada uno, para ofrecerlos en su campo (ver
+// `Field::with_suggestions()`): los que sólo se distinguen por las mayúsculas, las tildes o los
+// espacios, con la forma que más registros tienen (a igualdad, la primera en el orden del idioma
+// y, si no, en el de sus bytes); y todos, por orden alfabético en el idioma `language`. En MySQL,
+// la intercalación por defecto ya junta esas formas en el `GROUP BY`, que devuelve una cualquiera.
+pub(crate) async fn suggestions(
+    catalog: &Catalog,
+    column: &'static str,
+    language: &impl LangId,
+) -> Result<Vec<String>, DbErr> {
+    const USES: &str = "uses";
+    let select = query::Query::select()
+        .column(column)
+        .expr_as(query::Expr::col(column).count(), USES)
+        .from(catalog.table())
+        .and_where(query::Expr::col(column).is_not_null())
+        .group_by_col(column)
+        .to_owned();
+    let values: Vec<(String, i64)> = fetch_all(&select)
+        .await?
+        .iter()
+        .map(|row| Ok((row.try_get("", column)?, row.try_get("", USES)?)))
+        .collect::<Result<_, DbErr>>()?;
+    Ok(distinct_values(values, language))
+}
+
+// Los valores `(texto, registros)`, sin repetir los que son el mismo texto (ver `suggestions()`).
+// Con `util::fold_key()`, la clave con la que el campo decide si lo escrito es uno de ellos: con
+// una más amplia, como la de búsqueda, «-1» no se ofrecería junto a «1»; con una más estricta, el
+// campo no dejaría escribir ninguno de dos valores que para él son el mismo.
+fn distinct_values(values: Vec<(String, i64)>, language: &impl LangId) -> Vec<String> {
+    let mut values: Vec<(String, String, i64)> = values
+        .into_iter()
+        .filter(|(text, _)| !text.trim().is_empty())
+        .map(|(text, uses)| (language.collation_key(&text), text, uses))
+        .collect();
+    values.sort_by(|a, b| {
+        b.2.cmp(&a.2)
+            .then_with(|| a.0.cmp(&b.0))
+            .then_with(|| a.1.cmp(&b.1))
+    });
+    let mut seen = HashSet::new();
+    values.retain(|(_, text, _)| seen.insert(util::fold_key(text)));
+    values.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    values.into_iter().map(|(_, text, _)| text).collect()
 }
 
 // Todos los registros del catálogo, activos o no.
@@ -729,7 +779,12 @@ impl Input {
 
         let mut values = Vec::with_capacity(catalog.fields().len());
         for field in catalog.fields() {
-            let raw = get(field.column());
+            // Con sugerencias, el valor elegido llega con el nombre de la columna y lo escrito sin
+            // elegir ninguno, con `_text` detrás (ver `form::select::Autocomplete`).
+            let raw = match get(field.column()) {
+                "" if field.suggestions() => get(&util::join!(field.column(), SUGGESTION_TEXT)),
+                raw => raw,
+            };
             let label = field.label();
             if bad(raw, matches!(field.kind(), FieldKind::TextArea)) {
                 errors.push(invalid("error-invalid-characters", label));
@@ -2481,6 +2536,29 @@ mod tests {
         assert_eq!(
             err.unwrap_err().to_string(),
             "Custom Error: catalog \"rules\" requires its changes to be confirmed"
+        );
+    }
+
+    // The suggestions of a field offer each value once, with the form most records have, sorted
+    // as the language sorts them. Values that differ in a sign are not the same one.
+    #[pagetop::test]
+    async fn suggested_values_are_grouped_without_case_or_accents() {
+        let language = Locale::resolve("es-ES");
+        let values = vec![
+            ("planta baja".to_owned(), 1),
+            ("Ático".to_owned(), 2),
+            ("Planta baja".to_owned(), 3),
+            ("Sótano".to_owned(), 1),
+            ("PLANTA  BAJA".to_owned(), 1),
+            ("atico".to_owned(), 1),
+            ("  ".to_owned(), 4),
+            ("Planta 1".to_owned(), 5),
+            ("Planta -1".to_owned(), 1),
+            ("planta -1".to_owned(), 1),
+        ];
+        assert_eq!(
+            distinct_values(values, &language),
+            ["Ático", "Planta -1", "Planta 1", "Planta baja", "Sótano"]
         );
     }
 }

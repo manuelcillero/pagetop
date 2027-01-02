@@ -557,6 +557,10 @@ pub struct Field {
     /// Devuelve si el listado se puede filtrar por este campo (referencias, opciones y sí o no).
     #[getters(copy)]
     filter: bool,
+    /// Devuelve si el campo ofrece los valores que ya tiene su columna (ver
+    /// [`with_suggestions()`](Self::with_suggestions)).
+    #[getters(copy)]
+    suggestions: bool,
     #[getters(skip)]
     records: Option<Arc<dyn FieldRecords>>,
 }
@@ -572,6 +576,7 @@ impl Field {
             in_list: false,
             max_len: None,
             filter: false,
+            suggestions: false,
             records: None,
         }
     }
@@ -688,6 +693,44 @@ impl Field {
             "with_filter() only applies to references, choices and booleans"
         );
         self.filter = filter;
+        self
+    }
+
+    /// Indica si un texto ofrece, mientras se escribe, los valores que ya tiene su columna.
+    ///
+    /// Sólo en un texto de una línea ([`text()`](Self::text)). Ofrece los valores de todos los
+    /// registros del catálogo, también los desactivados, para no escribir con otra forma uno que
+    /// ya existe (la planta de una ubicación, el fabricante de un equipo). Admite también un texto
+    /// nuevo.
+    ///
+    /// El campo es un [`form::select::Autocomplete`] con texto libre, que despliega los valores al
+    /// entrar en él si está vacío y busca lo escrito al principio de cualquiera de sus palabras
+    /// ([`form::select::Match::WordPrefix`]). Cada valor se ofrece una vez: los que sólo se
+    /// distinguen por las mayúsculas, las tildes o los espacios (ver [`util::fold_key()`]), con la
+    /// forma que más registros tienen (en MySQL, con su intercalación por defecto, una cualquiera).
+    /// Los signos sí distinguen valores: `-1` no es `1`. El listado, el CSV y el historial no
+    /// cambian: la columna sigue siendo de texto.
+    ///
+    /// Al salir del campo, lo escrito que coincide así con un valor ofrecido toma su forma, salvo
+    /// que sea el que ya tenía el campo: escribir `Sótano` donde pone «sotano» lo corrige, en ese
+    /// registro. Para corregirlo en muchos a la vez, mejor importar un CSV. Sin JavaScript, el
+    /// navegador sugiere los valores a su manera y se guarda siempre lo escrito tal cual.
+    ///
+    /// Los valores se leen de la columna al abrir un formulario que se puede guardar, todos de una
+    /// vez, como los registros que ofrece una referencia: es para catálogos de pocos registros. La
+    /// consulta recorre la columna entera cada vez, y un índice sobre ella no lo evita, porque
+    /// contar los registros de cada valor obliga a leerlos todos.
+    ///
+    /// El campo envía lo escrito con el nombre de la columna seguido de `_text`, así que el
+    /// catálogo no puede tener otra columna con ese nombre. Tampoco vale en los campos de un grupo
+    /// ([`Catalog::with_group()`]), que pinta su componente. En los dos casos, la aplicación no
+    /// arranca.
+    pub fn with_suggestions(mut self, suggestions: bool) -> Self {
+        debug_assert!(
+            matches!(self.kind, FieldKind::Text),
+            "with_suggestions() only applies to text fields"
+        );
+        self.suggestions = suggestions && matches!(self.kind, FieldKind::Text);
         self
     }
 

@@ -36,6 +36,12 @@ async fn a_decimal_range_needs_a_decimal() {
     let _ = Field::integer("shade", Lc::n("Shade")).with_decimal_range(1.0, 10.0);
 }
 
+#[pagetop::test]
+#[should_panic(expected = "with_suggestions() only applies to text fields")]
+async fn only_a_text_offers_suggestions() {
+    let _ = Field::textarea("notes", Lc::n("Notes")).with_suggestions(true);
+}
+
 struct Nobody;
 
 #[async_trait]

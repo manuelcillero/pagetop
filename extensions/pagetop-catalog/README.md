@@ -63,14 +63,15 @@ panel en la que aparece, el título y sus columnas propias (`Field`). La extensi
 - **Exportación e importación en CSV**: la importación muestra antes qué hará cada fila y se aplica
   entera o no se aplica.
 
-Cada catálogo se ajusta a su caso: puede no tener código (`Catalog::without_code()`) y
+Cada catálogo se ajusta a su caso: puede no tener código (`Catalog::without_code()`) y pasar a
 identificarse por su nombre o por un conjunto de columnas únicas (`Catalog::with_unique()`),
 calificar el nombre con el de otro registro donde no basta (`Catalog::with_qualifier()`, como
 «ubicación - sede»), usar los permisos de la aplicación en lugar de los suyos
-(`Catalog::with_permissions()`) o un mensaje propio para las restricciones únicas de otras
-tablas (`Catalog::with_constraint_message()`). Las columnas propias pueden ser texto, texto
-largo, sí o no, enteros, decimales, fechas, una o varias opciones fijas o referencias a otro
-catálogo (`FieldKind`).
+(`Catalog::with_permissions()`) o un mensaje propio para las restricciones únicas de otras tablas
+(`Catalog::with_constraint_message()`). Las columnas propias pueden ser texto, texto largo, sí o no,
+enteros, decimales, fechas, una o varias opciones fijas o referencias a otro catálogo (`FieldKind`),
+y un texto puede ofrecer, mientras se escribe, los valores que ya tiene su columna
+(`Field::with_suggestions()`).
 
 Un catálogo puede ser **jerárquico** (`Catalog::with_parent()`): cada registro puede depender de
 otro del mismo catálogo, sin ciclos, opcionalmente del mismo ámbito

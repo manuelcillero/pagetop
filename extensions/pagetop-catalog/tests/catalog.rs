@@ -1,14 +1,15 @@
 // End-to-end tests of the generated administration of a catalog, against an in-memory SQLite
 // database (`config/common.toml`, with 3 records per page).
 //
-// Four catalogs: `families`, the simplest; `colors`, with translations, a validator and two
+// Five catalogs: `families`, the simplest; `colors`, with translations, a validator and two
 // references to the families, `family_id`, with a foreign key, and `spare_id`; `sizes`, without
-// code, with translations and identified by their family and name; and `units`, a tree within
-// each family with multiple choices, a date, a group of fields and a `keeper_id` that references a
-// table that is not a catalog. Permissions come from the `x-role` header: `manager` has every
-// permission, `viewer` only the `view_*` ones, and without it nothing is granted. An auditor keeps
-// the changes in memory and offers the history, and a guard refuses to deactivate or delete the
-// color whose id is in `LOCKED_ID`.
+// code, with translations and identified by their family and name; `shapes`, without code and with
+// a text that offers the values of its column; and `units`, a tree within each family with multiple
+// choices, a date, a group of fields and a `keeper_id` that references a table that is not a
+// catalog. Permissions come from the `x-role` header: `manager` has every permission, `viewer` only
+// the `view_*` ones, and without it nothing is granted. An auditor keeps the changes in memory and
+// offers the history, and a guard refuses to deactivate or delete the color whose id is in
+// `LOCKED_ID`.
 //
 // Every scenario shares the same database, so they run one after another in a single test.
 
@@ -130,6 +131,39 @@ mod sizes_migration {
             Table,
             FamilyId,
             Inches,
+        }
+    }
+}
+
+mod shapes_migration {
+    pub mod m20260101_000005_create_shapes {
+        use pagetop_catalog::schema::{CommonColumns, catalog_table};
+        use pagetop_seaorm::migration::*;
+
+        pub struct Migration;
+
+        #[pagetop::async_trait]
+        impl MigrationTrait for Migration {
+            async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+                let columns = CommonColumns {
+                    code_max_len: None,
+                    translations: false,
+                };
+                manager
+                    .create_table(
+                        catalog_table(Shapes::Table, columns)
+                            .col(string_len_null(Shapes::Edge, 16))
+                            .index(Index::create().unique().col("name"))
+                            .to_owned(),
+                    )
+                    .await
+            }
+        }
+
+        #[derive(DeriveIden)]
+        enum Shapes {
+            Table,
+            Edge,
         }
     }
 }
@@ -325,6 +359,17 @@ fn declare_catalogs(bag: &mut CatalogBag) {
     );
     bag.add(Catalog::new("families", "tests", Lc::n("Families")).with_code_max_len(8));
     bag.add(
+        Catalog::new("shapes", "tests", Lc::n("Shapes"))
+            .without_code()
+            .with_unique(&["name"])
+            .with_field(
+                Field::text("edge", Lc::n("Edge"))
+                    .with_max_len(16)
+                    .with_suggestions(true)
+                    .with_in_list(true),
+            ),
+    );
+    bag.add(
         Catalog::new("units", "tests", Lc::n("Units"))
             .with_code_max_len(8)
             .with_field(
@@ -504,6 +549,10 @@ impl Extension for TestApp {
         {
             use units_migration as migration;
             install_migrations!(m20260101_000004_create_units)?;
+        }
+        {
+            use shapes_migration as migration;
+            install_migrations!(m20260101_000005_create_shapes)?;
         }
         Ok(())
     }
@@ -689,6 +738,7 @@ async fn catalog_administration() {
     a_form_painted_with_another_default_language_is_refused(&client).await;
     only_a_new_record_opens_with_the_focus_on_its_first_field(&client).await;
     references_are_offered_in_alphabetical_order(&client).await;
+    a_text_with_suggestions_offers_the_values_of_its_column(&client).await;
 }
 
 async fn permissions_are_derived_from_the_catalog(client: &Client) {
@@ -2861,4 +2911,133 @@ async fn references_are_offered_in_alphabetical_order(client: &Client) {
     assert_eq!(order(&form.body), expected);
     let list = client.get("/admin/tests/sizes", "manager").await;
     assert_eq!(order(&list.body), expected);
+}
+
+// A text field with suggestions offers the values its column already has, once each and with the
+// form most records have, and keeps a new one typed without choosing any.
+async fn a_text_with_suggestions_offers_the_values_of_its_column(client: &Client) {
+    let create = |fields: &'static [(&'static str, &'static str)]| async move {
+        let reply = client
+            .post("/admin/tests/shapes/new", fields, "manager")
+            .await;
+        assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    };
+    // A chosen value arrives with the name of the column; a typed one, with `_text` after it.
+    create(&[
+        ("name", "Square"),
+        ("edge", "Straight"),
+        ("edge_text", "Straight"),
+    ])
+    .await;
+    create(&[("name", "Circle"), ("edge", ""), ("edge_text", "curved")]).await;
+    create(&[
+        ("name", "Oval"),
+        ("edge", "Curved"),
+        ("edge_text", "Curved"),
+    ])
+    .await;
+    create(&[("name", "Ellipse"), ("edge_text", "Curved")]).await;
+    create(&[("name", "Dot"), ("edge", ""), ("edge_text", "")]).await;
+    let edge = |name: &str| {
+        let sql = format!("SELECT COALESCE(edge, 'NULL') FROM shapes WHERE name = '{name}'");
+        async move { text(&sql).await }
+    };
+    assert_eq!(edge("Circle").await, "curved");
+    assert_eq!(edge("Ellipse").await, "Curved");
+    assert_eq!(edge("Dot").await, "NULL");
+
+    // "Curved" twice and "curved" once: only the first form is offered, in alphabetical order.
+    let form = client.get("/admin/tests/shapes/new", "manager").await;
+    assert!(
+        form.body.contains("form-field-autocomplete"),
+        "{}",
+        form.body
+    );
+    assert!(form.body.contains(r#"data-match="word-prefix""#));
+    assert!(form.body.contains("data-free-text"));
+    assert!(form.body.contains("data-open-on-focus"));
+    let marker = r#"<option value=""#;
+    let offered = |body: &str| -> Vec<String> {
+        body.match_indices(marker)
+            .filter_map(|(at, _)| body[at + marker.len()..].split('"').next())
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(offered(&form.body), ["Curved", "Straight"]);
+
+    // The record keeps its own form, shown in the field, and sending it unchanged keeps it.
+    let id = id_of(client, "/admin/tests/shapes", "Circle").await;
+    let edit = format!("/admin/tests/shapes/{id}/edit");
+    let form = client.get(&edit, "manager").await;
+    assert!(
+        form.body.contains(r#"name="edge_text" value="curved""#),
+        "{}",
+        form.body
+    );
+    let reply = post_painted(client, &edit, &[]).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(edge("Circle").await, "curved");
+
+    // The list shows the column as text.
+    let list = client.get("/admin/tests/shapes?q=Square", "manager").await;
+    assert!(list.body.contains("<td>Straight</td>"), "{}", list.body);
+
+    // Who can only read the record gets its value, but not the values of the other records.
+    let view = client.get(&edit, "viewer").await;
+    assert_eq!(view.status, Status::OK);
+    assert!(
+        view.body.contains(r#"name="edge_text" value="curved""#),
+        "{}",
+        view.body
+    );
+    assert!(offered(&view.body).is_empty(), "{}", view.body);
+
+    // What is typed is checked as any other text, whichever of the two names brings it.
+    let rejected: [&[(&str, &str)]; 3] = [
+        &[("name", "Long"), ("edge_text", "12345678901234567")],
+        &[
+            ("name", "Long"),
+            ("edge", "12345678901234567"),
+            ("edge_text", "x"),
+        ],
+        &[("name", "Long"), ("edge_text", "a\u{7}b")],
+    ];
+    for fields in rejected {
+        let reply = client
+            .post("/admin/tests/shapes/new", fields, "manager")
+            .await;
+        assert_eq!(reply.status, Status::OK, "{fields:?}");
+    }
+    let long = scalar("SELECT COUNT(*) FROM shapes WHERE name = 'Long'").await;
+    assert_eq!(long, 0);
+
+    // Values that differ in a sign are not the same one, and all of them are painted escaped.
+    create(&[("name", "Ground"), ("edge_text", "1")]).await;
+    create(&[("name", "Basement"), ("edge_text", "-1")]).await;
+    create(&[("name", "Tag"), ("edge_text", r#"<b>"x"</b>"#)]).await;
+    let form = client.get("/admin/tests/shapes/new", "manager").await;
+    assert_eq!(
+        offered(&form.body),
+        [
+            "-1",
+            "1",
+            "&lt;b&gt;&quot;x&quot;&lt;/b&gt;",
+            "Curved",
+            "Straight"
+        ]
+    );
+    assert!(!form.body.contains(r#"<b>"x"</b>"#), "{}", form.body);
+
+    // The only record with a value can change how it is written, and the new form is offered.
+    let id = id_of(client, "/admin/tests/shapes", "Square").await;
+    let edit = format!("/admin/tests/shapes/{id}/edit");
+    let changed = [("edge", ""), ("edge_text", "STRAIGHT")];
+    let reply = post_painted(client, &edit, &changed).await;
+    assert_eq!(reply.status, Status::SEE_OTHER, "{}", reply.body);
+    assert_eq!(edge("Square").await, "STRAIGHT");
+    let form = client.get("/admin/tests/shapes/new", "manager").await;
+    assert_eq!(
+        offered(&form.body).last().map(String::as_str),
+        Some("STRAIGHT")
+    );
 }

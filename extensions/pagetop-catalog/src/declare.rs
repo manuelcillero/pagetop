@@ -217,8 +217,8 @@ pub(crate) static REGISTRY: LazyLock<Registry> = LazyLock::new(|| {
     }
 });
 
-// Nombres y rutas repetidos, columnas únicas o calificadores que no existen, y referencias o
-// salvaguardas a catálogos que no existen.
+// Nombres y rutas repetidos, columnas únicas o calificadores que no existen, sugerencias donde no
+// valen, y referencias o salvaguardas a catálogos que no existen.
 fn check(catalogs: &[Catalog], guards: &[Guard]) -> Vec<String> {
     let mut errors = Vec::new();
     for (i, catalog) in catalogs.iter().enumerate() {
@@ -281,6 +281,29 @@ fn check(catalogs: &[Catalog], guards: &[Guard]) -> Vec<String> {
             {
                 errors.push(format!(
                     "column \"{}\" of catalog \"{}\" is declared twice",
+                    field.column(),
+                    catalog.name()
+                ));
+            }
+        }
+        for (i, field) in catalog.fields().iter().enumerate() {
+            if !field.suggestions() {
+                continue;
+            }
+            // Lo escrito en el campo llega con el nombre de la columna y `_text`: el de otra
+            // columna se leería como lo escrito en ésta.
+            let text = util::join!(field.column(), crate::service::SUGGESTION_TEXT);
+            if catalog.field(&text).is_some() {
+                errors.push(format!(
+                    "column \"{text}\" of catalog \"{}\" clashes with the suggestions of \"{}\"",
+                    catalog.name(),
+                    field.column()
+                ));
+            }
+            // El grupo pinta sus campos con su componente, sin las sugerencias.
+            if catalog.group_of(i).is_some() {
+                errors.push(format!(
+                    "field \"{}\" of a group of catalog \"{}\" cannot offer suggestions",
                     field.column(),
                     catalog.name()
                 ));
@@ -385,6 +408,48 @@ mod tests {
             .with_field(Field::text("site", Lc::n("Site")))
             .with_field(Field::text("site", Lc::n("Site again")));
         assert_eq!(errors(catalog).len(), 1);
+    }
+
+    #[pagetop::test]
+    async fn suggestions_need_a_free_text_name_and_no_group() {
+        use crate::{FieldGroup, FieldValue};
+
+        struct Place;
+
+        #[async_trait]
+        impl FieldGroup for Place {
+            fn fields(&self) -> Vec<Field> {
+                vec![Field::text("floor", Lc::n("Floor")).with_suggestions(true)]
+            }
+
+            fn control(&self, _: &[FieldValue], _: Option<&[FieldValue]>) -> Child {
+                Child::with(Html::with(|_| html! {}))
+            }
+
+            async fn check(
+                &self,
+                _: &mut [FieldValue],
+                _: Option<&[FieldValue]>,
+            ) -> Result<Vec<Lc>, DbErr> {
+                Ok(Vec::new())
+            }
+        }
+
+        let catalog = || Catalog::new("rooms", "tests", Lc::n("Rooms"));
+        let floor = || Field::text("floor", Lc::n("Floor")).with_suggestions(true);
+        let text = || Field::text("floor_text", Lc::n("Floor text"));
+        assert!(errors(catalog().with_field(floor())).is_empty());
+        // Without suggestions, the other column does not clash with anything.
+        let plain = Field::text("floor", Lc::n("Floor"));
+        assert!(errors(catalog().with_field(plain).with_field(text())).is_empty());
+        // The text typed in the field would arrive with the name of the other column.
+        let clash = errors(catalog().with_field(floor()).with_field(text()));
+        assert_eq!(clash.len(), 1, "{clash:?}");
+        assert!(clash[0].contains("\"floor_text\""), "{clash:?}");
+        // A group paints its own fields.
+        let grouped = errors(catalog().with_group(Place));
+        assert_eq!(grouped.len(), 1, "{grouped:?}");
+        assert!(grouped[0].contains("of a group"), "{grouped:?}");
     }
 
     #[pagetop::test]

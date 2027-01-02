@@ -704,15 +704,43 @@ pub(crate) async fn row_action_post(
 // uno, su nombre y si está activo.
 type Options = HashMap<&'static str, Vec<(i32, String, bool)>>;
 
+// Valores que ofrecen los campos con sugerencias, por columna (ver `Field::with_suggestions()`).
+type Suggestions = HashMap<&'static str, Vec<String>>;
+
 // Campo del formulario para una columna propia. `kept` dice si el valor es el que el registro ya
 // tiene guardado en un formulario que lo puede guardar.
-fn field_control(field: &Field, value: &FieldValue, options: &Options, kept: bool) -> ChildOp {
+fn field_control(
+    field: &Field,
+    value: &FieldValue,
+    options: &Options,
+    suggestions: &Suggestions,
+    kept: bool,
+) -> ChildOp {
     let name = field.column();
     let label = field.label().clone();
     let help = field.help().clone();
     let required = field.required();
     let max = |len: Option<usize>| len.and_then(|l| u16::try_from(l).ok());
     match field.kind() {
+        FieldKind::Text if field.suggestions() => {
+            let values = suggestions.get(name).map(Vec::as_slice).unwrap_or_default();
+            let current = value.to_form();
+            form::select::Autocomplete::new()
+                .with_name(name)
+                .with_label(label)
+                .with_help(help)
+                .with_maxlength(max(field.max_len()))
+                .with_required(required)
+                .with_list(values.iter().map(|v| (v.as_str(), Lc::n(v.clone()))))
+                // El valor guardado, aunque no sea uno de los ofrecidos (tiene otra forma).
+                .with_value(&current)
+                .with_text(&current)
+                .with_min_chars(0)
+                .with_open_on_focus(true)
+                .with_match(form::select::Match::WordPrefix)
+                .with_free_text(true)
+                .into()
+        }
         FieldKind::Text => form::input::Field::text()
             .with_name(name)
             .with_value(value.to_form())
@@ -808,6 +836,16 @@ fn field_control(field: &Field, value: &FieldValue, options: &Options, kept: boo
     }
 }
 
+// Los valores que ofrece cada campo con sugerencias, en el idioma de `cx`.
+async fn suggestions(catalog: &Catalog, cx: &Context) -> Result<Suggestions, CatalogError> {
+    let mut suggestions = Suggestions::new();
+    for field in catalog.fields().iter().filter(|f| f.suggestions()) {
+        let values = service::suggestions(catalog, field.column(), cx).await?;
+        suggestions.insert(field.column(), values);
+    }
+    Ok(suggestions)
+}
+
 // Los registros que ofrece cada campo que se refiere a otro catálogo: los activos y, si el valor
 // actual es uno inactivo, también ése (marcado como inactivo al pintarlo), para no perderlo al
 // guardar. Los de los campos de un grupo los pone su componente.
@@ -882,6 +920,13 @@ async fn form_page(
     let options = reference_options(catalog, input, page.context())
         .await
         .map_err(|e| internal_error(&request, e))?;
+    // Sólo donde se puede escribir: en sólo lectura, el campo muestra su valor.
+    let suggestions = match mode {
+        FormMode::Create | FormMode::Edit { .. } => suggestions(catalog, page.context())
+            .await
+            .map_err(|e| internal_error(&request, e))?,
+        FormMode::View { .. } | FormMode::Confirm { .. } => Suggestions::new(),
+    };
 
     let (title, action, readonly, editing) = match &mode {
         FormMode::Create => (t!("title-new"), path(catalog, "new"), false, false),
@@ -968,7 +1013,8 @@ async fn form_page(
                     &mode,
                     FormMode::Edit { stored, .. } if stored.values()[index] == *value
                 );
-                fields = fields.with_child(field_control(field, value, &options, kept));
+                let control = field_control(field, value, &options, &suggestions, kept);
+                fields = fields.with_child(control);
             }
         }
     }
