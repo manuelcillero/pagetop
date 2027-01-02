@@ -269,8 +269,8 @@ pub fn normalize_token(s: impl AsRef<str>) -> Option<String> {
 /// `कमल` y `कोमल` dan lo mismo. Algunas letras latinas que no se descomponen se escriben con las
 /// que se teclean en su lugar (`ß` es `ss`, `ł` es `l` y `ħ` es `h`).
 ///
-/// Así compara [`form::select::Autocomplete`](crate::base::component::form::select::Autocomplete)
-/// lo escrito con sus opciones: una búsqueda en el servidor que compare con esta función encuentra
+/// Así **busca** [`form::select::Autocomplete`] lo escrito en sus opciones (para decidir si es una
+/// de ellas usa [`fold_key()`]): una búsqueda en el servidor que compare con esta función encuentra
 /// lo mismo que el campo. También sirve para guardar en una columna el texto de búsqueda de un
 /// nombre: no deja nada que `LIKE` lea como comodín. Lo guardado hay que calcularlo de nuevo si la
 /// función cambia en otra versión, por ejemplo al tratar más letras.
@@ -283,8 +283,39 @@ pub fn normalize_token(s: impl AsRef<str>) -> Option<String> {
 /// assert_eq!(util::search_key(" L'Hospitalet de Llobregat"), "l hospitalet de llobregat");
 /// assert_eq!(util::search_key("Escaldes-Engordany"), "escaldes engordany");
 /// ```
+///
+/// [`form::select::Autocomplete`]: crate::base::component::form::select::Autocomplete
 pub fn search_key(text: impl AsRef<str>) -> String {
-    let text = text.as_ref();
+    folded(text.as_ref(), |c| !c.is_alphanumeric())
+}
+
+/// Normaliza un texto para saber si es el mismo que otro, escrito de otra forma.
+///
+/// Como [`search_key()`], en minúsculas, sin tildes ni otras marcas y con un espacio entre sus
+/// palabras, pero los signos cuentan: sólo las separan los espacios. Así, dos textos con la misma
+/// clave sólo se distinguen en lo que no cuenta al buscar (mayúsculas, tildes, espacios...), salvo
+/// en los signos: `-1` no es `1` ni `A+` es `A-`, que para una búsqueda sí son lo mismo.
+///
+/// Así **decide** [`form::select::Autocomplete`], al salir del campo, si lo escrito es una de sus
+/// opciones. Sirve también para no ofrecer dos veces, ni guardar con dos formas, un mismo texto.
+/// Conserva `%` y `_`: en un `LIKE`, hay que escaparlos.
+///
+/// ```rust
+/// # use pagetop::prelude::*;
+/// assert_eq!(util::fold_key("  Planta  BAJA "), "planta baja");
+/// assert_eq!(util::fold_key("Sótano"), util::fold_key("sotano"));
+/// assert_ne!(util::fold_key("Planta -1"), util::fold_key("Planta 1"));
+/// assert_eq!(util::search_key("Planta -1"), util::search_key("Planta 1"));
+/// ```
+///
+/// [`form::select::Autocomplete`]: crate::base::component::form::select::Autocomplete
+pub fn fold_key(text: impl AsRef<str>) -> String {
+    folded(text.as_ref(), char::is_whitespace)
+}
+
+// El texto en minúsculas y sin marcas, con un espacio entre los tramos que separa `is_separator`.
+#[inline]
+fn folded(text: &str, is_separator: impl Fn(char) -> bool) -> String {
     let mut key = String::with_capacity(text.len());
     let mut space = false;
     // Minúsculas tras la descomposición, y sin las marcas después: «İ» es «i» y una marca.
@@ -293,7 +324,7 @@ pub fn search_key(text: impl AsRef<str>) -> String {
         .flat_map(char::to_lowercase)
         .filter(|&c| !is_combining_mark(c));
     for c in letters {
-        if !c.is_alphanumeric() {
+        if is_separator(c) {
             space = !key.is_empty();
             continue;
         }
@@ -301,7 +332,7 @@ pub fn search_key(text: impl AsRef<str>) -> String {
             key.push(' ');
             space = false;
         }
-        // Las mismas letras que `fold()` de `assets/js/autocomplete.js`.
+        // Las mismas letras que `folded()` de `assets/js/autocomplete.js`.
         match c {
             'ß' => key.push_str("ss"),
             'æ' => key.push_str("ae"),

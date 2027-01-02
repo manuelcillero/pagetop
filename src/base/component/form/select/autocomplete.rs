@@ -69,9 +69,9 @@ const TEXT_SUFFIX: &str = "_text";
 /// # Al salir del campo sin elegir
 ///
 /// Como en un desplegable, el valor sale siempre de una opción de la lista. Si lo escrito es el
-/// texto de una opción, comparado como al buscar, se elige ésa; si no, depende de lo que quede en
-/// la lista con lo escrito. Con las opciones «Alcalá de Henares», «Alcobendas» y «Alcorcón», y
-/// «Alcorcón» elegida antes de escribir:
+/// texto de una opción, comparado como al buscar, se elige ésa (con texto libre, si tiene también
+/// sus signos; ver más abajo); si no, depende de lo que quede en la lista con lo escrito. Con las
+/// opciones «Alcalá de Henares», «Alcobendas» y «Alcorcón», y «Alcorcón» elegida antes de escribir:
 ///
 /// | Lo escrito   | Por defecto         | Con `with_free_text()`  |
 /// |--------------|---------------------|-------------------------|
@@ -86,9 +86,15 @@ const TEXT_SUFFIX: &str = "_text";
 /// - **Con [`with_free_text()`](Self::with_free_text)**, lo escrito vale tal cual: se envía el
 ///   texto sin valor, para que quien recibe el formulario lo dé de alta.
 ///
-/// Si lo escrito es el texto de varias opciones, el campo vuelve a lo que tenía, también con texto
-/// libre: hay que elegir una de ellas. Si es el de una deshabilitada, no se elige: vale como texto
-/// libre o, si no, el campo vuelve a lo que tenía. Igual con sólo signos (`--`), que no se buscan.
+/// Los signos, que al buscar no cuentan, deciden entre las opciones con el mismo texto: con
+/// «Planta 1» y «Planta -1», `planta -1` elige la segunda. Y con texto libre, lo escrito sólo es
+/// una opción si tiene también sus signos (ver [`util::fold_key()`]): con «Planta 1» como única
+/// opción, `Planta -1` vale tal cual, sin valor; sin texto libre, sólo puede ser ella, y se elige.
+///
+/// Si lo escrito es el texto de varias opciones, también con sus signos, el campo vuelve a lo que
+/// tenía, también con texto libre: hay que elegir una de ellas. Si es el de una deshabilitada, no
+/// se elige: vale como texto libre o, si no, el campo vuelve a lo que tenía. Igual con sólo signos
+/// (`--`), que no se buscan.
 ///
 /// `Intro` sin una opción resaltada resuelve lo escrito igual, antes de enviar el formulario, salvo
 /// cuando el campo volvería a lo que tenía: entonces despliega las opciones que quedan y no envía

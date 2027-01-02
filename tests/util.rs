@@ -428,3 +428,34 @@ async fn search_key_leaves_no_like_wildcards() {
     assert_eq!(util::search_key(" - "), "");
     assert_eq!(util::search_key(""), "");
 }
+
+// **< Testing fold_key() >*************************************************************************
+
+#[pagetop::test]
+async fn fold_key_folds_case_marks_and_spaces() {
+    assert_eq!(util::fold_key("  Planta\t BAJA "), "planta baja");
+    assert_eq!(util::fold_key("Sótano"), util::fold_key("SOTANO"));
+    assert_eq!(util::fold_key("Gießen"), "giessen");
+    assert_eq!(util::fold_key("ΚΩΣ"), util::fold_key("Κως"));
+    // Compatibility forms are decomposed too, also the no-break space.
+    assert_eq!(util::fold_key("Planta\u{a0}1"), "planta 1");
+    assert_eq!(util::fold_key("   "), "");
+}
+
+#[pagetop::test]
+async fn fold_key_keeps_the_signs_that_search_key_drops() {
+    let differ = [
+        ("Planta -1", "Planta 1"),
+        ("A+", "A-"),
+        ("C", "C++"),
+        ("i5-8500", "i5 8500"),
+        ("50 %", "50"),
+    ];
+    for (a, b) in differ {
+        assert_ne!(util::fold_key(a), util::fold_key(b), "{a:?} and {b:?}");
+        assert_eq!(util::search_key(a), util::search_key(b), "{a:?} and {b:?}");
+    }
+    assert_eq!(util::fold_key("L'Hospitalet"), "l'hospitalet");
+    // Unlike search_key(), it keeps the wildcards of LIKE.
+    assert_eq!(util::fold_key("100% _a_"), "100% _a_");
+}

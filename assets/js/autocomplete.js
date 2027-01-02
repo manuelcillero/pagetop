@@ -1,10 +1,10 @@
 // Despliega bajo cada campo de texto con sugerencias (`form::select::Autocomplete`) las opciones
 // que empiezan por lo escrito (o que lo tienen donde diga el campo), para elegirlas como en un
 // desplegable, y guarda el valor de la elegida en su campo oculto. Al salir del campo sin elegir,
-// toma la opción cuyo texto se ha escrito; si no, según el campo, admite el texto libre, toma la
-// única que queda en la lista o vuelve a lo que tenía. Con alta, la lista termina con una opción
-// más, que pulsa su botón. Mientras espera la respuesta de una búsqueda para resolverlo, detiene
-// el envío del formulario, y lo repite después.
+// toma la opción cuyo texto se ha escrito (con texto libre, sólo si tiene también sus signos); si
+// no, según el campo, admite el texto libre, toma la única que queda en la lista o vuelve a lo que
+// tenía. Con alta, la lista termina con una opción más, que pulsa su botón. Mientras espera la
+// respuesta de una búsqueda para resolverlo, detiene el envío del formulario, y lo repite después.
 //
 // Sin dependencias. Las opciones de un campo que las busca fuera las pone quien atienda su evento
 // `autocomplete:search` (HTMX con `pagetop-htmx`, u otro), sustituyendo su `<datalist>`; y el valor
@@ -34,11 +34,9 @@
         "ı": "i", "ħ": "h", "ŧ": "t", "ŋ": "ng", "ς": "σ"
     };
 
-    // Texto como se compara: en minúsculas, sin tildes ni otras marcas, y con un espacio entre sus
-    // palabras, que separa todo lo que no es una letra o una cifra ("L'Hospitalet" es
-    // "l hospitalet"). Las mismas reglas que `util::search_key()`, para que una búsqueda en el
-    // servidor que la use encuentre lo mismo que el campo.
-    function fold(text) {
+    // Texto en minúsculas, sin tildes ni otras marcas, y con un espacio entre los tramos que separa
+    // `separator`. Lo común de `searchKey()` y `foldKey()`, como `folded()` de `util.rs`.
+    function folded(text, separator) {
         return text
             .normalize("NFKD")
             .toLowerCase()
@@ -46,9 +44,24 @@
             .replace(/[ßæœþøłđðıħŧŋς]/g, function (letter) {
                 return LETTERS[letter];
             })
-            .split(/[^\p{Alphabetic}\p{N}]+/u)
+            .split(separator)
             .filter(Boolean)
             .join(" ");
+    }
+
+    // Texto como se compara al buscar: en minúsculas, sin tildes ni otras marcas, y con un espacio
+    // entre sus palabras, que separa todo lo que no es una letra o una cifra ("L'Hospitalet" es
+    // "l hospitalet"). Las mismas reglas que `util::search_key()`, para que una búsqueda en el
+    // servidor que la use encuentre lo mismo que el campo.
+    function searchKey(text) {
+        return folded(text, /[^\p{Alphabetic}\p{N}]+/u);
+    }
+
+    // Texto como se compara para saber si es el mismo que otro: como al buscar, pero con sus
+    // signos, y sólo los espacios separan sus palabras ("-1" no es "1"). Las mismas reglas que
+    // `util::fold_key()`.
+    function foldKey(text) {
+        return folded(text, /\p{White_Space}+/u);
     }
 
     function setup(field) {
@@ -89,7 +102,7 @@
             : "";
         var CREATE = createLabel ? { value: "", label: createLabel, disabled: false } : null;
 
-        // Opciones de la lista (`{ value, label, disabled, folded }`) y las que se muestran.
+        // Opciones de la lista (`{ value, label, disabled, searchKey }`) y las que se muestran.
         var options = [];
         var shown = [];
         var active = -1;
@@ -148,7 +161,7 @@
                         value: option.getAttribute("data-value") || "",
                         label: label,
                         disabled: option.disabled,
-                        folded: fold(label)
+                        searchKey: searchKey(label)
                     });
                 }
             });
@@ -185,7 +198,7 @@
 
         // Si `text` sólo tiene signos, que no empiezan ninguna palabra.
         function signsOnly(text) {
-            return text.trim() !== "" && fold(text) === "";
+            return text.trim() !== "" && searchKey(text) === "";
         }
 
         // Opciones con `text` donde diga el campo: primero las que empiezan por él, y cada grupo
@@ -198,16 +211,16 @@
             if (external) {
                 return options.slice();
             }
-            var key = fold(text);
+            var key = searchKey(text);
             function starts(option) {
-                return option.folded.indexOf(key) === 0 ? 0 : 1;
+                return option.searchKey.indexOf(key) === 0 ? 0 : 1;
             }
             return options
                 .filter(function (option) {
-                    var at = option.folded.indexOf(key);
+                    var at = option.searchKey.indexOf(key);
                     return match === "contains" ? at >= 0
                         : match === "word-prefix"
-                            ? at === 0 || option.folded.indexOf(" " + key) >= 0
+                            ? at === 0 || option.searchKey.indexOf(" " + key) >= 0
                             : at === 0;
                 })
                 .sort(function (a, b) {
@@ -390,10 +403,19 @@
                 remember("");
                 return;
             }
-            var folded = fold(text);
-            var same = folded === "" ? [] : options.filter(function (option) {
-                return option.folded === folded;
+            var key = searchKey(text);
+            var same = key === "" ? [] : options.filter(function (option) {
+                return option.searchKey === key;
             });
+            // De ellas, las que tienen también los signos de lo escrito ("-1" no es "1"). Sin
+            // ninguna, lo escrito sólo es una opción con otros signos si no vale por sí mismo.
+            var foldedKey = foldKey(text);
+            var alike = same.filter(function (option) {
+                return foldKey(option.label) === foldedKey;
+            });
+            if (alike.length > 0 || freeText) {
+                same = alike;
+            }
             var exact = same.filter(function (option) {
                 return !option.disabled;
             });
@@ -406,7 +428,7 @@
                 return undecided(leaving);
             }
             // El texto de una opción deshabilitada, o sólo signos: no se elige nada.
-            if (same.length > 0 || folded === "") {
+            if (same.length > 0 || key === "") {
                 return freeText ? keep() : undecided(leaving);
             }
             // Lo que queda en la lista con lo escrito. Si sólo queda una, es la que se buscaba,
@@ -507,7 +529,8 @@
                 restore();
                 return;
             }
-            if (external && fold(input.value) !== "" && (searched !== input.value || pending)) {
+            if (external && searchKey(input.value) !== ""
+                && (searched !== input.value || pending)) {
                 wait("enter");
                 return;
             }
@@ -584,7 +607,8 @@
                 return;
             }
             // Un texto que no se ha buscado, o cuya respuesta no ha llegado, se resuelve al llegar.
-            if (external && fold(input.value) !== "" && (searched !== input.value || pending)) {
+            if (external && searchKey(input.value) !== ""
+                && (searched !== input.value || pending)) {
                 wait("blur");
                 return;
             }
