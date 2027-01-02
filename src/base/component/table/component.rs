@@ -15,7 +15,8 @@ use crate::prelude::*;
 /// - `.table-sm` / `.table-xs`: añadidas junto a `.table` con las densidades
 ///   [`Comfortable`](table::Density::Comfortable) y [`Compact`](table::Density::Compact) (ver
 ///   [`with_density()`](Self::with_density)).
-/// - `.table-sort`: presente en el enlace de una cabecera ordenable.
+/// - `.table-sort`: presente en el enlace de una cabecera ordenable (o en el `<span>` que lo
+///   sustituye si no lleva a ninguna parte).
 /// - `.table-sort-asc` / `.table-sort-desc`: añadidas junto a `.table-sort` cuando esa columna es
 ///   la que determina el orden vigente. El tema activo puede usarlas para dibujar el indicador
 ///   visual (flecha, icono...) mediante CSS; `Table` no incluye ningún glifo por sí misma.

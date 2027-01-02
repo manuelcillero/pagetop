@@ -81,9 +81,9 @@ impl Column {
         self
     }
 
-    // Traduce la etiqueta y, si la columna es ordenable, la envuelve en su enlace con `aria-sort`
-    // y las clases `table-sort*` ya resueltas por `table::SortLink`. Sólo lo usa `Table` al
-    // renderizar.
+    // Traduce la etiqueta y, si la columna es ordenable, la envuelve en su enlace (o en un
+    // `<span>`, si no lleva a ninguna parte) con `aria-sort` y las clases `table-sort*` ya
+    // resueltas por `table::SortLink`. Sólo lo usa `Table` al renderizar.
     pub(super) fn render_header(&self, cx: &mut Context) -> Markup {
         let label = self.label().markup(cx);
 
@@ -94,7 +94,11 @@ impl Column {
 
         html! {
             th (self.props().unpack(cx)) scope="col" aria-sort=(aria_sort) {
-                a href=[sort.href().as_deref()] (link_props.unpack(cx)) { (label) }
+                @if let Some(href) = sort.href().as_deref() {
+                    a href=(href) (link_props.unpack(cx)) { (label) }
+                } @else {
+                    span (link_props.unpack(cx)) { (label) }
+                }
             }
         }
     }

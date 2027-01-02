@@ -105,6 +105,20 @@ async fn sortable_column_with_active_direction_marks_aria_sort_and_css_class() {
 }
 
 #[pagetop::test]
+async fn sortable_column_without_link_still_marks_the_current_order() {
+    let mut table = Table::new().with_column(
+        table::Column::new(Lc::n("Order"))
+            .with_sort(table::SortLink::default().with_dir(SortDir::Asc)),
+    );
+
+    let html = table.render(&mut Context::default()).await.into_string();
+
+    assert!(html.contains(r#"aria-sort="ascending""#));
+    assert!(html.contains(r#"<span class="table-sort table-sort-asc">Order</span>"#));
+    assert!(!html.contains("<a"));
+}
+
+#[pagetop::test]
 async fn sort_link_props_are_ready_for_htmx_without_hardcoding_it() {
     let mut table = Table::new().with_column(
         table::Column::new(Lc::n("User")).with_sort(

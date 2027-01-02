@@ -74,6 +74,9 @@ impl Density {
 /// mismo (navega a `href` con una petición normal). Se pueden añadir atributos adicionales para
 /// opciones de interactividad usando [`with_prop()`].
 ///
+/// Sin URL (`SortLink::default()`), la cabecera indica el orden vigente pero no se puede pulsar. Es
+/// para una columna cuyo orden no tiene sentido invertir.
+///
 /// # Ejemplo
 ///
 /// ```rust

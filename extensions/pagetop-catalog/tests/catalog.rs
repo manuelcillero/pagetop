@@ -746,6 +746,7 @@ async fn catalog_administration() {
     references_are_offered_in_alphabetical_order(&client).await;
     a_text_with_suggestions_offers_the_values_of_its_column(&client).await;
     the_list_is_sorted_by_the_fields_that_ask_for_it(&client).await;
+    the_order_heading_returns_to_the_default_order(&client).await;
 }
 
 async fn permissions_are_derived_from_the_catalog(client: &Client) {
@@ -3113,4 +3114,52 @@ async fn the_list_is_sorted_by_the_fields_that_ask_for_it(client: &Client) {
         let url = format!("/admin/tests/colors/export.csv?sort={field}");
         assert_eq!(client.get(&url, "viewer").await.body, plain.body, "{field}");
     }
+}
+
+// The list remembers its state, so the link of the heading has to say that it asks for the default
+// order: without parameters, it would bring back the one it leaves.
+async fn the_order_heading_returns_to_the_default_order(client: &Client) {
+    let list = "/admin/tests/shapes";
+    let get = async |uri: &str, cookie: &str| {
+        let request = web::test::TestRequest::get()
+            .uri(uri)
+            .header("x-role", "viewer")
+            .header("cookie", cookie);
+        client.send(request).await
+    };
+    let cookie = |reply: &Reply| {
+        let header = reply.headers.get("set-cookie").unwrap().to_str().unwrap();
+        header.split(';').next().unwrap().to_owned()
+    };
+    let link = |body: &str, heading: &str| -> Option<String> {
+        let end = body.find(&format!("{heading}</a></th>"))?;
+        let start = body[..end].rfind("href=\"")? + "href=\"".len();
+        let href = body[start..].split('"').next()?;
+        Some(href.replace("&amp;", "&"))
+    };
+
+    let sorted = get(&format!("{list}?sort=edge&dir=desc"), "").await;
+    let remembered = cookie(&sorted);
+    let back = get(list, &remembered).await;
+    assert!(back.location().ends_with("sort=edge&dir=desc"));
+    let order = link(&sorted.body, "Order").expect("link to the default order");
+    let default = get(&order, &remembered).await;
+    assert_eq!(
+        default.status,
+        Status::OK,
+        "{order}: {}",
+        default.location()
+    );
+    let (first, second) = (default.body.find("Oval"), default.body.find("Basement"));
+    assert!(first.is_some() && first < second, "{}", default.body);
+
+    // Once the list has that order, the heading says so but is not a link: it cannot be reversed.
+    let heading = r#"aria-sort="ascending"><span class="table-sort table-sort-asc">Order</span>"#;
+    assert!(default.body.contains(heading), "{}", default.body);
+    assert_eq!(link(&default.body, "Order"), None);
+    assert!(link(&default.body, "Edge").is_some());
+    let reversed = get(&format!("{list}?sort=weight&dir=desc"), "").await;
+    assert!(!reversed.body.contains("dir=desc"), "{}", reversed.body);
+    let first = reversed.body.find("Oval");
+    assert!(first.is_some() && first < reversed.body.find("Basement"));
 }

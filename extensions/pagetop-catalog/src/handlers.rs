@@ -115,6 +115,7 @@ pub(crate) struct ListQuery {
 
 impl ListQuery {
     fn params(&self, catalog: &Catalog) -> ListParams {
+        let sort = SortField::from_query(catalog, self.sort.as_deref());
         ListParams {
             query: self.q.clone().unwrap_or_default(),
             status: StatusFilter::from_query(self.status.as_deref()),
@@ -127,8 +128,12 @@ impl ListQuery {
                     (!value.is_empty()).then(|| (f.column(), value.to_owned()))
                 })
                 .collect(),
-            sort: SortField::from_query(catalog, self.sort.as_deref()),
-            dir: SortDir::from_query(self.dir.as_deref()),
+            sort,
+            // El orden puesto a mano no tiene sentido del revés.
+            dir: match sort {
+                SortField::Weight => SortDir::Asc,
+                _ => SortDir::from_query(self.dir.as_deref()),
+            },
             page: self
                 .page
                 .as_deref()
@@ -307,6 +312,9 @@ async fn filter(
     ))
 }
 
+// Columna con el enlace que ordena el listado por `field`, o que invierte el orden si ya lo está.
+// En el orden predeterminado, el del peso, no hay nada que invertir: su columna sólo sirve para
+// volver a él, sin enlace cuando es el vigente.
 fn sort_column(
     catalog: &Catalog,
     cx: &Context,
@@ -315,14 +323,17 @@ fn sort_column(
     label: Lc,
 ) -> table::Column {
     let active = (params.sort == field).then_some(params.dir);
+    if active.is_some() && field == SortField::Weight {
+        return table::Column::new(label).with_sort(table::SortLink::default().with_dir(active));
+    }
     let mut sorted = params.clone();
     sorted.sort = field;
     sorted.dir = SortDir::next_for(active);
-    table::Column::new(label).with_sort(sort_link(
-        list_route(catalog, cx, &sorted, false),
-        LIST_TARGET,
-        active,
-    ))
+    // Siempre con el orden, también el predeterminado: sin parámetros, el enlace restauraría el
+    // último estado del listado (ver `web::remember_query()`).
+    let mut route = list_route(catalog, cx, &sorted, false);
+    route.alter_param("sort", field.as_str());
+    table::Column::new(label).with_sort(sort_link(route, LIST_TARGET, active))
 }
 
 // Nombres de los registros a los que se refieren los campos, por columna e `id`.
