@@ -25,7 +25,8 @@
 }
 
 // Densities (table::Density): comfortable (.table-sm) and compact (.table-xs). The buttons in the
-// cells shrink too, otherwise they would keep the height of the rows.
+// cells shrink too, otherwise they would keep the height of the rows; link-style ones are links in
+// the text (see below).
 .table-sm th,
 .table-sm td {
     padding: 0.25rem 0.375rem;
@@ -47,6 +48,17 @@
     padding-top: 0.0625rem;
     padding-bottom: 0.0625rem;
     font-size: 0.75rem;
+}
+
+// A link-style button in a cell reads as a link in the text, in every density: the size and the
+// alignment of the text, with neither padding nor border, which only line it up with the buttons of
+// a row of buttons. One with an icon is still a button: an icon alone needs the padding to be easy
+// to press and not to touch the next one.
+.table .button-link:not(:has(> .icon)) {
+    padding: 0;
+    border-width: 0;
+    font-size: inherit;
+    text-align: inherit;
 }
 
 .table-sort {

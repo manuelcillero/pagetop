@@ -6,8 +6,10 @@ use crate::prelude::*;
 ///
 /// Las dos menores reducen el relleno de las celdas, y la compacta también la letra, para ver más
 /// filas sin desplazarse. Los botones de las celdas encogen con ellas, porque son los que marcan la
-/// altura de una fila que los tiene. El usuario puede elegirla en el selector de densidad de
-/// [`ListView`], que muestra las tres en este orden.
+/// altura de una fila que los tiene; los que tienen aspecto de enlace ([`button::Style::Link`]) y
+/// no llevan icono se ven, en las tres, como un enlace del texto: con su tamaño, sin relleno ni
+/// borde. El usuario puede elegirla en el selector de densidad de [`ListView`], que muestra las
+/// tres en este orden.
 ///
 /// [`Table`]: super::Table
 /// [`ListView`]: crate::base::component::ListView

@@ -538,7 +538,7 @@ svg.icon {
 
 // Densities (table::Density): comfortable is Bootstrap's .table-sm, and compact (.table-xs) goes
 // further, with less padding and smaller text. The buttons in the cells shrink too, otherwise they
-// would keep the height of the rows.
+// would keep the height of the rows; link-style ones are links in the text (see below).
 .table-sm .btn {
   --bs-btn-padding-y: .125rem;
   --bs-btn-font-size: .875rem;
@@ -555,6 +555,18 @@ svg.icon {
     --bs-btn-padding-y: .0625rem;
     --bs-btn-font-size: .8125rem;
   }
+}
+
+// A link-style button in a cell reads as a link in the text, in every density: the size and the
+// alignment of the text, with neither padding nor border, which only line it up with the buttons of
+// a row of buttons. One with an icon is still a button: an icon alone needs the padding to be easy
+// to press and not to touch the next one.
+.table .btn-link:not(:has(> .icon)) {
+  text-align: inherit;
+  --bs-btn-padding-x: 0;
+  --bs-btn-padding-y: 0;
+  --bs-btn-border-width: 0;
+  --bs-btn-font-size: 1em;
 }
 
 // List filters (ListFilter): fields and button on one row, wrapping when there is no room.
